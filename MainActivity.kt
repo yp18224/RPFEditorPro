@@ -77,8 +77,12 @@ class MainActivity : ComponentActivity() {
 
     private val saveExtracted = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val source = selectedUri
+        val nestedSource = currentArchiveFile
         val entry = pendingExtract
-        if (uri != null && source != null && entry != null) extractTo(uri, source, entry)
+        if (uri != null && entry != null) {
+            if (nestedSource != null) extractToFile(uri, nestedSource, entry)
+            else if (source != null) extractTo(uri, source, entry)
+        }
     }
 
     private val saveRebuilt = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -404,6 +408,20 @@ class MainActivity : ComponentActivity() {
             try {
                 val input = contentResolver.openFileDescriptor(source, "r")
                     ?: throw IllegalStateException("File sumber tidak dapat dibuka.")
+                val output = contentResolver.openOutputStream(destination)
+                    ?: throw IllegalStateException("File tujuan tidak dapat dibuat.")
+                input.use { pfd -> output.use { out -> Rpf7Archive.extractBinary(pfd, entry, out) } }
+                runOnUiThread { toast("Ekstraksi selesai: ${entry.name}") }
+            } catch (e: Exception) {
+                runOnUiThread { toast("Ekstraksi gagal: ${e.message}") }
+            }
+        }
+    }
+
+    private fun extractToFile(destination: Uri, source: File, entry: Rpf7Entry) {
+        worker.execute {
+            try {
+                val input = ParcelFileDescriptor.open(source, ParcelFileDescriptor.MODE_READ_ONLY)
                 val output = contentResolver.openOutputStream(destination)
                     ?: throw IllegalStateException("File tujuan tidak dapat dibuat.")
                 input.use { pfd -> output.use { out -> Rpf7Archive.extractBinary(pfd, entry, out) } }
