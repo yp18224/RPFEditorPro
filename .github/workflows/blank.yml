@@ -28,24 +28,16 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           base = Path("RPFEditorPro/app/src/main/java/com/example/rpfeditor")
+
           ap = base / "Rpf7Archive.kt"
           s = ap.read_text()
-          s = s.replace("    val encrypted: Boolean = false\n)", "    val encrypted: Boolean = false,\n    val systemFlags: Long = 0L,\n    val graphicsFlags: Long = 0L\n)")
-          old = """                        // Resource entries have RSC7 page flags and special size encoding.
-                        // Keep them visible, but do not pretend they can be extracted as raw binaries.
-                        u24(table) // resource stored-size field
-                        val offsetBlocks = u24(table) and 0x7FFFFFL
-                        table.position(start + 8)
-                        table.position(start + 16)
-                        val offset = offsetBlocks * BLOCK_SIZE
-                        require(offset <= fileLength) { "Offset resource entry $i di luar arsip." }
-                        Rpf7Entry(
-                            index = i,
-                            name = readName(names, nameOffset),
-                            kind = RpfEntryKind.RESOURCE,
-                            dataOffset = offset
-                        )"""
-          new = """                        val encodedSize = u24(table)
+          s = s.replace(
+              "    val encrypted: Boolean = false\n)",
+              "    val encrypted: Boolean = false,\n    val systemFlags: Long = 0L,\n    val graphicsFlags: Long = 0L\n)"
+          )
+          a = s.index("                        // Resource entries have RSC7 page flags")
+          b = s.index("\n                        )", a) + len("\n                        )")
+          resource_parser = """                        val encodedSize = u24(table)
                         val offsetBlocks = u24(table) and 0x7FFFFFL
                         val systemFlags = u32(table)
                         val graphicsFlags = u32(table)
@@ -71,47 +63,27 @@ jobs:
                             graphicsFlags = graphicsFlags,
                             encrypted = (systemFlags ushr 28) == 9L || (graphicsFlags ushr 28) == 9L
                         )"""
-          if old not in s: raise SystemExit("resource parser anchor not found")
-          ap.write_text(s.replace(old, new))
+          s = s[:a] + resource_parser + s[b:]
+          ap.write_text(s)
 
           wp = base / "Rpf7Writer.kt"
           s = wp.read_text()
-          s = s.replace("        var rawSize: Long = 0\n    )", "        var rawSize: Long = 0,\n        var resource: Boolean = original?.kind == RpfEntryKind.RESOURCE,\n        var systemFlags: Long = original?.systemFlags ?: 0L,\n        var graphicsFlags: Long = original?.graphicsFlags ?: 0L\n    )")
-          refusal = """        require(sourceArchive.entries.none { it.kind == RpfEntryKind.RESOURCE }) {
-            "Arsip berisi resource RSC7. Rebuild ditolak agar metadata resource tidak rusak."
-                  }
-          """
-          if refusal not in s: raise SystemExit("writer resource refusal anchor not found")
-          s = s.replace(refusal, "")
-          s = s.replace("val originalFiles = sourceArchive.entries.filter { it.kind == RpfEntryKind.BINARY }", "val originalFiles = sourceArchive.entries.filter { it.kind == RpfEntryKind.BINARY || it.kind == RpfEntryKind.RESOURCE }")
+          s = s.replace(
+              "        var rawSize: Long = 0\n    )",
+              "        var rawSize: Long = 0,\n        var resource: Boolean = original?.kind == RpfEntryKind.RESOURCE,\n        var systemFlags: Long = original?.systemFlags ?: 0L,\n        var graphicsFlags: Long = original?.graphicsFlags ?: 0L\n    )"
+          )
+          a = s.index("        require(sourceArchive.entries.none { it.kind == RpfEntryKind.RESOURCE })")
+          b = s.index("        require(sourceArchive.entries.none { it.encrypted })", a)
+          s = s[:a] + s[b:]
+          s = s.replace(
+              "val originalFiles = sourceArchive.entries.filter { it.kind == RpfEntryKind.BINARY }",
+              "val originalFiles = sourceArchive.entries.filter { it.kind == RpfEntryKind.BINARY || it.kind == RpfEntryKind.RESOURCE }"
+          )
           s = s.replace('"Replace hanya boleh menunjuk file binary yang ada."', '"Replace hanya boleh menunjuk file yang ada."')
-          old = """            if (replacement != null) {
-                require(replacement.isFile) { "File staged tidak ditemukan: ${node.path}" }
-                node.rawSize = replacement.length()
-                require(node.rawSize <= MAX_U32) { "File terlalu besar untuk ukuran entry RPF7." }
-                val compressed = File.createTempFile("rpf-deflate-", ".tmp", replacement.parentFile)
-                try {
-                    compressRaw(replacement, compressed)
-                    if (compressed.length() < replacement.length() && compressed.length() <= MAX_U24) {
-                        node.storedSize = compressed.length()
-                        copyFileAt(compressed, outFd, cursor)
-                    } else {
-                        node.storedSize = 0
-                        node.rawSize = replacement.length()
-                        copyFileAt(replacement, outFd, cursor)
-                    }
-                } finally {
-                    compressed.delete()
-                }
-            } else {
-                require(old != null) { "Entry tidak memiliki sumber data." }
-                val storedLength = if (old.storedSize == 0L) old.uncompressedSize else old.storedSize
-                node.storedSize = old.storedSize
-                node.rawSize = old.uncompressedSize
-                copyRangeAt(source, old.dataOffset, storedLength, outFd, cursor)
-            }
-            val storedLength = if (node.storedSize == 0L) node.rawSize else node.storedSize"""
-          new = """            if (replacement != null) {
+
+          a = s.index("            if (replacement != null) {")
+          b = s.index("\n            cursor = align512", a)
+          replacement_block = """            if (replacement != null) {
                 require(replacement.isFile) { "File staged tidak ditemukan: ${node.path}" }
                 if (node.resource) {
                     require(replacement.length() >= 16L) { "File resource terlalu kecil: ${node.path}" }
@@ -182,21 +154,11 @@ jobs:
                 copyRangeAt(source, old.dataOffset, storedLength, outFd, cursor)
             }
             val storedLength = if (node.resource || node.storedSize != 0L) node.storedSize else node.rawSize"""
-          if old not in s: raise SystemExit("writer data-copy anchor not found")
-          s = s.replace(old, new)
-          old = """            } else {
-                val offsetBlocks = node.outputOffset / BLOCK
-                require(offsetBlocks <= MAX_BLOCK_OFFSET) { "Offset file melewati batas RPF7." }
-                val stored = node.storedSize
-                require(stored == 0L || stored <= MAX_U24) { "Compressed size melewati 24-bit." }
-                require(node.rawSize <= MAX_U32) { "Uncompressed size melewati 32-bit." }
-                putU16(toc, node.nameOffset)
-                putU24(toc, stored)
-                putU24(toc, offsetBlocks)
-                putU32(toc, node.rawSize)
-                putU32(toc, 0L)
-            }"""
-          new = """            } else {
+          s = s[:a] + replacement_block + s[b:]
+          toc = s.index("// Build TOC after all offsets are known.")
+          a = s.index("            } else {", toc)
+          b = s.index("\n            }\n        }", a) + len("\n            }")
+          resource_toc = """            } else {
                 val offsetBlocks = node.outputOffset / BLOCK
                 require(offsetBlocks <= MAX_BLOCK_OFFSET) { "Offset file melewati batas RPF7." }
                 putU16(toc, node.nameOffset)
@@ -216,8 +178,8 @@ jobs:
                     putU32(toc, 0L)
                 }
             }"""
-          if old not in s: raise SystemExit("writer TOC anchor not found")
-          wp.write_text(s.replace(old, new))
+          s = s[:a] + resource_toc + s[b:]
+          wp.write_text(s)
           print("RPF7 parser/writer updated for unencrypted RSC7 resources")
           PY
 
