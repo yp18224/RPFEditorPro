@@ -323,16 +323,10 @@ class MainActivity : ComponentActivity() {
                 setPadding(10, 11, 10, 11)
                 setBackgroundColor(if (selected) Color.rgb(65, 52, 100) else Color.TRANSPARENT)
                 setOnClickListener {
-                    val now = SystemClock.elapsedRealtime()
-                    val doubleTap = lastTappedEntryIndex == entry.index && now - lastTappedAt <= 450L
-                    lastTappedEntryIndex = entry.index
-                    lastTappedAt = now
                     selectedEntry = entry
                     renderEntries()
                     renderActions()
-                    if (doubleTap && entry.kind == RpfEntryKind.BINARY && entry.name.lowercase(Locale.US).endsWith(".rpf")) {
-                        openNestedArchive(entry)
-                    }
+                    showEntryOperations(entry)
                 }
             }
             entriesContainer.addView(row)
@@ -343,6 +337,76 @@ class MainActivity : ComponentActivity() {
                 setTextColor(Color.LTGRAY)
             })
         }
+    }
+
+    private fun showEntryOperations(entry: Rpf7Entry) {
+        val options = mutableListOf<String>()
+        val actions = mutableListOf<() -> Unit>()
+        if (entry.kind == RpfEntryKind.BINARY && entry.name.lowercase(Locale.US).endsWith(".rpf")) {
+            options.add("BUKA ARSIP RPF DI DALAM")
+            actions.add { openNestedArchive(entry) }
+        }
+        if (entry.kind == RpfEntryKind.BINARY) {
+            options.add("EKSTRAK FILE")
+            actions.add {
+                if (entry.encrypted) toast("Entry terenkripsi belum didukung.")
+                else { pendingExtract = entry; saveExtracted.launch(entry.name) }
+            }
+            if (currentArchiveFile == null) {
+                options.add("GANTI / REPLACE FILE")
+                actions.add {
+                    if (entry.encrypted) toast("Entry terenkripsi belum didukung.")
+                    else { pendingReplacement = entry; chooseReplacement.launch(arrayOf("*/*")) }
+                }
+            }
+        }
+        if (currentArchiveFile == null && entry.index != 0) {
+            options.add("HAPUS FILE / FOLDER")
+            actions.add {
+                AlertDialog.Builder(this)
+                    .setTitle("Hapus " + entry.name + "?")
+                    .setMessage("Tandai item ini untuk dihapus saat perubahan disimpan?")
+                    .setNegativeButton("BATAL", null)
+                    .setPositiveButton("HAPUS") { _, _ ->
+                        stagedDeletions.add(entry.displayPath)
+                        stagedReplacements.remove(entry.displayPath)
+                        stagedAdditions.remove(entry.displayPath)
+                        refreshStatus()
+                        renderEntries()
+                        renderActions()
+                    }.show()
+            }
+        }
+        if (currentArchiveFile == null) {
+            options.add("TAMBAH FILE KE ARSIP")
+            actions.add { promptAddPath() }
+            if (stagedReplacements.isNotEmpty() || stagedAdditions.isNotEmpty() || stagedDeletions.isNotEmpty()) {
+                options.add("SIMPAN PERUBAHAN (TIMPA RPF INI)")
+                actions.add {
+                    val parsed = archive
+                    if (parsed == null) toast("Buka arsip terlebih dahulu.")
+                    else if (parsed.entries.any { it.kind == RpfEntryKind.RESOURCE || it.encrypted }) {
+                        toast("Arsip berisi resource/enkripsi yang belum didukung. Simpan dibatalkan.")
+                    } else {
+                        AlertDialog.Builder(this)
+                            .setTitle("Timpa arsip RPF asli?")
+                            .setMessage("Perubahan akan mengganti arsip yang sedang dibuka. Buat salinan cadangan terlebih dahulu. Lanjutkan?")
+                            .setNegativeButton("BATAL", null)
+                            .setPositiveButton("TIMPA & SIMPAN") { _, _ -> saveChangesInPlace() }
+                            .show()
+                    }
+                }
+            }
+        }
+        if (options.isEmpty()) {
+            toast("Tidak ada operasi untuk item ini.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(entry.name)
+            .setItems(options.toTypedArray()) { _, which -> actions[which].invoke() }
+            .setNegativeButton("TUTUP", null)
+            .show()
     }
 
     private fun openNestedArchive(entry: Rpf7Entry) {
