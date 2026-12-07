@@ -23,6 +23,13 @@ jobs:
           test -f RPFEditorPro/app/build.gradle.kts
           test -f RPFEditorPro/settings.gradle.kts
 
+      - name: Upload extracted Android sources for resource-writer inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: RPFEditorPro-source-inspection
+          path: RPFEditorPro/app/src/main/java
+          retention-days: 3
+
       - name: Apply updated visible file controls
         run: |
           cp MainActivity.kt RPFEditorPro/app/src/main/java/com/example/rpfeditor/MainActivity.kt
