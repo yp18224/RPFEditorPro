@@ -190,7 +190,7 @@ class MainActivity : ComponentActivity() {
             actionContainer.visibility = if (archiveStack.isNotEmpty()) android.view.View.VISIBLE else android.view.View.GONE
             return
         }
-        actionContainer.visibility = android.view.View.VISIBLE
+        actionContainer.visibility = android.view.View.GONE
         if (entry.kind == RpfEntryKind.BINARY) {
             addAction("EKSTRAK FILE") {
                 if (entry.encrypted) return@addAction toast("Entry terenkripsi belum didukung.")
