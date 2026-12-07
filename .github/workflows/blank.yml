@@ -64,6 +64,16 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Diagnose Kotlin source line
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("RPFEditorPro/app/src/main/java/com/example/rpfeditor/MainActivity.kt")
+          lines = p.read_text().splitlines()
+          for n in range(216, min(223, len(lines)) + 1):
+              print(f"{n}: {lines[n-1]!r}")
+          PY
+
       - name: Build debug APK
         run: gradle -p RPFEditorPro assembleDebug --no-daemon
 
