@@ -143,7 +143,7 @@ class MainActivity : ComponentActivity() {
         content.addView(section("ISI ARSIP — ketuk file/folder untuk memilih"))
         content.addView(entriesContainer)
         content.addView(TextView(this).apply {
-            text = "\nPERINGATAN: fitur edit/rebuild ini hanya untuk RPF7 NONE/OPEN tanpa resource RSC7 atau payload terenkripsi. Belum mendukung seluruh arsip GTA V retail/AES/NG atau Enhanced. Selalu simpan ke file baru dan uji salinan."
+            text = "\nRPF7 Legacy NONE/OPEN. Replace resource RSC7 tanpa enkripsi tersedia untuk file pengganti RSC7 valid. AES/NG dan resource terenkripsi belum didukung. Buat cadangan sebelum menyimpan."
             textSize = 12f
             setTextColor(Color.rgb(255, 190, 110))
             setPadding(0, 18, 0, 10)
@@ -221,8 +221,8 @@ class MainActivity : ComponentActivity() {
             if (stagedReplacements.isNotEmpty() || stagedAdditions.isNotEmpty() || stagedDeletions.isNotEmpty()) {
                 addAction("SIMPAN PERUBAHAN (TIMPA RPF INI)") {
                     val parsed = archive ?: return@addAction toast("Buka arsip terlebih dahulu.")
-                    if (parsed.entries.any { it.kind == RpfEntryKind.RESOURCE || it.encrypted }) {
-                        return@addAction toast("Arsip berisi resource/enkripsi yang belum didukung. Simpan dibatalkan.")
+                    if (parsed.entries.any { it.encrypted }) {
+                        return@addAction toast("Arsip memiliki payload terenkripsi. Simpan dibatalkan.")
                     }
                     AlertDialog.Builder(this)
                         .setTitle("Timpa arsip RPF asli?")
@@ -355,13 +355,7 @@ class MainActivity : ComponentActivity() {
             if (currentArchiveFile == null) {
                 options.add(if (entry.kind == RpfEntryKind.RESOURCE) "GANTI / REPLACE RESOURCE" else "GANTI / REPLACE FILE")
                 actions.add {
-                    if (entry.kind == RpfEntryKind.RESOURCE) {
-                        AlertDialog.Builder(this)
-                            .setTitle("Resource GTA V")
-                            .setMessage("Penggantian resource seperti YFT, YDD, YMT, dan YTD belum didukung oleh mesin rebuild saat ini. File tidak akan diubah.")
-                            .setPositiveButton("MENGERTI", null)
-                            .show()
-                    } else if (entry.encrypted) toast("Entry terenkripsi belum didukung.")
+                    if (entry.encrypted) toast("Resource terenkripsi belum didukung.")
                     else { pendingReplacement = entry; chooseReplacement.launch(arrayOf("*/*")) }
                 }
             }
@@ -391,8 +385,8 @@ class MainActivity : ComponentActivity() {
                 actions.add {
                     val parsed = archive
                     if (parsed == null) toast("Buka arsip terlebih dahulu.")
-                    else if (parsed.entries.any { it.kind == RpfEntryKind.RESOURCE || it.encrypted }) {
-                        toast("Arsip berisi resource/enkripsi yang belum didukung. Simpan dibatalkan.")
+                    else if (parsed.entries.any { it.encrypted }) {
+                        toast("Arsip memiliki payload terenkripsi. Simpan dibatalkan.")
                     } else {
                         AlertDialog.Builder(this)
                             .setTitle("Timpa arsip RPF asli?")
