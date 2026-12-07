@@ -19,6 +19,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import java.io.File
+import java.io.FileInputStream
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -137,9 +138,7 @@ class MainActivity : ComponentActivity() {
         content.addView(makeButton("BUKA FILE RPF") { openFile.launch(arrayOf("*/*")) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)).apply { bottomMargin = dp(10) })
         content.addView(fileName)
         content.addView(info)
-        content.addView(section("2. PILIH FILE DI DAFTAR, LALU GUNAKAN OPERASI"))
-        content.addView(TextView(this).apply { text = "Ketuk nama file di daftar isi arsip untuk memilihnya. Setelah itu tekan REPLACE FILE TERPILIH."; textSize = 12f; setTextColor(Color.LTGRAY); setPadding(0, 0, 0, 8) })
-        content.addView(section("OPERASI FILE"))
+        content.addView(section("PILIH FILE — ketuk satu kali untuk menampilkan menu operasi"))
         content.addView(actionContainer)
         content.addView(section("ISI ARSIP — ketuk file/folder untuk memilih"))
         content.addView(entriesContainer)
@@ -183,51 +182,65 @@ class MainActivity : ComponentActivity() {
 
     private fun renderActions() {
         actionContainer.removeAllViews()
-        if (archiveStack.isNotEmpty()) addAction("KEMBALI KE ARSIP INDUK") { navigateToParent() }
-        addAction("EKSTRAK FILE") {
-            val entry = selectedEntry ?: return@addAction toast("Pilih file terlebih dahulu.")
-            if (entry.kind != RpfEntryKind.BINARY) return@addAction toast("Hanya binary entry yang dapat diekstrak.")
-            if (entry.encrypted) return@addAction toast("Entry terenkripsi belum didukung.")
-            pendingExtract = entry
-            saveExtracted.launch(entry.name)
+        val entry = selectedEntry
+        if (archiveStack.isNotEmpty()) {
+            addAction("KEMBALI KE ARSIP INDUK") { navigateToParent() }
         }
-        addAction("GANTI / REPLACE FILE") {
-            if (currentArchiveFile != null) return@addAction toast("Replace arsip bertingkat belum tersedia. Kembali ke arsip induk.")
-            val entry = selectedEntry ?: return@addAction toast("Pilih file terlebih dahulu.")
-            if (entry.kind != RpfEntryKind.BINARY) return@addAction toast("Replace hanya mendukung binary file.")
-            pendingReplacement = entry
-            chooseReplacement.launch(arrayOf("*/*"))
+        if (entry == null) {
+            actionContainer.visibility = android.view.View.GONE
+            return
         }
-        addAction("ADD FILE") { if (currentArchiveFile != null) toast("Tambah file pada arsip bertingkat belum tersedia.") else promptAddPath() }
-        addAction("HAPUS FILE / FOLDER") {
-            if (currentArchiveFile != null) return@addAction toast("Hapus pada arsip bertingkat belum tersedia.")
-            val entry = selectedEntry ?: return@addAction toast("Pilih file/folder terlebih dahulu.")
-            if (entry.index == 0) return@addAction toast("Root arsip tidak boleh dihapus.")
-            stagedDeletions.add(entry.displayPath)
-            stagedReplacements.remove(entry.displayPath)
-            stagedAdditions.remove(entry.displayPath)
-            selectedEntry = null
-            refreshStatus()
-            renderEntries()
-        }
-        addAction("BATALKAN PERUBAHAN") {
-            stagedReplacements.clear()
-            stagedAdditions.clear()
-            stagedDeletions.clear()
-            selectedEntry = null
-            refreshStatus()
-            renderEntries()
-        }
-        addAction("SIMPAN FILE RPF BARU") {
-            if (currentArchiveFile != null) return@addAction toast("Simpan arsip bertingkat belum tersedia. Kembali ke arsip induk.")
-            val parsed = archive ?: return@addAction toast("Buka arsip terlebih dahulu.")
-            if (stagedReplacements.isEmpty() && stagedAdditions.isEmpty() && stagedDeletions.isEmpty()) {
-                return@addAction toast("Belum ada perubahan.")
+        actionContainer.visibility = android.view.View.VISIBLE
+        if (entry.kind == RpfEntryKind.BINARY) {
+            addAction("EKSTRAK FILE") {
+                if (entry.encrypted) return@addAction toast("Entry terenkripsi belum didukung.")
+                pendingExtract = entry
+                saveExtracted.launch(entry.name)
             }
-            if (parsed.entries.any { it.kind == RpfEntryKind.RESOURCE || it.encrypted }) {
-                return@addAction toast("Arsip memiliki resource/enkripsi yang belum didukung. Rebuild dibatalkan.")
+            if (currentArchiveFile == null) {
+                addAction("GANTI / REPLACE FILE") {
+                    if (entry.encrypted) return@addAction toast("Entry terenkripsi belum didukung.")
+                    pendingReplacement = entry
+                    chooseReplacement.launch(arrayOf("*/*"))
+                }
             }
-            saveRebuilt.launch("rebuilt_${fileName.text}.rpf")
+        }
+        if (currentArchiveFile == null && entry.index != 0) {
+            addAction("HAPUS FILE / FOLDER") {
+                stagedDeletions.add(entry.displayPath)
+                stagedReplacements.remove(entry.displayPath)
+                stagedAdditions.remove(entry.displayPath)
+                selectedEntry = null
+                refreshStatus()
+                renderEntries()
+                renderActions()
+            }
+        }
+        if (currentArchiveFile == null) {
+            addAction("ADD FILE") { promptAddPath() }
+            if (stagedReplacements.isNotEmpty() || stagedAdditions.isNotEmpty() || stagedDeletions.isNotEmpty()) {
+                addAction("SIMPAN PERUBAHAN (TIMPA RPF INI)") {
+                    val parsed = archive ?: return@addAction toast("Buka arsip terlebih dahulu.")
+                    if (parsed.entries.any { it.kind == RpfEntryKind.RESOURCE || it.encrypted }) {
+                        return@addAction toast("Arsip berisi resource/enkripsi yang belum didukung. Simpan dibatalkan.")
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle("Timpa arsip RPF asli?")
+                        .setMessage("Perubahan akan disimpan ke file RPF yang sedang dibuka, bukan membuat RPF baru. Sebaiknya buat salinan cadangan terlebih dahulu. Lanjutkan?")
+                        .setNegativeButton("BATAL", null)
+                        .setPositiveButton("TIMPA & SIMPAN") { _, _ -> saveChangesInPlace() }
+                        .show()
+                }
+                addAction("BATALKAN PERUBAHAN") {
+                    stagedReplacements.clear()
+                    stagedAdditions.clear()
+                    stagedDeletions.clear()
+                    selectedEntry = null
+                    refreshStatus()
+                    renderEntries()
+                    renderActions()
+                }
+            }
         }
     }
 
@@ -428,6 +441,44 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread { toast("Ekstraksi selesai: ${entry.name}") }
             } catch (e: Exception) {
                 runOnUiThread { toast("Ekstraksi gagal: ${e.message}") }
+            }
+        }
+    }
+
+    private fun saveChangesInPlace() {
+        val sourceUri = selectedUri ?: return toast("Sumber arsip tidak tersedia.")
+        val parsed = archive ?: return toast("Buka arsip terlebih dahulu.")
+        info.text = "Menyimpan perubahan ke arsip yang sama…"
+        worker.execute {
+            val temp = File(cacheDir, "rpf_inplace_${System.nanoTime()}.tmp")
+            try {
+                val input = contentResolver.openFileDescriptor(sourceUri, "r")
+                    ?: throw IllegalStateException("Arsip sumber tidak dapat dibaca.")
+                val output = ParcelFileDescriptor.open(temp,
+                    ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE)
+                val result = input.use { src ->
+                    output.use { dst ->
+                        Rpf7Writer.rebuild(src, parsed, dst, stagedReplacements, stagedAdditions, stagedDeletions)
+                    }
+                }
+                contentResolver.openOutputStream(sourceUri, "wt")?.use { out ->
+                    FileInputStream(temp).use { inputFile -> inputFile.copyTo(out, 1024 * 1024) }
+                } ?: throw IllegalStateException("Penyedia file tidak mengizinkan penulisan. Gunakan SIMPAN FILE RPF BARU.")
+                runOnUiThread {
+                    stagedReplacements.clear()
+                    stagedAdditions.clear()
+                    stagedDeletions.clear()
+                    info.text = "Perubahan tersimpan ke arsip yang sama • ${result.entryCount} entry • ${formatSize(result.outputBytes)}"
+                    toast("Simpan berhasil. Arsip asli telah ditimpa.")
+                    renderActions()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    info.text = "Simpan gagal: ${e.message}"
+                    toast("Simpan gagal. File asli mungkin tidak dapat ditulis: ${e.message}")
+                }
+            } finally {
+                temp.delete()
             }
         }
     }
