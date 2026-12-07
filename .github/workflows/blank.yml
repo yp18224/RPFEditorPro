@@ -23,6 +23,11 @@ jobs:
           test -f RPFEditorPro/app/build.gradle.kts
           test -f RPFEditorPro/settings.gradle.kts
 
+      - name: Apply updated visible file controls
+        run: |
+          cp MainActivity.kt RPFEditorPro/app/src/main/java/com/example/rpfeditor/MainActivity.kt
+          grep -q "1. PILIH / BUKA FILE RPF" RPFEditorPro/app/src/main/java/com/example/rpfeditor/MainActivity.kt
+
       - name: Align Java and Kotlin JVM targets
         run: |
           python3 - <<'PY'
