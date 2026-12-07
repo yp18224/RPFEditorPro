@@ -149,10 +149,18 @@ class MainActivity : ComponentActivity() {
         setPadding(0, 18, 0, 6)
     }
 
-    private fun makeButton(label: String, action: () -> Unit) = Button(this).apply {
+    private fun makeButton(label: String, action: () -> Unit) = TextView(this).apply {
         text = label
+        textSize = 16f
         setTextColor(Color.WHITE)
+        gravity = Gravity.CENTER
+        includeFontPadding = true
+        minHeight = 58
+        setPadding(16, 14, 16, 14)
         setBackgroundColor(Color.rgb(91, 63, 160))
+        isClickable = true
+        isFocusable = true
+        contentDescription = label
         setOnClickListener { action() }
     }
 
@@ -165,7 +173,7 @@ class MainActivity : ComponentActivity() {
             pendingExtract = entry
             saveExtracted.launch(entry.name)
         }
-        addAction("REPLACE FILE TERPILIH") {
+        addAction("REPLACE FILE TERPILIH  —  GANTI ISI FILE") {
             val entry = selectedEntry ?: return@addAction toast("Pilih file terlebih dahulu.")
             if (entry.kind != RpfEntryKind.BINARY) return@addAction toast("Replace hanya mendukung binary file.")
             pendingReplacement = entry
@@ -190,7 +198,7 @@ class MainActivity : ComponentActivity() {
             refreshStatus()
             renderEntries()
         }
-        addAction("REBUILD & SIMPAN SEBAGAI RPF BARU") {
+        addAction("SIMPAN FILE RPF BARU  —  REBUILD") {
             val parsed = archive ?: return@addAction toast("Buka arsip terlebih dahulu.")
             if (stagedReplacements.isEmpty() && stagedAdditions.isEmpty() && stagedDeletions.isEmpty()) {
                 return@addAction toast("Belum ada perubahan.")
