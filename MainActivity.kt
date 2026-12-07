@@ -187,7 +187,7 @@ class MainActivity : ComponentActivity() {
             addAction("KEMBALI KE ARSIP INDUK") { navigateToParent() }
         }
         if (entry == null) {
-            actionContainer.visibility = android.view.View.GONE
+            actionContainer.visibility = if (archiveStack.isNotEmpty()) android.view.View.VISIBLE else android.view.View.GONE
             return
         }
         actionContainer.visibility = android.view.View.VISIBLE
