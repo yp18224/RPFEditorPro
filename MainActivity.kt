@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
 
         content.addView(title)
         content.addView(subtitle)
-        content.addView(makeButton("1. PILIH / BUKA FILE RPF") { openFile.launch(arrayOf("*/*")) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 58).apply { bottomMargin = 8 })
+        content.addView(makeButton("BUKA FILE RPF") { openFile.launch(arrayOf("*/*")) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)).apply { bottomMargin = dp(10) })
         content.addView(fileName)
         content.addView(info)
         content.addView(section("2. PILIH FILE DI DAFTAR, LALU GUNAKAN OPERASI"))
@@ -149,14 +149,18 @@ class MainActivity : ComponentActivity() {
         setPadding(0, 18, 0, 6)
     }
 
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
+
     private fun makeButton(label: String, action: () -> Unit) = TextView(this).apply {
         text = label
         textSize = 16f
         setTextColor(Color.WHITE)
         gravity = Gravity.CENTER
         includeFontPadding = true
-        minHeight = 58
-        setPadding(16, 14, 16, 14)
+        minHeight = dp(64)
+        maxLines = 2
+        setPadding(dp(14), dp(12), dp(14), dp(12))
         setBackgroundColor(Color.rgb(91, 63, 160))
         isClickable = true
         isFocusable = true
@@ -166,21 +170,21 @@ class MainActivity : ComponentActivity() {
 
     private fun renderActions() {
         actionContainer.removeAllViews()
-        addAction("EXTRACT FILE TERPILIH") {
+        addAction("EKSTRAK FILE") {
             val entry = selectedEntry ?: return@addAction toast("Pilih file terlebih dahulu.")
             if (entry.kind != RpfEntryKind.BINARY) return@addAction toast("Hanya binary entry yang dapat diekstrak.")
             if (entry.encrypted) return@addAction toast("Entry terenkripsi belum didukung.")
             pendingExtract = entry
             saveExtracted.launch(entry.name)
         }
-        addAction("REPLACE FILE TERPILIH  —  GANTI ISI FILE") {
+        addAction("GANTI / REPLACE FILE") {
             val entry = selectedEntry ?: return@addAction toast("Pilih file terlebih dahulu.")
             if (entry.kind != RpfEntryKind.BINARY) return@addAction toast("Replace hanya mendukung binary file.")
             pendingReplacement = entry
             chooseReplacement.launch(arrayOf("*/*"))
         }
         addAction("ADD FILE") { promptAddPath() }
-        addAction("DELETE FILE/FOLDER TERPILIH") {
+        addAction("HAPUS FILE / FOLDER") {
             val entry = selectedEntry ?: return@addAction toast("Pilih file/folder terlebih dahulu.")
             if (entry.index == 0) return@addAction toast("Root arsip tidak boleh dihapus.")
             stagedDeletions.add(entry.displayPath)
@@ -190,7 +194,7 @@ class MainActivity : ComponentActivity() {
             refreshStatus()
             renderEntries()
         }
-        addAction("BATALKAN SEMUA PERUBAHAN") {
+        addAction("BATALKAN PERUBAHAN") {
             stagedReplacements.clear()
             stagedAdditions.clear()
             stagedDeletions.clear()
@@ -198,7 +202,7 @@ class MainActivity : ComponentActivity() {
             refreshStatus()
             renderEntries()
         }
-        addAction("SIMPAN FILE RPF BARU  —  REBUILD") {
+        addAction("SIMPAN FILE RPF BARU") {
             val parsed = archive ?: return@addAction toast("Buka arsip terlebih dahulu.")
             if (stagedReplacements.isEmpty() && stagedAdditions.isEmpty() && stagedDeletions.isEmpty()) {
                 return@addAction toast("Belum ada perubahan.")
@@ -212,7 +216,7 @@ class MainActivity : ComponentActivity() {
 
     private fun addAction(label: String, action: () -> Unit) {
         actionContainer.addView(makeButton(label, action),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 52).apply { topMargin = 5 })
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)).apply { topMargin = dp(8) })
     }
 
     private fun promptAddPath() {
