@@ -23,6 +23,12 @@ jobs:
           test -f RPFEditorPro/app/build.gradle.kts
           test -f RPFEditorPro/settings.gradle.kts
 
+      - name: Apply latest Android UI source
+        run: |
+          test -f MainActivity.kt
+          cp MainActivity.kt RPFEditorPro/app/src/main/java/com/example/rpfeditor/MainActivity.kt
+          grep -q 'PILIH FILE — ketuk satu kali' RPFEditorPro/app/src/main/java/com/example/rpfeditor/MainActivity.kt
+
       - name: Enable RSC7 resource replacement in RPF7 parser and writer
         run: |
           python3 - <<'PY'
