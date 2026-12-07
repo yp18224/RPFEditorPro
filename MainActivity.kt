@@ -17,6 +17,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import java.io.File
 import java.io.FileInputStream
@@ -112,6 +113,31 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    currentFolderPath.isNotEmpty() -> {
+                        currentFolderPath = currentFolderPath.substringBeforeLast('/', "")
+                        selectedEntry = null
+                        lastTappedEntryIndex = -1
+                        lastTappedAt = 0L
+                        renderEntries()
+                        renderActions()
+                        info.text = if (currentFolderPath.isEmpty()) {
+                            "Kembali ke daftar utama arsip."
+                        } else {
+                            "Folder dibuka: " + currentFolderPath
+                        }
+                    }
+                    archiveStack.isNotEmpty() -> navigateToParent()
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        })
         window.statusBarColor = Color.rgb(17, 19, 24)
         window.navigationBarColor = Color.rgb(17, 19, 24)
 
