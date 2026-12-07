@@ -23,6 +23,26 @@ jobs:
           test -f RPFEditorPro/app/build.gradle.kts
           test -f RPFEditorPro/settings.gradle.kts
 
+      - name: Align Java and Kotlin JVM targets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("RPFEditorPro/app/build.gradle.kts")
+          s = p.read_text()
+          marker = "android {"
+          if marker not in s:
+              raise SystemExit("android block not found in app/build.gradle.kts")
+          if "sourceCompatibility = JavaVersion.VERSION_17" not in s:
+              s = s.replace(marker, marker + """
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          """, 1)
+          p.write_text(s)
+          print("Java source/target compatibility aligned to JVM 17")
+          PY
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
