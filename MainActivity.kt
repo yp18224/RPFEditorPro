@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
     private val archiveStack = mutableListOf<ArchiveLevel>()
     private var lastTappedEntryIndex = -1
     private var lastTappedAt = 0L
+    private var currentFolderPath = ""
     private var stagedReplacements = linkedMapOf<String, File>()
     private var stagedAdditions = linkedMapOf<String, File>()
     private var stagedDeletions = linkedSetOf<String>()
@@ -50,6 +51,7 @@ class MainActivity : ComponentActivity() {
             selectedUri = uri
             currentArchiveFile = null
             archiveStack.clear()
+            currentFolderPath = ""
             selectedEntry = null
             stagedReplacements.clear()
             stagedAdditions.clear()
@@ -156,7 +158,7 @@ class MainActivity : ComponentActivity() {
         content.addView(info)
         content.addView(section("PILIH FILE — ketuk satu kali untuk menampilkan menu operasi"))
         content.addView(actionContainer)
-        content.addView(section("ISI ARSIP — ketuk file/folder untuk memilih"))
+        content.addView(section("ISI ARSIP — ketuk folder dua kali untuk membukanya"))
         content.addView(entriesContainer)
         content.addView(TextView(this).apply {
             text = "\nRPF7 Legacy NONE/OPEN. Replace resource RSC7 tanpa enkripsi tersedia untuk file pengganti RSC7 valid. AES/NG dan resource terenkripsi belum didukung. Buat cadangan sebelum menyimpan."
@@ -201,6 +203,14 @@ class MainActivity : ComponentActivity() {
         val entry = selectedEntry
         if (archiveStack.isNotEmpty()) {
             addAction("KEMBALI KE ARSIP INDUK") { navigateToParent() }
+        }
+        if (currentFolderPath.isNotEmpty()) {
+            addAction("KEMBALI KE FOLDER SEBELUMNYA") {
+                currentFolderPath = currentFolderPath.substringBeforeLast('/', "")
+                selectedEntry = null
+                renderEntries()
+                renderActions()
+            }
         }
         if (entry == null) {
             actionContainer.visibility = if (archiveStack.isNotEmpty()) android.view.View.VISIBLE else android.view.View.GONE
@@ -317,7 +327,10 @@ class MainActivity : ComponentActivity() {
     private fun renderEntries() {
         entriesContainer.removeAllViews()
         val parsed = archive ?: return
-        parsed.entries.asSequence().filter { it.index != 0 }.take(1500).forEach { entry ->
+        parsed.entries.asSequence()
+            .filter { it.index != 0 }
+            .filter { entry -> entry.displayPath.trim('/').substringBeforeLast('/', "") == currentFolderPath }
+            .take(1500).forEach { entry ->
             val deleted = stagedDeletions.any { entry.displayPath == it || entry.displayPath.startsWith("$it/") }
             val selected = selectedEntry?.index == entry.index
             val kind = when (entry.kind) {
@@ -339,10 +352,29 @@ class MainActivity : ComponentActivity() {
                 setPadding(10, 11, 10, 11)
                 setBackgroundColor(if (selected) Color.rgb(65, 52, 100) else Color.TRANSPARENT)
                 setOnClickListener {
-                    selectedEntry = entry
-                    renderEntries()
-                    renderActions()
-                    showEntryOperations(entry)
+                    val now = SystemClock.elapsedRealtime()
+                    val isDoubleTap = lastTappedEntryIndex == entry.index && now - lastTappedAt < 550L
+                    lastTappedEntryIndex = entry.index
+                    lastTappedAt = now
+                    if (entry.kind == RpfEntryKind.DIRECTORY) {
+                        if (isDoubleTap) {
+                            currentFolderPath = entry.displayPath.trim('/')
+                            selectedEntry = null
+                            renderEntries()
+                            renderActions()
+                            info.text = "Folder dibuka: " + currentFolderPath
+                        } else {
+                            selectedEntry = entry
+                            renderEntries()
+                            renderActions()
+                            toast("Ketuk folder dua kali untuk membukanya.")
+                        }
+                    } else {
+                        selectedEntry = entry
+                        renderEntries()
+                        renderActions()
+                        showEntryOperations(entry)
+                    }
                 }
             }
             entriesContainer.addView(row)
