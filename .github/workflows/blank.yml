@@ -141,7 +141,55 @@ jobs:
                 node.resource = old.kind == RpfEntryKind.RESOURCE
                 copyRangeAt(source, old.dataOffset, storedLength, outFd, cursor)
             }
-            val storedLength = if (node.resource || node.storedSize != 0L) node.storedSize else node.rawSize, 1)
+            val storedLength = if (node.resource || node.storedSize != 0L) node.storedSize else node.rawSize"""
+          s = s[:a] + replacement_block + s[b:]
+
+          toc = s.index("// Build TOC after all offsets are known.")
+          a = s.index("            } else {", toc)
+          b = s.index("\n            }\n        }", a) + len("\n            }")
+          resource_toc = """            } else {
+                val offsetBlocks = node.outputOffset / BLOCK
+                require(offsetBlocks <= MAX_BLOCK_OFFSET) { "Offset file melewati batas RPF7." }
+                putU16(toc, node.nameOffset)
+                if (node.resource) {
+                    require(node.storedSize >= 16L && node.storedSize < MAX_U24) {
+                        "Ukuran resource RSC7 tidak valid atau melewati batas 24-bit."
+                    }
+                    putU24(toc, node.storedSize)
+                    putU24(toc, offsetBlocks or 0x800000L)
+                    putU32(toc, node.systemFlags)
+                    putU32(toc, node.graphicsFlags)
+                } else {
+                    val stored = node.storedSize
+                    require(stored == 0L || stored <= MAX_U24) { "Compressed size melewati 24-bit." }
+                    require(node.rawSize <= MAX_U32) { "Uncompressed size melewati 32-bit." }
+                    putU24(toc, stored)
+                    putU24(toc, offsetBlocks)
+                    putU32(toc, node.rawSize)
+                    putU32(toc, 0L)
+                }
+            }"""
+          s = s[:a] + resource_toc + s[b:]
+          wp.write_text(s)
+          print("RPF7 writer updated: RSC7 payload copied without recompression")
+          PY
+
+      - name: Align Java and Kotlin JVM targets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("RPFEditorPro/app/build.gradle.kts")
+          s = p.read_text()
+          marker = "android {"
+          if marker not in s:
+              raise SystemExit("android block not found in app/build.gradle.kts")
+          if "sourceCompatibility = JavaVersion.VERSION_17" not in s:
+              s = s.replace(marker, marker + """
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          """, 1)
           p.write_text(s)
           print("Java source/target compatibility aligned to JVM 17")
           PY
