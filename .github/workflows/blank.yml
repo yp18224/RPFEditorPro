@@ -79,8 +79,8 @@ jobs:
           s = s.replace("        var rawSize: Long = 0\n    )", "        var rawSize: Long = 0,\n        var resource: Boolean = original?.kind == RpfEntryKind.RESOURCE,\n        var systemFlags: Long = original?.systemFlags ?: 0L,\n        var graphicsFlags: Long = original?.graphicsFlags ?: 0L\n    )")
           refusal = """        require(sourceArchive.entries.none { it.kind == RpfEntryKind.RESOURCE }) {
             "Arsip berisi resource RSC7. Rebuild ditolak agar metadata resource tidak rusak."
-        }
-"""
+                  }
+          """
           if refusal not in s: raise SystemExit("writer resource refusal anchor not found")
           s = s.replace(refusal, "")
           s = s.replace("val originalFiles = sourceArchive.entries.filter { it.kind == RpfEntryKind.BINARY }", "val originalFiles = sourceArchive.entries.filter { it.kind == RpfEntryKind.BINARY || it.kind == RpfEntryKind.RESOURCE }")
