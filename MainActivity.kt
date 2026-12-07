@@ -61,9 +61,25 @@ class MainActivity : ComponentActivity() {
     private val chooseReplacement = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val entry = pendingReplacement
         if (uri != null && entry != null) stageUri(uri) { file ->
+            if (entry.kind == RpfEntryKind.RESOURCE) {
+                val expectedExt = entry.name.substringAfterLast('.', "").lowercase(Locale.US)
+                val actualExt = file.name.substringAfterLast('.', "").lowercase(Locale.US)
+                if (expectedExt !in setOf("yft", "ydd", "ymt", "ytd") || actualExt != expectedExt) {
+                    file.delete()
+                    toast("Pilih file .$expectedExt untuk mengganti resource ini.")
+                    return@stageUri
+                }
+                val magic = ByteArray(4)
+                val magicRead = FileInputStream(file).use { it.read(magic) }
+                if (magicRead != 4 || !magic.contentEquals(byteArrayOf(0x52, 0x53, 0x43, 0x37))) {
+                    file.delete()
+                    toast("File pengganti tidak valid. File .$expectedExt harus memiliki header RSC7.")
+                    return@stageUri
+                }
+            }
             stagedReplacements[entry.displayPath] = file
             refreshStatus()
-            toast("Replace disiapkan: ${entry.displayPath}")
+            toast("Replace disiapkan: ${entry.displayPath}. Tekan SIMPAN PERUBAHAN untuk menerapkan.")
         }
     }
 
