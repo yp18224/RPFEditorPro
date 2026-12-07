@@ -23,6 +23,204 @@ jobs:
           test -f RPFEditorPro/app/build.gradle.kts
           test -f RPFEditorPro/settings.gradle.kts
 
+      - name: Enable RSC7 resource replacement in RPF7 parser and writer
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          base = Path("RPFEditorPro/app/src/main/java/com/example/rpfeditor")
+          ap = base / "Rpf7Archive.kt"
+          s = ap.read_text()
+          s = s.replace("    val encrypted: Boolean = false\n)", "    val encrypted: Boolean = false,\n    val systemFlags: Long = 0L,\n    val graphicsFlags: Long = 0L\n)")
+          old = """                        // Resource entries have RSC7 page flags and special size encoding.
+                        // Keep them visible, but do not pretend they can be extracted as raw binaries.
+                        u24(table) // resource stored-size field
+                        val offsetBlocks = u24(table) and 0x7FFFFFL
+                        table.position(start + 8)
+                        table.position(start + 16)
+                        val offset = offsetBlocks * BLOCK_SIZE
+                        require(offset <= fileLength) { "Offset resource entry $i di luar arsip." }
+                        Rpf7Entry(
+                            index = i,
+                            name = readName(names, nameOffset),
+                            kind = RpfEntryKind.RESOURCE,
+                            dataOffset = offset
+                        )"""
+          new = """                        val encodedSize = u24(table)
+                        val offsetBlocks = u24(table) and 0x7FFFFFL
+                        val systemFlags = u32(table)
+                        val graphicsFlags = u32(table)
+                        val offset = offsetBlocks * BLOCK_SIZE
+                        require(offset <= fileLength) { "Offset resource entry $i di luar arsip." }
+                        val resourceSize = if (encodedSize == 0xFFFFFFL) {
+                            val h = readAt(pfd, offset, 16).array()
+                            (h[7].toLong() and 0xFFL) or
+                                ((h[14].toLong() and 0xFFL) shl 8) or
+                                ((h[5].toLong() and 0xFFL) shl 16) or
+                                ((h[2].toLong() and 0xFFL) shl 24)
+                        } else encodedSize
+                        require(resourceSize >= 16L && offset + resourceSize <= fileLength) {
+                            "Ukuran/data resource entry $i tidak valid atau terpotong."
+                        }
+                        Rpf7Entry(
+                            index = i,
+                            name = readName(names, nameOffset),
+                            kind = RpfEntryKind.RESOURCE,
+                            dataOffset = offset,
+                            storedSize = resourceSize,
+                            systemFlags = systemFlags,
+                            graphicsFlags = graphicsFlags,
+                            encrypted = (systemFlags ushr 28) == 9L || (graphicsFlags ushr 28) == 9L
+                        )"""
+          if old not in s: raise SystemExit("resource parser anchor not found")
+          ap.write_text(s.replace(old, new))
+
+          wp = base / "Rpf7Writer.kt"
+          s = wp.read_text()
+          s = s.replace("        var rawSize: Long = 0\n    )", "        var rawSize: Long = 0,\n        var resource: Boolean = original?.kind == RpfEntryKind.RESOURCE,\n        var systemFlags: Long = original?.systemFlags ?: 0L,\n        var graphicsFlags: Long = original?.graphicsFlags ?: 0L\n    )")
+          refusal = """        require(sourceArchive.entries.none { it.kind == RpfEntryKind.RESOURCE }) {
+            "Arsip berisi resource RSC7. Rebuild ditolak agar metadata resource tidak rusak."
+        }
+"""
+          if refusal not in s: raise SystemExit("writer resource refusal anchor not found")
+          s = s.replace(refusal, "")
+          s = s.replace("val originalFiles = sourceArchive.entries.filter { it.kind == RpfEntryKind.BINARY }", "val originalFiles = sourceArchive.entries.filter { it.kind == RpfEntryKind.BINARY || it.kind == RpfEntryKind.RESOURCE }")
+          s = s.replace('"Replace hanya boleh menunjuk file binary yang ada."', '"Replace hanya boleh menunjuk file yang ada."')
+          old = """            if (replacement != null) {
+                require(replacement.isFile) { "File staged tidak ditemukan: ${node.path}" }
+                node.rawSize = replacement.length()
+                require(node.rawSize <= MAX_U32) { "File terlalu besar untuk ukuran entry RPF7." }
+                val compressed = File.createTempFile("rpf-deflate-", ".tmp", replacement.parentFile)
+                try {
+                    compressRaw(replacement, compressed)
+                    if (compressed.length() < replacement.length() && compressed.length() <= MAX_U24) {
+                        node.storedSize = compressed.length()
+                        copyFileAt(compressed, outFd, cursor)
+                    } else {
+                        node.storedSize = 0
+                        node.rawSize = replacement.length()
+                        copyFileAt(replacement, outFd, cursor)
+                    }
+                } finally {
+                    compressed.delete()
+                }
+            } else {
+                require(old != null) { "Entry tidak memiliki sumber data." }
+                val storedLength = if (old.storedSize == 0L) old.uncompressedSize else old.storedSize
+                node.storedSize = old.storedSize
+                node.rawSize = old.uncompressedSize
+                copyRangeAt(source, old.dataOffset, storedLength, outFd, cursor)
+            }
+            val storedLength = if (node.storedSize == 0L) node.rawSize else node.storedSize"""
+          new = """            if (replacement != null) {
+                require(replacement.isFile) { "File staged tidak ditemukan: ${node.path}" }
+                if (node.resource) {
+                    require(replacement.length() >= 16L) { "File resource terlalu kecil: ${node.path}" }
+                    val header = ByteArray(16)
+                    FileInputStream(replacement).use { input ->
+                        require(input.read(header) == 16) { "Header RSC7 tidak lengkap: ${node.path}" }
+                    }
+                    val hb = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+                    require((hb.int.toLong() and MAX_U32) == 0x37435352L) {
+                        "File pengganti ${node.path} bukan resource RSC7 yang valid."
+                    }
+                    hb.int
+                    node.systemFlags = hb.int.toLong() and MAX_U32
+                    node.graphicsFlags = hb.int.toLong() and MAX_U32
+                    require((node.systemFlags ushr 28) != 9L && (node.graphicsFlags ushr 28) != 9L) {
+                        "Resource RSC7 terenkripsi belum didukung."
+                    }
+                    val packed = File.createTempFile("rpf-resource-", ".tmp", replacement.parentFile)
+                    try {
+                        FileOutputStream(packed).use { output ->
+                            output.write(header)
+                            FileInputStream(replacement).use { input ->
+                                var skipped = 0L
+                                while (skipped < 16L) {
+                                    val n = input.skip(16L - skipped)
+                                    if (n <= 0L) throw IllegalArgumentException("Gagal melewati header RSC7.")
+                                    skipped += n
+                                }
+                                val deflater = Deflater(Deflater.DEFAULT_COMPRESSION, true)
+                                DeflaterOutputStream(output, deflater, 64 * 1024).use { def ->
+                                    input.copyTo(def, 64 * 1024)
+                                }
+                                deflater.end()
+                            }
+                        }
+                        node.storedSize = packed.length()
+                        require(node.storedSize < MAX_U24) {
+                            "Resource pengganti melebihi batas ukuran 24-bit yang didukung."
+                        }
+                        node.rawSize = 0L
+                        copyFileAt(packed, outFd, cursor)
+                    } finally { packed.delete() }
+                } else {
+                    node.rawSize = replacement.length()
+                    require(node.rawSize <= MAX_U32) { "File terlalu besar untuk ukuran entry RPF7." }
+                    val compressed = File.createTempFile("rpf-deflate-", ".tmp", replacement.parentFile)
+                    try {
+                        compressRaw(replacement, compressed)
+                        if (compressed.length() < replacement.length() && compressed.length() <= MAX_U24) {
+                            node.storedSize = compressed.length()
+                            copyFileAt(compressed, outFd, cursor)
+                        } else {
+                            node.storedSize = 0
+                            node.rawSize = replacement.length()
+                            copyFileAt(replacement, outFd, cursor)
+                        }
+                    } finally { compressed.delete() }
+                }
+            } else {
+                require(old != null) { "Entry tidak memiliki sumber data." }
+                val storedLength = if (old.kind == RpfEntryKind.RESOURCE) old.storedSize
+                    else if (old.storedSize == 0L) old.uncompressedSize else old.storedSize
+                node.storedSize = old.storedSize
+                node.rawSize = old.uncompressedSize
+                node.systemFlags = old.systemFlags
+                node.graphicsFlags = old.graphicsFlags
+                node.resource = old.kind == RpfEntryKind.RESOURCE
+                copyRangeAt(source, old.dataOffset, storedLength, outFd, cursor)
+            }
+            val storedLength = if (node.resource || node.storedSize != 0L) node.storedSize else node.rawSize"""
+          if old not in s: raise SystemExit("writer data-copy anchor not found")
+          s = s.replace(old, new)
+          old = """            } else {
+                val offsetBlocks = node.outputOffset / BLOCK
+                require(offsetBlocks <= MAX_BLOCK_OFFSET) { "Offset file melewati batas RPF7." }
+                val stored = node.storedSize
+                require(stored == 0L || stored <= MAX_U24) { "Compressed size melewati 24-bit." }
+                require(node.rawSize <= MAX_U32) { "Uncompressed size melewati 32-bit." }
+                putU16(toc, node.nameOffset)
+                putU24(toc, stored)
+                putU24(toc, offsetBlocks)
+                putU32(toc, node.rawSize)
+                putU32(toc, 0L)
+            }"""
+          new = """            } else {
+                val offsetBlocks = node.outputOffset / BLOCK
+                require(offsetBlocks <= MAX_BLOCK_OFFSET) { "Offset file melewati batas RPF7." }
+                putU16(toc, node.nameOffset)
+                if (node.resource) {
+                    require(node.storedSize >= 16L) { "Ukuran resource RSC7 tidak valid." }
+                    putU24(toc, if (node.storedSize >= MAX_U24) MAX_U24 else node.storedSize)
+                    putU24(toc, offsetBlocks or 0x800000L)
+                    putU32(toc, node.systemFlags)
+                    putU32(toc, node.graphicsFlags)
+                } else {
+                    val stored = node.storedSize
+                    require(stored == 0L || stored <= MAX_U24) { "Compressed size melewati 24-bit." }
+                    require(node.rawSize <= MAX_U32) { "Uncompressed size melewati 32-bit." }
+                    putU24(toc, stored)
+                    putU24(toc, offsetBlocks)
+                    putU32(toc, node.rawSize)
+                    putU32(toc, 0L)
+                }
+            }"""
+          if old not in s: raise SystemExit("writer TOC anchor not found")
+          wp.write_text(s.replace(old, new))
+          print("RPF7 parser/writer updated for unencrypted RSC7 resources")
+          PY
+
       - name: Upload extracted Android sources for resource-writer inspection
         uses: actions/upload-artifact@v4
         with:
