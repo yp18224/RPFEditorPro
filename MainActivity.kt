@@ -356,7 +356,7 @@ class MainActivity : ComponentActivity() {
         parsed.entries.asSequence()
             .filter { it.index != 0 }
             .filter { entry -> entry.displayPath.trim('/').substringBeforeLast('/', "") == currentFolderPath }
-            .take(1500).forEach { entry ->
+            .forEach { entry ->
             val deleted = stagedDeletions.any { entry.displayPath == it || entry.displayPath.startsWith("$it/") }
             val selected = selectedEntry?.index == entry.index
             val kind = when (entry.kind) {
@@ -404,12 +404,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
             entriesContainer.addView(row)
-        }
-        if (parsed.entries.size > 1501) {
-            entriesContainer.addView(TextView(this).apply {
-                text = "Daftar dibatasi 1.500 baris untuk menjaga performa tampilan."
-                setTextColor(Color.LTGRAY)
-            })
         }
     }
 
