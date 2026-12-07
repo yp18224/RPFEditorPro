@@ -4,6 +4,8 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.graphics.Color
 import android.view.Gravity
@@ -30,6 +32,11 @@ class MainActivity : ComponentActivity() {
     private var selectedUri: Uri? = null
     private var selectedEntry: Rpf7Entry? = null
     private var archive: Rpf7Archive? = null
+    private var currentArchiveFile: File? = null
+    private data class ArchiveLevel(val archive: Rpf7Archive, val sourceFile: File?, val title: String, val selected: Rpf7Entry?)
+    private val archiveStack = mutableListOf<ArchiveLevel>()
+    private var lastTappedEntryIndex = -1
+    private var lastTappedAt = 0L
     private var stagedReplacements = linkedMapOf<String, File>()
     private var stagedAdditions = linkedMapOf<String, File>()
     private var stagedDeletions = linkedSetOf<String>()
@@ -40,6 +47,8 @@ class MainActivity : ComponentActivity() {
     private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             selectedUri = uri
+            currentArchiveFile = null
+            archiveStack.clear()
             selectedEntry = null
             stagedReplacements.clear()
             stagedAdditions.clear()
@@ -170,6 +179,7 @@ class MainActivity : ComponentActivity() {
 
     private fun renderActions() {
         actionContainer.removeAllViews()
+        if (archiveStack.isNotEmpty()) addAction("KEMBALI KE ARSIP INDUK") { navigateToParent() }
         addAction("EKSTRAK FILE") {
             val entry = selectedEntry ?: return@addAction toast("Pilih file terlebih dahulu.")
             if (entry.kind != RpfEntryKind.BINARY) return@addAction toast("Hanya binary entry yang dapat diekstrak.")
@@ -178,13 +188,15 @@ class MainActivity : ComponentActivity() {
             saveExtracted.launch(entry.name)
         }
         addAction("GANTI / REPLACE FILE") {
+            if (currentArchiveFile != null) return@addAction toast("Replace arsip bertingkat belum tersedia. Kembali ke arsip induk.")
             val entry = selectedEntry ?: return@addAction toast("Pilih file terlebih dahulu.")
             if (entry.kind != RpfEntryKind.BINARY) return@addAction toast("Replace hanya mendukung binary file.")
             pendingReplacement = entry
             chooseReplacement.launch(arrayOf("*/*"))
         }
-        addAction("ADD FILE") { promptAddPath() }
+        addAction("ADD FILE") { if (currentArchiveFile != null) toast("Tambah file pada arsip bertingkat belum tersedia.") else promptAddPath() }
         addAction("HAPUS FILE / FOLDER") {
+            if (currentArchiveFile != null) return@addAction toast("Hapus pada arsip bertingkat belum tersedia.")
             val entry = selectedEntry ?: return@addAction toast("Pilih file/folder terlebih dahulu.")
             if (entry.index == 0) return@addAction toast("Root arsip tidak boleh dihapus.")
             stagedDeletions.add(entry.displayPath)
@@ -203,6 +215,7 @@ class MainActivity : ComponentActivity() {
             renderEntries()
         }
         addAction("SIMPAN FILE RPF BARU") {
+            if (currentArchiveFile != null) return@addAction toast("Simpan arsip bertingkat belum tersedia. Kembali ke arsip induk.")
             val parsed = archive ?: return@addAction toast("Buka arsip terlebih dahulu.")
             if (stagedReplacements.isEmpty() && stagedAdditions.isEmpty() && stagedDeletions.isEmpty()) {
                 return@addAction toast("Belum ada perubahan.")
@@ -244,6 +257,9 @@ class MainActivity : ComponentActivity() {
     private fun inspect(uri: Uri) {
         entriesContainer.removeAllViews()
         archive = null
+        currentArchiveFile = null
+        archiveStack.clear()
+        renderActions()
         info.text = "Membaca metadata arsip…"
         val name = queryName(uri)
         fileName.text = name
@@ -290,9 +306,16 @@ class MainActivity : ComponentActivity() {
                 setPadding(10, 11, 10, 11)
                 setBackgroundColor(if (selected) Color.rgb(65, 52, 100) else Color.TRANSPARENT)
                 setOnClickListener {
+                    val now = SystemClock.elapsedRealtime()
+                    val doubleTap = lastTappedEntryIndex == entry.index && now - lastTappedAt <= 450L
+                    lastTappedEntryIndex = entry.index
+                    lastTappedAt = now
                     selectedEntry = entry
                     renderEntries()
                     renderActions()
+                    if (doubleTap && entry.kind == RpfEntryKind.BINARY && entry.name.lowercase(Locale.US).endsWith(".rpf")) {
+                        openNestedArchive(entry)
+                    }
                 }
             }
             entriesContainer.addView(row)
@@ -303,6 +326,60 @@ class MainActivity : ComponentActivity() {
                 setTextColor(Color.LTGRAY)
             })
         }
+    }
+
+    private fun openNestedArchive(entry: Rpf7Entry) {
+        if (entry.encrypted) return toast("File RPF ini terenkripsi dan belum dapat dibuka.")
+        info.text = "Membuka arsip di dalam " + entry.name + "…"
+        worker.execute {
+            var nestedFile: File? = null
+            try {
+                val source = currentArchiveFile?.let {
+                    ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY)
+                } ?: (selectedUri?.let { contentResolver.openFileDescriptor(it, "r") }
+                    ?: throw IllegalStateException("Sumber arsip tidak tersedia."))
+                source.use { pfd ->
+                    nestedFile = File(cacheDir, "nested_" + System.nanoTime() + "_" + entry.name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+                    nestedFile!!.outputStream().buffered(1024 * 1024).use { out ->
+                        Rpf7Archive.extractBinary(pfd, entry, out)
+                    }
+                }
+                val file = nestedFile!!
+                val parsed = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                    Rpf7Archive.parse(pfd, file.length())
+                }
+                runOnUiThread {
+                    val parent = archive ?: return@runOnUiThread
+                    archiveStack.add(ArchiveLevel(parent, currentArchiveFile, fileName.text.toString(), selectedEntry))
+                    archive = parsed
+                    currentArchiveFile = file
+                    selectedEntry = null
+                    fileName.text = entry.name
+                    info.text = "Arsip RPF di dalam berhasil dibuka • " + formatSize(file.length()) + " • " + parsed.entryCount + " entry"
+                    renderEntries()
+                    renderActions()
+                }
+            } catch (e: Exception) {
+                nestedFile?.delete()
+                runOnUiThread {
+                    info.text = "Tidak dapat membuka RPF di dalam: " + (e.message ?: "format belum didukung")
+                    toast("Gagal membuka RPF di dalam arsip.")
+                }
+            }
+        }
+    }
+
+    private fun navigateToParent() {
+        if (archiveStack.isEmpty()) return
+        currentArchiveFile?.delete()
+        val parent = archiveStack.removeAt(archiveStack.lastIndex)
+        archive = parent.archive
+        currentArchiveFile = parent.sourceFile
+        fileName.text = parent.title
+        selectedEntry = parent.selected
+        info.text = "Kembali ke arsip induk • " + (archive?.entryCount ?: 0) + " entry"
+        renderEntries()
+        renderActions()
     }
 
     private fun stageUri(uri: Uri, done: (File) -> Unit) {
