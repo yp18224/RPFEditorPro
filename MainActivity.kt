@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
     private var selectedEntry: Rpf7Entry? = null
     private var archive: Rpf7Archive? = null
     private var currentArchiveFile: File? = null
-    private data class ArchiveLevel(val archive: Rpf7Archive, val sourceFile: File?, val title: String, val selected: Rpf7Entry?)
+    private data class ArchiveLevel(val archive: Rpf7Archive, val sourceFile: File?, val title: String, val selected: Rpf7Entry?, val folderPath: String)
     private val archiveStack = mutableListOf<ArchiveLevel>()
     private var lastTappedEntryIndex = -1
     private var lastTappedAt = 0L
@@ -499,7 +499,10 @@ class MainActivity : ComponentActivity() {
                 }
                 runOnUiThread {
                     val parent = archive ?: return@runOnUiThread
-                    archiveStack.add(ArchiveLevel(parent, currentArchiveFile, fileName.text.toString(), selectedEntry))
+                    archiveStack.add(ArchiveLevel(parent, currentArchiveFile, fileName.text.toString(), selectedEntry, currentFolderPath))
+                    currentFolderPath = ""
+                    lastTappedEntryIndex = -1
+                    lastTappedAt = 0L
                     archive = parsed
                     currentArchiveFile = file
                     selectedEntry = null
@@ -526,6 +529,9 @@ class MainActivity : ComponentActivity() {
         currentArchiveFile = parent.sourceFile
         fileName.text = parent.title
         selectedEntry = parent.selected
+        currentFolderPath = parent.folderPath
+        lastTappedEntryIndex = -1
+        lastTappedAt = 0L
         info.text = "Kembali ke arsip induk • " + (archive?.entryCount ?: 0) + " entry"
         renderEntries()
         renderActions()
