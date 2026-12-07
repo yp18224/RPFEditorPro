@@ -88,8 +88,8 @@ class MainActivity : ComponentActivity() {
             setPadding(18, 24, 18, 18)
             setBackgroundColor(Color.rgb(17, 19, 24))
         }
-        val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, 24) }
         val title = TextView(this).apply {
             text = "RPF EDITOR PRO"
             textSize = 24f
@@ -121,9 +121,11 @@ class MainActivity : ComponentActivity() {
 
         content.addView(title)
         content.addView(subtitle)
-        content.addView(makeButton("BUKA FILE RPF") { openFile.launch(arrayOf("*/*")) })
+        content.addView(makeButton("1. PILIH / BUKA FILE RPF") { openFile.launch(arrayOf("*/*")) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 58).apply { bottomMargin = 8 })
         content.addView(fileName)
         content.addView(info)
+        content.addView(section("2. PILIH FILE DI DAFTAR, LALU GUNAKAN OPERASI"))
+        content.addView(TextView(this).apply { text = "Ketuk nama file di daftar isi arsip untuk memilihnya. Setelah itu tekan REPLACE FILE TERPILIH."; textSize = 12f; setTextColor(Color.LTGRAY); setPadding(0, 0, 0, 8) })
         content.addView(section("OPERASI FILE"))
         content.addView(actionContainer)
         content.addView(section("ISI ARSIP — ketuk file/folder untuk memilih"))
@@ -135,7 +137,7 @@ class MainActivity : ComponentActivity() {
             setPadding(0, 18, 0, 10)
         })
         scroll.addView(content)
-        root.addView(scroll)
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         renderActions()
     }
