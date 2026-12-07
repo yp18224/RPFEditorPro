@@ -346,16 +346,22 @@ class MainActivity : ComponentActivity() {
             options.add("BUKA ARSIP RPF DI DALAM")
             actions.add { openNestedArchive(entry) }
         }
-        if (entry.kind == RpfEntryKind.BINARY) {
-            options.add("EKSTRAK FILE")
+        if (entry.kind == RpfEntryKind.BINARY || entry.kind == RpfEntryKind.RESOURCE) {
+            options.add(if (entry.kind == RpfEntryKind.RESOURCE) "EKSTRAK RESOURCE" else "EKSTRAK FILE")
             actions.add {
                 if (entry.encrypted) toast("Entry terenkripsi belum didukung.")
                 else { pendingExtract = entry; saveExtracted.launch(entry.name) }
             }
             if (currentArchiveFile == null) {
-                options.add("GANTI / REPLACE FILE")
+                options.add(if (entry.kind == RpfEntryKind.RESOURCE) "GANTI / REPLACE RESOURCE" else "GANTI / REPLACE FILE")
                 actions.add {
-                    if (entry.encrypted) toast("Entry terenkripsi belum didukung.")
+                    if (entry.kind == RpfEntryKind.RESOURCE) {
+                        AlertDialog.Builder(this)
+                            .setTitle("Resource GTA V")
+                            .setMessage("Penggantian resource seperti YFT, YDD, YMT, dan YTD belum didukung oleh mesin rebuild saat ini. File tidak akan diubah.")
+                            .setPositiveButton("MENGERTI", null)
+                            .show()
+                    } else if (entry.encrypted) toast("Entry terenkripsi belum didukung.")
                     else { pendingReplacement = entry; chooseReplacement.launch(arrayOf("*/*")) }
                 }
             }
