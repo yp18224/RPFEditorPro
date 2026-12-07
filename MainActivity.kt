@@ -355,7 +355,7 @@ class MainActivity : ComponentActivity() {
         val parsed = archive ?: return
         parsed.entries.asSequence()
             .filter { it.index != 0 }
-            .filter { entry -> currentFolderPath.isEmpty() || entry.displayPath.trim('/').substringBeforeLast('/', "") == currentFolderPath }
+            .filter { entry -> entry.displayPath.trim('/').substringBeforeLast('/', "") == currentFolderPath }
             .forEach { entry ->
             val deleted = stagedDeletions.any { entry.displayPath == it || entry.displayPath.startsWith("$it/") }
             val selected = selectedEntry?.index == entry.index
