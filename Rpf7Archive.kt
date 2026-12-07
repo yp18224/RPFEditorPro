@@ -1,0 +1,285 @@
+package com.example.rpfeditor
+
+import android.os.ParcelFileDescriptor
+import android.system.Os
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.zip.Inflater
+import java.util.zip.InflaterInputStream
+
+enum class RpfEntryKind { DIRECTORY, BINARY, RESOURCE }
+
+data class Rpf7Entry(
+    val index: Int,
+    val name: String,
+    val kind: RpfEntryKind,
+    var path: String = "",
+    val firstChild: Long = 0,
+    val childCount: Long = 0,
+    val dataOffset: Long = 0,
+    val storedSize: Long = 0,
+    val uncompressedSize: Long = 0,
+    val encrypted: Boolean = false
+) {
+    val displayPath: String get() = if (path.isEmpty()) name else "$path/$name"
+    val isCompressed: Boolean get() = kind == RpfEntryKind.BINARY && storedSize != 0L
+}
+
+data class Rpf7Archive(
+    val entryCount: Long,
+    val nameTableLength: Long,
+    val encryptionTag: Long,
+    val entries: List<Rpf7Entry>
+) {
+    companion object {
+        private const val MAGIC_RPF7 = 0x52504637L
+        private const val ENC_NONE = 0L
+        private const val ENC_OPEN = 0x4E45504FL
+        private const val MAX_ENTRIES = 500_000L
+        private const val MAX_NAMES = 64L * 1024L * 1024L
+        private const val BLOCK_SIZE = 512L
+
+        fun parse(pfd: ParcelFileDescriptor, fileLength: Long): Rpf7Archive {
+            require(fileLength >= 16L) { "Header RPF tidak lengkap." }
+            val header = readAt(pfd, 0L, 16).order(ByteOrder.LITTLE_ENDIAN)
+            val magic = u32(header)
+            require(magic == MAGIC_RPF7) {
+                "Format belum didukung. Parser tahap ini hanya mendukung RPF7 (GTA V Legacy)."
+            }
+            val count = u32(header)
+            val namesField = u32(header)
+            val namesLength = namesField and 0x0FFFFFFFL
+            val encryption = u32(header)
+
+            require(count in 1..MAX_ENTRIES) { "Jumlah entry tidak wajar: $count" }
+            require(namesLength <= MAX_NAMES) { "Tabel nama terlalu besar untuk batas aman prototipe." }
+            require(encryption == ENC_NONE || encryption == ENC_OPEN) {
+                "TOC terenkripsi (AES/NG). Tahap ini baru mendukung NONE/OPEN; tidak ada upaya melewati enkripsi."
+            }
+
+            val tableBytesLong = count * 16L
+            val namesOffset = 16L + tableBytesLong
+            val dataStart = namesOffset + namesLength
+            require(dataStart >= namesOffset && dataStart <= fileLength) {
+                "Tabel arsip terpotong atau offset tidak valid."
+            }
+            require(tableBytesLong <= Int.MAX_VALUE && namesLength <= Int.MAX_VALUE) {
+                "Metadata arsip terlalu besar untuk parser tahap ini."
+            }
+
+            val table = readAt(pfd, 16L, tableBytesLong.toInt()).order(ByteOrder.LITTLE_ENDIAN)
+            val names = readAt(pfd, namesOffset, namesLength.toInt()).array()
+            val result = ArrayList<Rpf7Entry>(count.toInt())
+
+            for (i in 0 until count.toInt()) {
+                val start = table.position()
+                val first = u32(table)
+                val second = u32(table)
+                table.position(start)
+
+                val entry = when {
+                    second == 0x7FFFFF00L -> {
+                        val nameOffset = first
+                        table.position(start + 8)
+                        val childIndex = u32(table)
+                        val childCount = u32(table)
+                        Rpf7Entry(
+                            index = i,
+                            name = readName(names, nameOffset, allowEmpty = i == 0),
+                            kind = RpfEntryKind.DIRECTORY,
+                            firstChild = childIndex,
+                            childCount = childCount
+                        )
+                    }
+                    (second and 0x80000000L) == 0L -> {
+                        val nameOffset = u16(table)
+                        val compressedSize = u24(table)
+                        val offsetBlocks = u24(table) and 0x7FFFFFL
+                        val rawSize = u32(table)
+                        val encryptionType = u32(table)
+                        require(encryptionType == 0L || encryptionType == 1L) {
+                            "Tipe enkripsi entry $i tidak dikenal."
+                        }
+                        val offset = offsetBlocks * BLOCK_SIZE
+                        require(offset <= fileLength && offset + (if (compressedSize == 0L) rawSize else compressedSize) <= fileLength) {
+                            "Data entry $i berada di luar ukuran arsip."
+                        }
+                        Rpf7Entry(
+                            index = i,
+                            name = readName(names, nameOffset),
+                            kind = RpfEntryKind.BINARY,
+                            dataOffset = offset,
+                            storedSize = compressedSize,
+                            uncompressedSize = rawSize,
+                            encrypted = encryptionType == 1L
+                        )
+                    }
+                    else -> {
+                        val nameOffset = u16(table)
+                        // Resource entries have RSC7 page flags and special size encoding.
+                        // Keep them visible, but do not pretend they can be extracted as raw binaries.
+                        u24(table) // resource stored-size field
+                        val offsetBlocks = u24(table) and 0x7FFFFFL
+                        table.position(start + 8)
+                        table.position(start + 16)
+                        val offset = offsetBlocks * BLOCK_SIZE
+                        require(offset <= fileLength) { "Offset resource entry $i di luar arsip." }
+                        Rpf7Entry(
+                            index = i,
+                            name = readName(names, nameOffset),
+                            kind = RpfEntryKind.RESOURCE,
+                            dataOffset = offset
+                        )
+                    }
+                }
+                result.add(entry)
+            }
+
+            // Resolve flat directory ranges iteratively; avoid recursive stack growth.
+            require(result[0].kind == RpfEntryKind.DIRECTORY) { "Entry pertama bukan root directory." }
+            val visited = BooleanArray(result.size)
+            val pending = ArrayDeque<Pair<Int, String>>()
+            pending.add(0 to "")
+            visited[0] = true
+            while (pending.isNotEmpty()) {
+                val (dirIndex, directoryPath) = pending.removeLast()
+                val dir = result[dirIndex]
+                val end = dir.firstChild + dir.childCount
+                require(dir.firstChild >= 0 && end >= dir.firstChild && end <= result.size.toLong()) {
+                    "Rentang child directory ${dir.name} tidak valid."
+                }
+                for (childIndex in dir.firstChild until end) {
+                    val child = result[childIndex.toInt()]
+                    require(!visited[child.index]) { "Struktur direktori berulang atau siklik." }
+                    visited[child.index] = true
+                    child.path = directoryPath
+                    if (child.kind == RpfEntryKind.DIRECTORY) {
+                        val childDirectoryPath = if (directoryPath.isEmpty()) child.name
+                            else "$directoryPath/${child.name}"
+                        pending.add(child.index to childDirectoryPath)
+                    }
+                }
+            }
+            return Rpf7Archive(count, namesLength, encryption, result)
+        }
+
+        fun extractBinary(
+            pfd: ParcelFileDescriptor,
+            entry: Rpf7Entry,
+            output: OutputStream
+        ) {
+            require(entry.kind == RpfEntryKind.BINARY) {
+                "Ekstraksi tahap ini hanya mendukung binary entry; resource RSC7 belum didukung."
+            }
+            require(!entry.encrypted) {
+                "Data entry terenkripsi. Dekripsi AES/NG belum tersedia pada tahap ini."
+            }
+            val storedLength = if (entry.storedSize == 0L) entry.uncompressedSize else entry.storedSize
+            require(storedLength >= 0L) { "Ukuran data tidak valid." }
+            val raw = PositionalSliceInputStream(pfd, entry.dataOffset, storedLength)
+            val bounded = ExactSizeOutputStream(output, entry.uncompressedSize)
+            if (entry.storedSize == 0L) {
+                raw.copyTo(bounded, 64 * 1024)
+            } else {
+                InflaterInputStream(raw, Inflater(true), 64 * 1024).use { inflater ->
+                    inflater.copyTo(bounded, 64 * 1024)
+                }
+            }
+            bounded.finish()
+        }
+
+        private fun readName(names: ByteArray, offset: Long, allowEmpty: Boolean = false): String {
+            require(offset >= 0 && offset < names.size.toLong()) { "Name offset di luar tabel nama." }
+            val start = offset.toInt()
+            var end = start
+            while (end < names.size && names[end].toInt() != 0) end++
+            if (end == start) {
+                require(allowEmpty) { "Nama entry kosong atau tidak valid." }
+                return ""
+            }
+            return String(names, start, end - start, Charsets.UTF_8).take(512)
+        }
+
+        private fun readAt(pfd: ParcelFileDescriptor, offset: Long, length: Int): ByteBuffer {
+            require(offset >= 0 && length >= 0) { "Rentang baca tidak valid." }
+            val bytes = ByteArray(length)
+            val buffer = ByteBuffer.wrap(bytes)
+            var pos = offset
+            while (buffer.hasRemaining()) {
+                val n = Os.pread(pfd.fileDescriptor, buffer, pos)
+                if (n <= 0) throw IllegalArgumentException("File terpotong saat membaca metadata.")
+                pos += n.toLong()
+            }
+            return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        }
+
+        private fun u16(b: ByteBuffer): Long = b.short.toLong() and 0xFFFFL
+        private fun u24(b: ByteBuffer): Long {
+            val a = b.get().toLong() and 0xFFL
+            val c = b.get().toLong() and 0xFFL
+            val d = b.get().toLong() and 0xFFL
+            return a or (c shl 8) or (d shl 16)
+        }
+        private fun u32(b: ByteBuffer): Long = b.int.toLong() and 0xFFFFFFFFL
+    }
+}
+
+private class PositionalSliceInputStream(
+    private val pfd: ParcelFileDescriptor,
+    private val start: Long,
+    private val length: Long
+) : InputStream() {
+    private var position = 0L
+
+    override fun read(): Int {
+        val one = ByteArray(1)
+        val n = read(one, 0, 1)
+        return if (n < 0) -1 else one[0].toInt() and 0xFF
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, count: Int): Int {
+        if (position >= length) return -1
+        if (count == 0) return 0
+        val amount = minOf(count.toLong(), length - position).toInt()
+        val bb = ByteBuffer.wrap(buffer, offset, amount)
+        val n = Os.pread(pfd.fileDescriptor, bb, start + position)
+        if (n <= 0) return -1
+        position += n.toLong()
+        return n
+    }
+}
+
+
+private class ExactSizeOutputStream(
+    private val target: OutputStream,
+    private val expectedBytes: Long
+) : OutputStream() {
+    private var written = 0L
+
+    override fun write(value: Int) {
+        require(written < expectedBytes) { "Data hasil dekompresi melebihi ukuran pada TOC." }
+        target.write(value)
+        written++
+    }
+
+    override fun write(buffer: ByteArray, offset: Int, length: Int) {
+        require(length >= 0 && written + length <= expectedBytes) {
+            "Data hasil dekompresi melebihi ukuran pada TOC."
+        }
+        target.write(buffer, offset, length)
+        written += length
+    }
+
+    override fun flush() = target.flush()
+
+    override fun close() = target.flush()
+
+    fun finish() {
+        require(written == expectedBytes) {
+            "Ukuran hasil ekstraksi tidak cocok: $written dari $expectedBytes byte."
+        }
+        target.flush()
+    }
+}
