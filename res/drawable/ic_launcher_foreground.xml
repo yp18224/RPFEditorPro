@@ -1,0 +1,27 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Kubus wireframe resource: seluruh kubus di zona aman tengah
+         adaptive icon (lingkaran diameter 66dp di tengah kanvas 108dp),
+         jadi tidak terpotong launcher bulat/squircle/kotak. -->
+    <path
+        android:pathData="M54,28 L77,41 L77,67 L54,80 L31,67 L31,41 Z"
+        android:strokeWidth="5"
+        android:strokeColor="#22D3EE"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M31,41 L54,54 L77,41 M54,54 L54,80"
+        android:strokeWidth="5"
+        android:strokeColor="#22D3EE"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- Titik tengah ungu -->
+    <path
+        android:pathData="M54,47.5 a6.5,6.5 0 1,0 0.001,0 Z"
+        android:fillColor="#A78BFA" />
+</vector>
