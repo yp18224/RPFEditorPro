@@ -13,9 +13,11 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextUtils
+import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.util.Xml
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -30,13 +32,308 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
+import java.io.OutputStream
+import java.io.StringReader
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.nio.ByteBuffer
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
 import java.util.Locale
 import java.util.concurrent.Executors
+
+// XML-HELPERS-START
+// Helper murni (tanpa Android) untuk editor XML v9: deteksi encoding,
+// deteksi binary bukan teks, validasi struktur dasar, dan format
+// indentasi yang aman. Dipisah sebagai fungsi top-level supaya bisa
+// diuji di JVM. Validasi otoritatif saat simpan tetap XmlPullParser.
+internal data class XmlDecoded(
+    val text: String,
+    val charsetName: String,
+    val hasBom: Boolean
+)
+
+internal fun isProbablyXmlText(text: String): Boolean {
+    val trimmed = text.trimStart('﻿', ' ', '\t', '\r', '\n')
+    if (!trimmed.startsWith("<")) return false
+    if (text.contains('\u0000')) return false
+    if (text.isEmpty()) return false
+    var bad = 0
+    for (ch in text) {
+        if ((ch < ' ' && ch != '\t' && ch != '\n' && ch != '\r') || ch == '�') bad++
+    }
+    return bad.toDouble() / text.length <= 0.01
+}
+
+internal fun decodeXmlBytes(bytes: ByteArray): XmlDecoded {
+    var offset = 0
+    var charsetName: String? = null
+    var hasBom = false
+    when {
+        bytes.size >= 3 && bytes[0] == 0xEF.toByte() &&
+            bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte() -> {
+            charsetName = "UTF-8"; offset = 3; hasBom = true
+        }
+        bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> {
+            charsetName = "UTF-16LE"; offset = 2; hasBom = true
+        }
+        bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> {
+            charsetName = "UTF-16BE"; offset = 2; hasBom = true
+        }
+        bytes.size >= 4 && bytes[0] == '<'.code.toByte() && bytes[1] == 0.toByte() -> {
+            charsetName = "UTF-16LE"
+        }
+        bytes.size >= 4 && bytes[0] == 0.toByte() && bytes[1] == '<'.code.toByte() -> {
+            charsetName = "UTF-16BE"
+        }
+    }
+    var declared: String? = null
+    if (charsetName == null) {
+        val head = String(bytes, 0, minOf(bytes.size, 256), Charsets.ISO_8859_1)
+        declared = Regex("""encoding\s*=\s*["']([^"']+)["']""")
+            .find(head)?.groupValues?.get(1)?.trim()
+        charsetName = declared ?: "UTF-8"
+    }
+    val charset = try {
+        Charset.forName(charsetName)
+    } catch (e: Exception) {
+        throw IllegalStateException("Encoding XML tidak didukung: $charsetName")
+    }
+    val slice = bytes.copyOfRange(offset, bytes.size)
+    val text = try {
+        charset.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(slice)).toString()
+    } catch (e: Exception) {
+        if (declared == null && charsetName == "UTF-8") {
+            String(slice, Charsets.UTF_8)
+        } else {
+            throw IllegalStateException(
+                "Isi file tidak valid sebagai $charsetName. " +
+                    "Kemungkinan file ini bukan XML teks."
+            )
+        }
+    }
+    return XmlDecoded(text.removePrefix("﻿"), charsetName, hasBom)
+}
+
+internal fun encodeXmlText(decoded: XmlDecoded, text: String): ByteArray {
+    val charset = Charset.forName(decoded.charsetName)
+    val body = text.toByteArray(charset)
+    if (!decoded.hasBom) return body
+    val bom = when (decoded.charsetName.uppercase(Locale.US)) {
+        "UTF-16BE" -> byteArrayOf(0xFE.toByte(), 0xFF.toByte())
+        "UTF-16LE", "UTF-16" -> byteArrayOf(0xFF.toByte(), 0xFE.toByte())
+        else -> byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+    }
+    return bom + body
+}
+
+internal sealed interface XmlNode
+internal data class XmlRaw(val raw: String) : XmlNode
+internal data class XmlText(val raw: String) : XmlNode
+internal data class XmlElement(
+    val name: String,
+    val openRaw: String,
+    val closeRaw: String?,
+    val children: List<XmlNode>
+) : XmlNode
+
+internal class XmlParseException(message: String, val position: Int) :
+    Exception(message)
+
+internal fun parseXmlNodes(text: String): List<XmlNode> {
+    var pos = 0
+    fun fail(message: String, at: Int = pos): Nothing =
+        throw XmlParseException(message, at)
+    fun parseUntil(endTag: String?): List<XmlNode> {
+        val nodes = mutableListOf<XmlNode>()
+        while (pos < text.length) {
+            if (text.startsWith("</", pos)) {
+                val closeStart = pos
+                val gt = text.indexOf('>', pos)
+                if (gt < 0) fail("Tag penutup tidak lengkap", closeStart)
+                val name = text.substring(pos + 2, gt).trim()
+                if (endTag == null) fail("Tag penutup </$name> tanpa tag pembuka", closeStart)
+                if (name != endTag) {
+                    fail("Tag penutup </$name> tidak cocok dengan <$endTag>", closeStart)
+                }
+                pos = gt + 1
+                return nodes
+            }
+            if (text[pos] != '<') {
+                val next = text.indexOf('<', pos).let { if (it < 0) text.length else it }
+                nodes.add(XmlText(text.substring(pos, next)))
+                pos = next
+                continue
+            }
+            val start = pos
+            when {
+                text.startsWith("<!--", pos) -> {
+                    val end = text.indexOf("-->", pos + 4)
+                    if (end < 0) fail("Komentar XML tidak ditutup", start)
+                    pos = end + 3
+                    nodes.add(XmlRaw(text.substring(start, pos)))
+                }
+                text.startsWith("<![CDATA[", pos) -> {
+                    val end = text.indexOf("]]>", pos + 9)
+                    if (end < 0) fail("CDATA tidak ditutup", start)
+                    pos = end + 3
+                    nodes.add(XmlRaw(text.substring(start, pos)))
+                }
+                text.startsWith("<?", pos) -> {
+                    val end = text.indexOf("?>", pos + 2)
+                    if (end < 0) fail("Deklarasi/processing instruction tidak ditutup", start)
+                    pos = end + 2
+                    nodes.add(XmlRaw(text.substring(start, pos)))
+                }
+                text.startsWith("<!", pos) -> {
+                    var i = pos + 2
+                    var bracketDepth = 0
+                    var quote: Char? = null
+                    while (i < text.length) {
+                        val c = text[i]
+                        if (quote != null) {
+                            if (c == quote) quote = null
+                        } else when (c) {
+                            '"', '\'' -> quote = c
+                            '[' -> bracketDepth++
+                            ']' -> bracketDepth--
+                            '>' -> if (bracketDepth <= 0) break
+                        }
+                        i++
+                    }
+                    if (i >= text.length) fail("Deklarasi <!...> tidak ditutup", start)
+                    pos = i + 1
+                    nodes.add(XmlRaw(text.substring(start, pos)))
+                }
+                else -> {
+                    var i = pos + 1
+                    var quote: Char? = null
+                    while (i < text.length) {
+                        val c = text[i]
+                        if (quote != null) {
+                            if (c == quote) quote = null
+                        } else if (c == '"' || c == '\'') quote = c
+                        else if (c == '>') break
+                        i++
+                    }
+                    if (i >= text.length) fail("Tag tidak ditutup dengan >", start)
+                    val openRaw = text.substring(start, i + 1)
+                    val inner = openRaw.substring(1, openRaw.length - 1).trim()
+                    val selfClosing = inner.endsWith("/")
+                    val name = inner.removeSuffix("/").trim()
+                        .split(Regex("\\s+")).firstOrNull().orEmpty()
+                    if (name.isEmpty()) fail("Nama tag kosong", start)
+                    pos = i + 1
+                    if (selfClosing) {
+                        nodes.add(XmlElement(name, openRaw, null, emptyList()))
+                    } else {
+                        val children = parseUntil(name)
+                        // parseUntil mengonsumsi tag penutup; rekonstruksi
+                        // persisnya tidak disimpan selain namanya.
+                        nodes.add(XmlElement(name, openRaw, "</$name>", children))
+                    }
+                }
+            }
+        }
+        if (endTag != null) fail("Tag <$endTag> tidak ditutup", text.length)
+        return nodes
+    }
+    return parseUntil(null)
+}
+
+internal fun xmlLineColumn(text: String, position: Int): Pair<Int, Int> {
+    val upto = text.substring(0, position.coerceIn(0, text.length))
+    val line = upto.count { it == '\n' } + 1
+    val column = upto.length - upto.lastIndexOf('\n')
+    return line to column
+}
+
+/** Validasi struktur dasar; null bila lolos, pesan kesalahan bila tidak. */
+internal fun validateXmlStructure(text: String): String? {
+    if (text.isBlank()) return "Dokumen XML kosong."
+    val nodes = try {
+        parseXmlNodes(text)
+    } catch (e: XmlParseException) {
+        val (line, column) = xmlLineColumn(text, e.position)
+        return "Baris $line, kolom $column: ${e.message}"
+    }
+    var roots = 0
+    for (node in nodes) {
+        when (node) {
+            is XmlElement -> roots++
+            is XmlText -> if (node.raw.isNotBlank()) {
+                return "Ada teks di luar elemen akar XML."
+            }
+            is XmlRaw -> Unit
+        }
+    }
+    if (roots == 0) return "Tidak ada elemen akar XML."
+    if (roots > 1) return "Ada lebih dari satu elemen akar XML."
+    return null
+}
+
+internal fun renderXmlInline(node: XmlNode): String = when (node) {
+    is XmlRaw -> node.raw
+    is XmlText -> node.raw
+    is XmlElement -> node.openRaw +
+        node.children.joinToString("") { renderXmlInline(it) } +
+        (node.closeRaw ?: "")
+}
+
+internal fun renderXmlBlock(node: XmlNode, depth: Int): String {
+    val indent = "  ".repeat(depth)
+    return when (node) {
+        is XmlRaw -> indent + node.raw
+        is XmlText -> indent + node.raw.trim()
+        is XmlElement -> {
+            if (node.closeRaw == null) return indent + node.openRaw
+            val meaningful = node.children.filter {
+                !(it is XmlText && it.raw.isBlank())
+            }
+            when {
+                meaningful.isEmpty() ->
+                    indent + node.openRaw + node.closeRaw
+                meaningful.size == 1 && meaningful[0] is XmlText &&
+                    !(meaningful[0] as XmlText).raw.contains('\n') ->
+                    indent + node.openRaw +
+                        (meaningful[0] as XmlText).raw + node.closeRaw
+                meaningful.any { it is XmlText && it.raw.isNotBlank() } ->
+                    // Teks campuran: pertahankan isi persis apa adanya.
+                    indent + renderXmlInline(node)
+                else -> buildString {
+                    append(indent).append(node.openRaw)
+                    for (child in meaningful) {
+                        append('\n').append(renderXmlBlock(child, depth + 1))
+                    }
+                    append('\n').append(indent).append(node.closeRaw)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Rapikan indentasi XML 2 spasi. Hanya whitespace antar elemen yang
+ * diubah; tag, atribut, komentar, CDATA, dan nilai teks dipertahankan.
+ * Melempar XmlParseException bila struktur tidak valid.
+ */
+internal fun formatXmlText(text: String): String {
+    val error = validateXmlStructure(text)
+    if (error != null) throw XmlParseException(error, 0)
+    val nodes = parseXmlNodes(text).filter {
+        !(it is XmlText && it.raw.isBlank())
+    }
+    val formatted = nodes.joinToString("\n") { renderXmlBlock(it, 0) }
+    return if (text.endsWith("\n")) formatted + "\n" else formatted
+}
+// XML-HELPERS-END
 
 class MainActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
@@ -51,6 +348,16 @@ class MainActivity : ComponentActivity() {
     private lateinit var addButton: TextView
     private lateinit var progressOverlay: FrameLayout
     private lateinit var progressText: TextView
+    private lateinit var editorContainer: LinearLayout
+    private lateinit var editorTitle: TextView
+    private lateinit var editorPath: TextView
+    private lateinit var editorStatus: TextView
+    private lateinit var editorInput: EditText
+    private lateinit var editorSearch: EditText
+    private var editorEntry: Rpf7Entry? = null
+    private var editorStagedPath: String? = null
+    private var editorOriginalText: String = ""
+    private var editorDecoded: XmlDecoded? = null
     private var searchQuery: String = ""
     private var suppressSearchCallback: Boolean = false
 
@@ -191,6 +498,13 @@ class MainActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (::editorContainer.isInitialized &&
+                    editorContainer.visibility == View.VISIBLE
+                ) {
+                    if (blockedByAutoRebuild()) return
+                    confirmCloseXmlEditor()
+                    return
+                }
                 if (blockedByAutoRebuild()) return
                 when {
                     currentFolderPath.isNotEmpty() -> {
@@ -259,13 +573,13 @@ class MainActivity : ComponentActivity() {
         headerTexts.addView(fileName)
         header.addView(headerTexts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(TextView(this).apply {
-            text = "0.5.9"
+            text = "0.6.0"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(196, 181, 253))
             background = roundedBg(Color.rgb(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.5.9"
+            contentDescription = "Versi 0.6.0"
         })
         main.addView(header)
 
@@ -381,6 +695,117 @@ class MainActivity : ComponentActivity() {
         mainButtons.addView(addButton, LinearLayout.LayoutParams(0, dp(54), 1.4f))
         main.addView(mainButtons)
 
+
+        // Editor XML layar-penuh (v9): menggantikan daftar file
+        // sementara. EditText monospace tanpa wrap (scroll vertikal
+        // dan horizontal) supaya indentasi terbaca apa adanya.
+        editorContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(12))
+            setBackgroundColor(Color.rgb(17, 19, 24))
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+        }
+        val editorHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        editorHeader.addView(makeButton("← Batal", accent = false) {
+            confirmCloseXmlEditor()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply {
+            marginEnd = dp(10)
+        })
+        val editorTitles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        editorTitle = TextView(this).apply {
+            text = "Edit XML"
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        editorPath = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.rgb(139, 148, 167))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+        }
+        editorTitles.addView(editorTitle)
+        editorTitles.addView(editorPath)
+        editorHeader.addView(
+            editorTitles,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        editorHeader.addView(makeButton("Simpan", accent = true) {
+            saveXmlEditor()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply {
+            marginStart = dp(10)
+        })
+        editorContainer.addView(editorHeader)
+        editorStatus = TextView(this).apply {
+            textSize = 12.5f
+            setTextColor(Color.rgb(253, 186, 116))
+            setPadding(0, dp(8), 0, 0)
+            visibility = View.GONE
+        }
+        editorContainer.addView(editorStatus)
+        val editorSearchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
+        }
+        editorSearch = EditText(this).apply {
+            hint = "Cari teks di XML…"
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(139, 148, 167))
+            background = roundedBg(Color.rgb(26, 30, 40), 14, Color.rgb(38, 44, 58))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            minHeight = dp(48)
+            contentDescription = "Cari teks di editor XML"
+        }
+        editorSearchRow.addView(
+            editorSearch,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginEnd = dp(8) }
+        )
+        editorSearchRow.addView(makeButton("Berikutnya", accent = false) {
+            findNextInXmlEditor()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)))
+        editorContainer.addView(editorSearchRow)
+        editorInput = EditText(this).apply {
+            textSize = 13.5f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.rgb(242, 243, 247))
+            setHintTextColor(Color.rgb(139, 148, 167))
+            background = roundedBg(Color.rgb(13, 15, 20), 14, Color.rgb(38, 44, 58))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            gravity = Gravity.TOP or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setHorizontallyScrolling(true)
+            isVerticalScrollBarEnabled = true
+            isHorizontalScrollBarEnabled = true
+            contentDescription = "Isi file XML"
+        }
+        editorContainer.addView(editorInput, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        val editorButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        editorButtons.addView(makeButton("Rapikan", accent = false) {
+            formatXmlEditor()
+        }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(8) })
+        editorButtons.addView(makeButton("Periksa", accent = false) {
+            checkXmlEditor()
+        }, LinearLayout.LayoutParams(0, dp(52), 1f))
+        editorContainer.addView(editorButtons)
+
         // Overlay progres saat rebuild/simpan berjalan.
         progressText = TextView(this).apply {
             text = "Rebuild berjalan…"
@@ -424,6 +849,9 @@ class MainActivity : ComponentActivity() {
             addView(main, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             ))
+            addView(editorContainer, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
             addView(progressOverlay, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             ))
@@ -432,6 +860,10 @@ class MainActivity : ComponentActivity() {
         // navigation bar supaya judul tidak tertutup jam di atas layar.
         root.setOnApplyWindowInsetsListener { _, insets ->
             main.setPadding(
+                dp(16), dp(16) + insets.systemWindowInsetTop,
+                dp(16), dp(12) + insets.systemWindowInsetBottom
+            )
+            editorContainer.setPadding(
                 dp(16), dp(16) + insets.systemWindowInsetTop,
                 dp(16), dp(12) + insets.systemWindowInsetBottom
             )
@@ -493,7 +925,7 @@ class MainActivity : ComponentActivity() {
             if (!f.isFile || f.length() == 0L) return
             val text = f.readText().take(2000)
             darkAlertBuilder()
-                .setTitle("Crash terakhir (diagnostik v8)")
+                .setTitle("Crash terakhir (diagnostik v9)")
                 .setMessage(text + "\n\nScreenshot dialog ini dan kirim untuk diagnosis. Log juga tersimpan di: " + f.absolutePath)
                 .setPositiveButton("TUTUP", null)
                 .setOnDismissListener { try { f.delete() } catch (_: Throwable) {} }
@@ -1085,6 +1517,8 @@ class MainActivity : ComponentActivity() {
             "ytd" -> "Texture"
             "ymt" -> "Metadata"
             "yft" -> "Fragment"
+            "xml" -> "XML"
+            "meta" -> "Meta XML"
             else -> if (kind == RpfEntryKind.RESOURCE) "Resource" else "File"
         }
     }
@@ -1097,6 +1531,7 @@ class MainActivity : ComponentActivity() {
             "ytd" -> "▦" to Color.rgb(22, 78, 99)
             "ymt" -> "⬢" to Color.rgb(74, 4, 78)
             "yft" -> "▲" to Color.rgb(80, 7, 36)
+            "xml", "meta" -> "</>" to Color.rgb(20, 83, 45)
             else -> "●" to Color.rgb(51, 65, 85)
         }
     }
@@ -1219,6 +1654,7 @@ class MainActivity : ComponentActivity() {
         val isNew = stagedPath != null
         val isRpf = kind == RpfEntryKind.BINARY &&
             name.lowercase(Locale.US).endsWith(".rpf")
+        val isXml = kind == RpfEntryKind.BINARY && isXmlName(name)
         val selected = entry != null && selectedEntry?.index == entry.index
 
         val card = LinearLayout(this).apply {
@@ -1236,6 +1672,7 @@ class MainActivity : ComponentActivity() {
             contentDescription = when {
                 kind == RpfEntryKind.DIRECTORY -> "Folder $name. Ketuk untuk membuka, tahan untuk menu."
                 isRpf -> "Arsip $name. Ketuk untuk membuka, tahan untuk menu."
+                isXml -> "$name. Ketuk untuk Edit XML, tahan untuk menu."
                 isNew -> "File baru $name"
                 else -> "$name. Ketuk untuk menu operasi."
             }
@@ -1243,7 +1680,8 @@ class MainActivity : ComponentActivity() {
         val (glyph, iconBg) = entryIcon(name, kind)
         card.addView(TextView(this).apply {
             text = glyph
-            textSize = 17f
+            textSize = if (glyph.length > 1) 13f else 17f
+            typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(221, 214, 254))
             gravity = Gravity.CENTER
             background = roundedBg(iconBg, 12)
@@ -1291,7 +1729,7 @@ class MainActivity : ComponentActivity() {
             deleted -> card.addView(statusChip("DIHAPUS", Color.rgb(69, 10, 10), Color.rgb(252, 165, 165)))
             isNew -> card.addView(statusChip("BARU", Color.rgb(20, 83, 45), Color.rgb(134, 239, 172)))
             replaced -> card.addView(statusChip("DIUBAH", Color.rgb(69, 26, 3), Color.rgb(253, 186, 116)))
-            kind == RpfEntryKind.DIRECTORY || isRpf -> card.addView(TextView(this).apply {
+            kind == RpfEntryKind.DIRECTORY || isRpf || isXml -> card.addView(TextView(this).apply {
                 text = "›"; textSize = 20f
                 setTextColor(Color.rgb(100, 116, 139))
                 gravity = Gravity.CENTER
@@ -1302,6 +1740,11 @@ class MainActivity : ComponentActivity() {
         card.setOnClickListener {
             if (blockedByAutoRebuild()) return@setOnClickListener
             when {
+                isNew && isXml -> openXmlEditor(null, displayPath)
+                isXml && entry != null -> {
+                    selectedEntry = entry
+                    openXmlEditor(entry, null)
+                }
                 isNew -> toast(
                     if (autoRebuildEnabled) {
                         "File baru: $displayPath. Auto rebuild akan menyimpannya otomatis."
@@ -1353,6 +1796,11 @@ class MainActivity : ComponentActivity() {
         val options = mutableListOf<MenuAction>()
         if (entry.kind == RpfEntryKind.BINARY && entry.name.lowercase(Locale.US).endsWith(".rpf")) {
             options.add(MenuAction("⬣", "Buka arsip RPF di dalam", false) { openNestedArchive(entry) })
+        }
+        if (entry.kind == RpfEntryKind.BINARY && isXmlName(entry.name)) {
+            options.add(MenuAction("</>", "Edit XML", false) {
+                openXmlEditor(entry, null)
+            })
         }
         if (entry.kind == RpfEntryKind.BINARY || entry.kind == RpfEntryKind.RESOURCE) {
             options.add(MenuAction("⇩", if (entry.kind == RpfEntryKind.RESOURCE) "Ekstrak resource" else "Ekstrak file", false) {
@@ -1466,6 +1914,337 @@ class MainActivity : ComponentActivity() {
             .setNegativeButton("TUTUP", null)
             .create()
         dialog.showDark()
+    }
+
+
+    // ---------- EDITOR XML (v9) ----------
+
+    private fun isXmlName(name: String): Boolean {
+        val ext = name.substringAfterLast('.', "").lowercase(Locale.US)
+        return ext == "xml" || ext == "meta"
+    }
+
+    private class XmlTooLargeException :
+        Exception("File XML terlalu besar untuk editor")
+
+    private fun readCapped(input: java.io.InputStream, cap: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (out.size() + read > cap) throw XmlTooLargeException()
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    private fun limitedOutput(cap: Int): Pair<ByteArrayOutputStream, OutputStream> {
+        val out = ByteArrayOutputStream()
+        val limited = object : OutputStream() {
+            override fun write(b: Int) {
+                if (out.size() + 1 > cap) throw XmlTooLargeException()
+                out.write(b)
+            }
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                if (out.size() + len > cap) throw XmlTooLargeException()
+                out.write(b, off, len)
+            }
+        }
+        return out to limited
+    }
+
+    /**
+     * Buka editor XML untuk entry arsip, atau file staged BARU bila
+     * [stagedPath] diisi. Isi dimuat di worker: staged replacement
+     * bila ada (edit lanjutan), selain itu ekstrak dari arsip saat ini
+     * (nested file atau URI teratas) termasuk dekompresi.
+     */
+    private fun openXmlEditor(entry: Rpf7Entry?, stagedPath: String?) {
+        if (blockedByAutoRebuild()) return
+        val displayPath = entry?.displayPath ?: stagedPath ?: return
+        val name = entry?.name ?: displayPath.substringAfterLast('/')
+        if (entry != null && entry.encrypted) {
+            return toast("Entry terenkripsi belum didukung.")
+        }
+        if (stagedDeletions.any {
+                displayPath == it || displayPath.startsWith("$it/")
+            }
+        ) {
+            return toast(
+                "File ini ditandai untuk dihapus. Batalkan perubahan dulu untuk mengeditnya."
+            )
+        }
+        val cap = 2 * 1024 * 1024
+        val stagedFile = if (stagedPath != null) {
+            stagedAdditions[stagedPath]
+        } else {
+            stagedReplacements[displayPath]
+        }
+        val nestedSource = currentArchiveFile
+        val topUri = selectedUri
+        info.text = "Membuka editor XML: $displayPath…"
+        showProgress("Membuka $name…")
+        worker.execute {
+            try {
+                val bytes = when {
+                    stagedFile != null && stagedFile.isFile ->
+                        FileInputStream(stagedFile).use { readCapped(it, cap) }
+                    entry == null ->
+                        throw IllegalStateException("File staged tidak ditemukan.")
+                    entry.uncompressedSize > cap ->
+                        throw XmlTooLargeException()
+                    nestedSource != null ->
+                        ParcelFileDescriptor.open(
+                            nestedSource, ParcelFileDescriptor.MODE_READ_ONLY
+                        ).use { pfd ->
+                            val (out, limited) = limitedOutput(cap)
+                            Rpf7Archive.extractBinary(pfd, entry, limited)
+                            out.toByteArray()
+                        }
+                    topUri != null ->
+                        (contentResolver.openFileDescriptor(topUri, "r")
+                            ?: throw IllegalStateException(
+                                "Sumber arsip tidak dapat dibuka."
+                            )).use { pfd ->
+                            val (out, limited) = limitedOutput(cap)
+                            Rpf7Archive.extractBinary(pfd, entry, limited)
+                            out.toByteArray()
+                        }
+                    else -> throw IllegalStateException(
+                        "Sumber arsip tidak tersedia."
+                    )
+                }
+                val decoded = decodeXmlBytes(bytes)
+                if (!isProbablyXmlText(decoded.text)) {
+                    throw IllegalStateException(
+                        "File ini bukan XML teks (kemungkinan binary PSO), " +
+                            "belum bisa diedit di sini. Gunakan Ekstrak lalu " +
+                            "Ganti / Replace bila perlu."
+                    )
+                }
+                val originalError = validateXmlWithPullParser(decoded.text)
+                runOnUiThread {
+                    hideProgress()
+                    editorEntry = entry
+                    editorStagedPath = stagedPath
+                    editorOriginalText = decoded.text
+                    editorDecoded = decoded
+                    editorTitle.text = name
+                    editorPath.text = displayPath
+                    editorSearch.setText("")
+                    editorInput.setText(decoded.text)
+                    editorInput.setSelection(0)
+                    if (originalError != null) {
+                        editorStatus.text =
+                            "Peringatan: file asli tidak well-formed " +
+                                "($originalError). Simpan akan ditolak " +
+                                "sampai XML diperbaiki."
+                        editorStatus.visibility = View.VISIBLE
+                        toast("File asli tidak well-formed. Lihat peringatan di editor.")
+                    } else {
+                        editorStatus.visibility = View.GONE
+                    }
+                    editorContainer.visibility = View.VISIBLE
+                    editorInput.requestFocus()
+                    info.text = "Mengedit XML: $displayPath"
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    val message = if (e is XmlTooLargeException) {
+                        "File XML ini lebih dari 2 MB setelah dekompresi, " +
+                            "terlalu besar untuk editor. Gunakan Ekstrak " +
+                            "lalu Ganti / Replace."
+                    } else {
+                        describeError("Tidak dapat membuka editor XML", e)
+                    }
+                    info.text = message
+                    toast(message)
+                }
+            }
+        }
+    }
+
+    /** Validasi well-formed otoritatif; null bila valid. */
+    private fun validateXmlWithPullParser(text: String): String? {
+        validateXmlStructure(text)?.let { return it }
+        return try {
+            val parser = Xml.newPullParser()
+            try {
+                parser.setFeature(
+                    org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES, false
+                )
+            } catch (_: Throwable) { }
+            parser.setInput(StringReader(text))
+            var roots = 0
+            var depth = 0
+            var event = parser.eventType
+            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                when (event) {
+                    org.xmlpull.v1.XmlPullParser.START_TAG -> {
+                        if (depth == 0) roots++
+                        depth++
+                    }
+                    org.xmlpull.v1.XmlPullParser.END_TAG -> depth--
+                }
+                event = parser.next()
+            }
+            when {
+                roots == 0 -> "Tidak ada elemen akar XML."
+                roots > 1 -> "Ada lebih dari satu elemen akar XML."
+                depth != 0 -> "Ada tag XML yang tidak ditutup."
+                else -> null
+            }
+        } catch (e: Throwable) {
+            val detail = e.message ?: e.javaClass.simpleName
+            "XML tidak well-formed: $detail"
+        }
+    }
+
+    private fun xmlEditorDirty(): Boolean =
+        editorContainer.visibility == View.VISIBLE &&
+            editorInput.text.toString() != editorOriginalText
+
+    private fun confirmCloseXmlEditor() {
+        if (blockedByAutoRebuild()) return
+        if (!xmlEditorDirty()) {
+            closeXmlEditor()
+            return
+        }
+        darkAlertBuilder()
+            .setTitle("Buang perubahan XML?")
+            .setMessage(
+                "Ada perubahan di editor yang belum disimpan. " +
+                    "Buang perubahan itu dan kembali ke daftar file?"
+            )
+            .setNegativeButton("TETAP EDIT", null)
+            .setPositiveButton("BUANG") { _, _ -> closeXmlEditor() }
+            .create().showDark()
+    }
+
+    private fun closeXmlEditor() {
+        editorContainer.visibility = View.GONE
+        editorEntry = null
+        editorStagedPath = null
+        editorOriginalText = ""
+        editorDecoded = null
+        renderEntries()
+        renderActions()
+    }
+
+    private fun checkXmlEditor() {
+        val error = validateXmlWithPullParser(editorInput.text.toString())
+        if (error == null) {
+            toast("XML valid (well-formed).")
+        } else {
+            darkAlertBuilder()
+                .setTitle("XML tidak valid")
+                .setMessage(error)
+                .setPositiveButton("OK", null)
+                .create().showDark()
+        }
+    }
+
+    private fun formatXmlEditor() {
+        val text = editorInput.text.toString()
+        val error = validateXmlWithPullParser(text)
+        if (error != null) {
+            darkAlertBuilder()
+                .setTitle("Tidak bisa dirapikan")
+                .setMessage(error)
+                .setPositiveButton("OK", null)
+                .create().showDark()
+            return
+        }
+        try {
+            val formatted = formatXmlText(text)
+            if (formatted == text) {
+                toast("XML sudah rapi.")
+            } else {
+                val cursor = editorInput.selectionStart
+                editorInput.setText(formatted)
+                editorInput.setSelection(cursor.coerceIn(0, formatted.length))
+                toast("XML dirapikan (indentasi 2 spasi).")
+            }
+        } catch (e: Throwable) {
+            toast(describeError("Tidak bisa dirapikan", e))
+        }
+    }
+
+    private fun findNextInXmlEditor() {
+        val query = editorSearch.text.toString()
+        if (query.isEmpty()) return toast("Ketik teks yang dicari dulu.")
+        val text = editorInput.text.toString()
+        val from = editorInput.selectionEnd.coerceIn(0, text.length)
+        var index = text.indexOf(query, from, ignoreCase = true)
+        if (index < 0) index = text.indexOf(query, 0, ignoreCase = true)
+        if (index < 0) return toast("Tidak ditemukan: $query")
+        editorInput.requestFocus()
+        editorInput.setSelection(index, index + query.length)
+    }
+
+    private fun saveXmlEditor() {
+        if (blockedByAutoRebuild()) return
+        val entry = editorEntry
+        val stagedPath = editorStagedPath
+        val displayPath = entry?.displayPath ?: stagedPath ?: return
+        val decoded = editorDecoded ?: return
+        val text = editorInput.text.toString()
+        if (text == editorOriginalText) {
+            toast("Tidak ada perubahan.")
+            return
+        }
+        val error = validateXmlWithPullParser(text)
+        if (error != null) {
+            darkAlertBuilder()
+                .setTitle("XML tidak valid, belum disimpan")
+                .setMessage(error)
+                .setPositiveButton("OK", null)
+                .create().showDark()
+            return
+        }
+        val bytes = try {
+            encodeXmlText(decoded, text)
+        } catch (e: Throwable) {
+            toast(describeError("Tidak dapat menulis XML sebagai " +
+                decoded.charsetName, e))
+            return
+        }
+        val staged = File(
+            cacheDir,
+            "xml_edit_${System.nanoTime()}_" +
+                displayPath.substringAfterLast('/')
+                    .replace(Regex("[^A-Za-z0-9._-]"), "_")
+        )
+        try {
+            staged.writeBytes(bytes)
+        } catch (e: Throwable) {
+            staged.delete()
+            toast(describeError("Gagal menyiapkan file XML", e))
+            return
+        }
+        if (stagedPath != null) {
+            val old = stagedAdditions.put(stagedPath, staged)
+            if (old != null && old != staged) old.delete()
+        } else {
+            val old = stagedReplacements.put(displayPath, staged)
+            if (old != null && old != staged) old.delete()
+        }
+        stagedDeletions.remove(displayPath)
+        closeXmlEditor()
+        refreshStatus()
+        if (autoRebuildEnabled) {
+            info.text = "Edit XML diterima: $displayPath. Auto rebuild dimulai…"
+            renderEntries()
+            renderActions()
+            maybeAutoSave()
+        } else {
+            toast(
+                "Edit XML disiapkan: $displayPath. Tekan " + saveLabel() +
+                    " untuk menerapkan."
+            )
+        }
     }
 
     private fun openNestedArchive(entry: Rpf7Entry) {
