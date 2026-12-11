@@ -335,6 +335,98 @@ internal fun formatXmlText(text: String): String {
 }
 // XML-HELPERS-END
 
+
+// BATCH-LOGIC-START
+// Logika pencocokan nama untuk replace/tambah banyak file (v10).
+// Murni tanpa dependensi Android agar bisa diuji di JVM.
+internal data class BatchEntryInfo(
+    val name: String,
+    val displayPath: String,
+    val isDirectory: Boolean,
+    val encrypted: Boolean,
+    val markedDeleted: Boolean
+)
+
+/** action: "REPLACE" (entry asli), "REPLACE_STAGED" (file BARU ter-stage),
+ *  "ADD" (file baru), atau "SKIP" (dilewati, reason menjelaskan). */
+internal data class BatchDecision(
+    val action: String,
+    val targetPath: String?,
+    val reason: String?
+)
+
+internal fun batchParentPath(displayPath: String): String =
+    displayPath.substringBeforeLast('/', "")
+
+internal fun planBatchMatch(
+    fileName: String,
+    currentFolder: String,
+    entries: List<BatchEntryInfo>,
+    stagedAdditionPaths: List<String>
+): BatchDecision {
+    fun decideEntry(entry: BatchEntryInfo): BatchDecision = when {
+        entry.isDirectory -> BatchDecision(
+            "SKIP", null,
+            "$fileName dilewati: ${entry.displayPath} adalah folder, tidak bisa di-replace file."
+        )
+        entry.encrypted -> BatchDecision(
+            "SKIP", null,
+            "$fileName dilewati: ${entry.displayPath} terenkripsi, replace belum didukung."
+        )
+        else -> BatchDecision(
+            "REPLACE", entry.displayPath,
+            if (entry.markedDeleted) "tanda hapus dibatalkan" else null
+        )
+    }
+
+    val nameMatches = entries.filter { it.name.equals(fileName, ignoreCase = true) }
+    val inFolder = nameMatches.filter {
+        batchParentPath(it.displayPath).equals(currentFolder, ignoreCase = true)
+    }
+    // a. Nama sama di folder yang sedang dibuka -> replace entry itu.
+    if (inFolder.size == 1) return decideEntry(inFolder[0])
+    if (inFolder.size > 1) return BatchDecision(
+        "SKIP", null,
+        "$fileName dilewati: nama sama ditemukan beberapa kali di folder ini (" +
+            inFolder.joinToString(", ") { it.displayPath } + "), ambigu."
+    )
+
+    // File BARU yang sudah ter-stage dengan nama sama: ganti isinya.
+    val stagedMatches = stagedAdditionPaths.filter {
+        it.substringAfterLast('/').equals(fileName, ignoreCase = true)
+    }
+    val stagedInFolder = stagedMatches.filter {
+        batchParentPath(it).equals(currentFolder, ignoreCase = true)
+    }
+    if (stagedInFolder.size == 1) {
+        return BatchDecision("REPLACE_STAGED", stagedInFolder[0], "mengganti file BARU yang belum tersimpan")
+    }
+
+    if (nameMatches.isEmpty()) {
+        if (stagedMatches.size == 1) {
+            return BatchDecision("REPLACE_STAGED", stagedMatches[0], "mengganti file BARU yang belum tersimpan")
+        }
+        if (stagedMatches.size > 1) return BatchDecision(
+            "SKIP", null,
+            "$fileName dilewati: nama sama ada di beberapa file BARU ter-stage (" +
+                stagedMatches.joinToString(", ") + "), ambigu."
+        )
+        // d. Tidak ditemukan sama sekali -> tambah baru di folder ini.
+        val target = if (currentFolder.isEmpty()) fileName else "$currentFolder/$fileName"
+        return BatchDecision("ADD", target, null)
+    }
+    // b. Unik di seluruh level arsip -> replace di path aslinya.
+    if (nameMatches.size == 1) return decideEntry(nameMatches[0])
+    // c. Beberapa tempat dan tidak ada di folder ini -> ambigu, lewati.
+    return BatchDecision(
+        "SKIP", null,
+        "$fileName dilewati: nama sama ditemukan di beberapa tempat (" +
+            nameMatches.joinToString(", ") { it.displayPath } +
+            ") dan tidak ada di folder yang sedang dibuka, ambigu."
+    )
+}
+// BATCH-LOGIC-END
+
 class MainActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var info: TextView
@@ -390,6 +482,7 @@ class MainActivity : ComponentActivity() {
     private var pendingReplacement: Rpf7Entry? = null
     private var pendingAddFolder: String = ""
     private var pendingAddRename: Boolean = false
+    private var pendingBatchFolder: String = ""
 
     // AUTO REBUILD (v5): replace/tambah/hapus langsung me-rebuild rantai
     // arsip (nested -> induk -> ... -> file asli) dan menimpa file asli
@@ -469,6 +562,14 @@ class MainActivity : ComponentActivity() {
     private val chooseAdditionRename = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && !blockedByAutoRebuild()) {
             handlePickedAdditions(listOf(uri), pendingAddFolder, forceRenameDialog = true)
+        }
+    }
+
+    // Replace/tambah banyak file sekaligus (v10): pilih banyak file,
+    // aplikasi mencocokkan nama file dengan entry di arsip.
+    private val chooseBatchFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty() && !blockedByAutoRebuild()) {
+            handlePickedBatch(uris, pendingBatchFolder)
         }
     }
 
@@ -573,13 +674,13 @@ class MainActivity : ComponentActivity() {
         headerTexts.addView(fileName)
         header.addView(headerTexts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(TextView(this).apply {
-            text = "0.6.0"
+            text = "0.6.1"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(196, 181, 253))
             background = roundedBg(Color.rgb(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.6.0"
+            contentDescription = "Versi 0.6.1"
         })
         main.addView(header)
 
@@ -925,7 +1026,7 @@ class MainActivity : ComponentActivity() {
             if (!f.isFile || f.length() == 0L) return
             val text = f.readText().take(2000)
             darkAlertBuilder()
-                .setTitle("Crash terakhir (diagnostik v9)")
+                .setTitle("Crash terakhir (diagnostik v10)")
                 .setMessage(text + "\n\nScreenshot dialog ini dan kirim untuk diagnosis. Log juga tersimpan di: " + f.absolutePath)
                 .setPositiveButton("TUTUP", null)
                 .setOnDismissListener { try { f.delete() } catch (_: Throwable) {} }
@@ -1112,6 +1213,7 @@ class MainActivity : ComponentActivity() {
         actionContainer.removeAllViews()
         if (archive == null) return
         // Aksi sekunder sebagai chip; hanya yang relevan yang tampil.
+        addAction("⇄ Replace / tambah banyak file", accent = true) { launchBatchFiles() }
         addAction("Tambah dengan nama lain") { launchAddFiles(rename = true) }
         if (archiveStack.isNotEmpty()) {
             addAction("← Arsip induk") { navigateToParent() }
@@ -1162,8 +1264,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun addAction(label: String, action: () -> Unit) {
-        actionContainer.addView(makeChip(label, accent = false, action),
+    private fun addAction(label: String, accent: Boolean = false, action: () -> Unit) {
+        actionContainer.addView(makeChip(label, accent = accent, action),
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { marginEnd = dp(8) })
@@ -1462,6 +1564,228 @@ class MainActivity : ComponentActivity() {
         // Satu auto rebuild untuk seluruh batch; jika semua ditolak,
         // tidak ada auto rebuild.
         if (appliedCount > 0) maybeAutoSave()
+    }
+
+
+    // ---------- REPLACE / TAMBAH BANYAK FILE (v10) ----------
+
+    private data class BatchPlanItem(
+        val file: File,
+        val originalName: String,
+        val targetPath: String,
+        val isReplace: Boolean,
+        val note: String?
+    )
+
+    private fun launchBatchFiles() {
+        if (blockedByAutoRebuild()) return
+        if (archive == null) return toast("Buka arsip terlebih dahulu.")
+        pendingBatchFolder = currentFolderPath
+        chooseBatchFiles.launch(arrayOf("*/*"))
+    }
+
+    /**
+     * Siapkan rencana batch: salin file terpilih ke cache, cocokkan nama
+     * dengan entry level arsip saat ini (planBatchMatch), validasi
+     * resource seperti replace/add tunggal, lalu tampilkan dialog
+     * konfirmasi ringkasan sebelum apa pun diterapkan.
+     */
+    private fun handlePickedBatch(uris: List<Uri>, folder: String) {
+        val parsed = archive ?: return toast("Buka arsip terlebih dahulu.")
+        val entryInfos = parsed.entries.filter { it.index != 0 }.map { entry ->
+            BatchEntryInfo(
+                name = entry.name,
+                displayPath = entry.displayPath,
+                isDirectory = entry.kind == RpfEntryKind.DIRECTORY,
+                encrypted = entry.encrypted,
+                markedDeleted = stagedDeletions.any {
+                    it.equals(entry.displayPath, ignoreCase = true)
+                }
+            )
+        }
+        val stagedAdditionPaths = stagedAdditions.keys.toList()
+        val picked = uris.map { uri -> uri to cleanFileName(queryName(uri)) }
+        info.text = "Menyiapkan ${picked.size} file untuk replace/tambah banyak file…"
+        worker.execute {
+            val plan = mutableListOf<BatchPlanItem>()
+            val skipped = mutableListOf<String>()
+            // Duplikat nama di antara file terpilih: yang terakhir menang.
+            val lastIndexByName = mutableMapOf<String, Int>()
+            picked.forEachIndexed { index, (_, name) ->
+                lastIndexByName[name.lowercase(Locale.US)] = index
+            }
+            picked.forEachIndexed { index, (uri, originalName) ->
+                var staged: File? = null
+                try {
+                    if (originalName.isBlank()) {
+                        skipped.add("File tanpa nama dilewati.")
+                        return@forEachIndexed
+                    }
+                    if (lastIndexByName[originalName.lowercase(Locale.US)] != index) {
+                        skipped.add(
+                            "$originalName dilewati: ada file terpilih lain dengan nama sama, " +
+                                "yang terakhir yang dipakai."
+                        )
+                        return@forEachIndexed
+                    }
+                    staged = copyUriToCache(uri, originalName)
+                    val decision = planBatchMatch(
+                        originalName, folder, entryInfos, stagedAdditionPaths
+                    )
+                    if (decision.action == "SKIP" || decision.targetPath == null) {
+                        skipped.add(decision.reason ?: "$originalName dilewati.")
+                        staged.delete()
+                        return@forEachIndexed
+                    }
+                    val error = validateAddition(staged, originalName, decision.targetPath)
+                    if (error != null) {
+                        skipped.add(error)
+                        staged.delete()
+                        return@forEachIndexed
+                    }
+                    plan.add(
+                        BatchPlanItem(
+                            file = staged,
+                            originalName = originalName,
+                            targetPath = decision.targetPath,
+                            isReplace = decision.action == "REPLACE",
+                            note = decision.reason
+                        )
+                    )
+                } catch (e: Throwable) {
+                    staged?.delete()
+                    skipped.add("$originalName dilewati: ${e.message ?: e.javaClass.simpleName}")
+                }
+            }
+            runOnUiThread {
+                if (archive !== parsed) {
+                    plan.forEach { it.file.delete() }
+                    toast("Arsip berubah saat file disiapkan. Batch dibatalkan.")
+                    return@runOnUiThread
+                }
+                showBatchConfirmDialog(parsed, plan, skipped)
+            }
+        }
+    }
+
+    private fun showBatchConfirmDialog(
+        parsed: Rpf7Archive,
+        plan: List<BatchPlanItem>,
+        skipped: List<String>
+    ) {
+        val replaces = plan.filter { it.isReplace }
+        val additions = plan.filter { !it.isReplace }
+        fun lines(items: List<String>, max: Int = 12): String {
+            if (items.isEmpty()) return "  (tidak ada)"
+            val shown = items.take(max).joinToString("\n") { "  • $it" }
+            return if (items.size > max) {
+                shown + "\n  …dan ${items.size - max} lainnya"
+            } else shown
+        }
+        val message = buildString {
+            append("Replace ${replaces.size} file:\n")
+            append(lines(replaces.map {
+                it.targetPath + if (it.note != null) " (${it.note})" else ""
+            }))
+            append("\n\nTambah baru ${additions.size} file:\n")
+            append(lines(additions.map {
+                it.targetPath + if (it.note != null) " (${it.note})" else ""
+            }))
+            append("\n\nDilewati ${skipped.size} file:\n")
+            append(lines(skipped))
+            append(
+                "\n\nPencocokan berdasarkan nama file: nama sama di folder ini " +
+                    "di-replace di sini, nama unik di folder lain di-replace di " +
+                    "path aslinya, nama yang tidak ditemukan ditambahkan baru " +
+                    "di folder ini, nama ambigu dilewati."
+            )
+            if (plan.isNotEmpty()) {
+                append(
+                    if (autoRebuildEnabled) {
+                        "\n\nTekan TERAPKAN: semua perubahan disimpan dengan " +
+                            "SATU kali auto rebuild untuk seluruh batch."
+                    } else {
+                        "\n\nTekan TERAPKAN: semua perubahan disiapkan " +
+                            "(DIUBAH/BARU), lalu tekan " + saveLabel() + "."
+                    }
+                )
+            }
+        }
+        val body = TextView(this).apply {
+            text = message
+            textSize = 14f
+            setTextColor(Color.rgb(242, 243, 247))
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        val builder = darkAlertBuilder()
+            .setTitle("Konfirmasi batch file")
+            .setView(ScrollView(this).apply { addView(body) })
+            .setOnCancelListener { plan.forEach { it.file.delete() } }
+        if (plan.isEmpty()) {
+            builder.setPositiveButton("TUTUP", null)
+            info.text = "Batch selesai: 0 replace, 0 ditambah, ${skipped.size} dilewati."
+        } else {
+            builder.setNegativeButton("BATAL") { _, _ ->
+                plan.forEach { it.file.delete() }
+                info.text = "Batch dibatalkan, tidak ada perubahan."
+                refreshStatus()
+                renderActions()
+            }
+            builder.setPositiveButton("TERAPKAN") { _, _ ->
+                if (blockedByAutoRebuild() || archive !== parsed) {
+                    plan.forEach { it.file.delete() }
+                    toast("Batch dibatalkan.")
+                } else {
+                    applyBatchPlan(plan, skipped)
+                }
+            }
+        }
+        builder.create().showDark()
+    }
+
+    /**
+     * Terapkan seluruh rencana batch sekaligus ke staged changes level
+     * saat ini, lalu SATU kali auto rebuild (bila aktif) untuk semua file.
+     */
+    private fun applyBatchPlan(plan: List<BatchPlanItem>, skipped: List<String>) {
+        var replaced = 0
+        var added = 0
+        for (item in plan) {
+            // Replace membatalkan tanda hapus pada path tujuan.
+            val deletionKey = stagedDeletions.firstOrNull {
+                it.equals(item.targetPath, ignoreCase = true)
+            }
+            if (deletionKey != null) stagedDeletions.remove(deletionKey)
+            // Staged lama untuk path yang sama diganti file batch ini.
+            val oldAdditionKey = stagedAdditions.keys.firstOrNull {
+                it.equals(item.targetPath, ignoreCase = true)
+            }
+            val oldReplacementKey = stagedReplacements.keys.firstOrNull {
+                it.equals(item.targetPath, ignoreCase = true)
+            }
+            if (oldAdditionKey != null) stagedAdditions.remove(oldAdditionKey)?.delete()
+            if (oldReplacementKey != null) stagedReplacements.remove(oldReplacementKey)?.delete()
+            if (item.isReplace) {
+                stagedReplacements[item.targetPath] = item.file
+                replaced++
+            } else {
+                stagedAdditions[item.targetPath] = item.file
+                added++
+            }
+        }
+        val applied = replaced + added
+        val summary = "Batch selesai: $replaced replace, $added ditambah, " +
+            "${skipped.size} dilewati." + when {
+                applied == 0 -> ""
+                autoRebuildEnabled -> " Auto rebuild dimulai (satu kali untuk seluruh batch)…"
+                else -> " Tekan " + saveLabel() + " untuk menerapkan."
+            }
+        info.text = summary
+        toast(summary)
+        renderEntries()
+        renderActions()
+        refreshStatus()
+        if (applied > 0) maybeAutoSave()
     }
 
     private fun inspect(uri: Uri) {
@@ -1815,6 +2139,7 @@ class MainActivity : ComponentActivity() {
             })
         }
         options.add(MenuAction("＋", "Tambah file ke arsip", false) { launchAddFiles(rename = false) })
+        options.add(MenuAction("⇄", "Replace / tambah banyak file", false) { launchBatchFiles() })
         options.add(MenuAction("✎", "Tambah dengan nama lain", false) { launchAddFiles(rename = true) })
         if (hasStagedChanges()) {
             options.add(MenuAction("✓", if (currentArchiveFile != null) "Simpan ke arsip induk" else "Simpan perubahan", false) {
