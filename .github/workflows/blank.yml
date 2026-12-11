@@ -23,162 +23,46 @@ jobs:
           test -f RPFEditorPro/app/build.gradle.kts
           test -f RPFEditorPro/settings.gradle.kts
 
-      - name: Apply latest Android UI source
+      - name: Apply latest v0.5.9 source
         run: |
+          # Sumber v8 di root repo adalah sumber kebenaran: salin kelima file
+          # ke proyek hasil ekstrak zip, plus resource ikon Kubus resource.
+          # Rpf7Archive.kt/Rpf7Writer.kt sudah
+          # memuat logika resource RSC7, jadi patch Python lama yang
+          # menyuntikkan RSC7 ke file hasil ekstrak tidak dipakai lagi.
           test -f MainActivity.kt
-          cp MainActivity.kt RPFEditorPro/app/src/main/java/com/example/rpfeditor/MainActivity.kt
-          grep -q 'PILIH FILE — ketuk satu kali' RPFEditorPro/app/src/main/java/com/example/rpfeditor/MainActivity.kt
+          test -f Rpf7Archive.kt
+          test -f Rpf7Writer.kt
+          test -f RpfHeader.kt
+          test -f AndroidManifest.xml
+          cp MainActivity.kt Rpf7Archive.kt Rpf7Writer.kt RpfHeader.kt RPFEditorPro/app/src/main/java/com/example/rpfeditor/
+          cp AndroidManifest.xml RPFEditorPro/app/src/main/AndroidManifest.xml
+          test -f res/mipmap-anydpi-v26/ic_launcher.xml
+          test -f res/mipmap-anydpi-v26/ic_launcher_round.xml
+          test -f res/drawable/ic_launcher_foreground.xml
+          test -f res/values/ic_launcher_background.xml
+          mkdir -p RPFEditorPro/app/src/main/res/mipmap-anydpi-v26 RPFEditorPro/app/src/main/res/drawable RPFEditorPro/app/src/main/res/values
+          cp res/mipmap-anydpi-v26/ic_launcher.xml res/mipmap-anydpi-v26/ic_launcher_round.xml RPFEditorPro/app/src/main/res/mipmap-anydpi-v26/
+          cp res/drawable/ic_launcher_foreground.xml RPFEditorPro/app/src/main/res/drawable/
+          cp res/values/ic_launcher_background.xml RPFEditorPro/app/src/main/res/values/
+          grep -q 'AUTO REBUILD' RPFEditorPro/app/src/main/java/com/example/rpfeditor/MainActivity.kt
+          grep -q 'systemFlags' RPFEditorPro/app/src/main/java/com/example/rpfeditor/Rpf7Archive.kt
+          grep -q 'ensureDir' RPFEditorPro/app/src/main/java/com/example/rpfeditor/Rpf7Writer.kt
+          grep -q 'android:largeHeap="true"' RPFEditorPro/app/src/main/AndroidManifest.xml
+          grep -q 'android:icon="@mipmap/ic_launcher"' RPFEditorPro/app/src/main/AndroidManifest.xml
+          grep -q 'ic_launcher_foreground' RPFEditorPro/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          test -f RPFEditorPro/app/src/main/res/drawable/ic_launcher_foreground.xml
+          test -f RPFEditorPro/app/src/main/res/values/ic_launcher_background.xml
 
-      - name: Enable RSC7 resource replacement in RPF7 parser and writer
+      - name: Set app version to 0.5.9 (versionCode 14)
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          base = Path("RPFEditorPro/app/src/main/java/com/example/rpfeditor")
-
-          ap = base / "Rpf7Archive.kt"
-          s = ap.read_text()
-          s = s.replace(
-              "    val encrypted: Boolean = false\n)",
-              "    val encrypted: Boolean = false,\n    val systemFlags: Long = 0L,\n    val graphicsFlags: Long = 0L\n)"
-          )
-          a = s.index("                        // Resource entries have RSC7 page flags")
-          b = s.index("\n                        )", a) + len("\n                        )")
-          resource_parser = """                        val encodedSize = u24(table)
-                        val offsetBlocks = u24(table) and 0x7FFFFFL
-                        val systemFlags = u32(table)
-                        val graphicsFlags = u32(table)
-                        val offset = offsetBlocks * BLOCK_SIZE
-                        require(offset <= fileLength) { "Offset resource entry $i di luar arsip." }
-                        val resourceSize = if (encodedSize == 0xFFFFFFL) {
-                            val h = readAt(pfd, offset, 16).array()
-                            (h[7].toLong() and 0xFFL) or
-                                ((h[14].toLong() and 0xFFL) shl 8) or
-                                ((h[5].toLong() and 0xFFL) shl 16) or
-                                ((h[2].toLong() and 0xFFL) shl 24)
-                        } else encodedSize
-                        require(resourceSize >= 16L && offset + resourceSize <= fileLength) {
-                            "Ukuran/data resource entry $i tidak valid atau terpotong."
-                        }
-                        Rpf7Entry(
-                            index = i,
-                            name = readName(names, nameOffset),
-                            kind = RpfEntryKind.RESOURCE,
-                            dataOffset = offset,
-                            storedSize = resourceSize,
-                            systemFlags = systemFlags,
-                            graphicsFlags = graphicsFlags,
-                            encrypted = (systemFlags ushr 28) == 9L || (graphicsFlags ushr 28) == 9L
-                        )"""
-          s = s[:a] + resource_parser + s[b:]
-          ap.write_text(s)
-
-          wp = base / "Rpf7Writer.kt"
-          s = wp.read_text()
-          s = s.replace(
-              "        var rawSize: Long = 0\n    )",
-              "        var rawSize: Long = 0,\n        var resource: Boolean = original?.kind == RpfEntryKind.RESOURCE,\n        var systemFlags: Long = original?.systemFlags ?: 0L,\n        var graphicsFlags: Long = original?.graphicsFlags ?: 0L\n    )"
-          )
-          a = s.index("        require(sourceArchive.entries.none { it.kind == RpfEntryKind.RESOURCE })")
-          b = s.index("        require(sourceArchive.entries.none { it.encrypted })", a)
-          s = s[:a] + s[b:]
-          s = s.replace(
-              "val originalFiles = sourceArchive.entries.filter { it.kind == RpfEntryKind.BINARY }",
-              "val originalFiles = sourceArchive.entries.filter { it.kind == RpfEntryKind.BINARY || it.kind == RpfEntryKind.RESOURCE }"
-          )
-          s = s.replace('"Replace hanya boleh menunjuk file binary yang ada."', '"Replace hanya boleh menunjuk file yang ada."')
-
-          a = s.index("            if (replacement != null) {")
-          b = s.index("\n            cursor = align512", a)
-          replacement_block = """            if (replacement != null) {
-                require(replacement.isFile) { "File staged tidak ditemukan: ${node.path}" }
-                if (node.resource) {
-                    require(replacement.length() >= 16L) { "File resource terlalu kecil: ${node.path}" }
-                    require(replacement.length() < MAX_U24) {
-                        "Ukuran resource melebihi batas 24-bit RPF7 yang didukung."
-                    }
-                    val header = ByteArray(16)
-                    FileInputStream(replacement).use { input ->
-                        var read = 0
-                        while (read < header.size) {
-                            val n = input.read(header, read, header.size - read)
-                            require(n > 0) { "Header RSC7 tidak lengkap: ${node.path}" }
-                            read += n
-                        }
-                    }
-                    val hb = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
-                    require((hb.int.toLong() and MAX_U32) == 0x37435352L) {
-                        "File pengganti ${node.path} bukan resource RSC7 valid (magic RSC7 tidak ditemukan)."
-                    }
-                    hb.int
-                    node.systemFlags = hb.int.toLong() and MAX_U32
-                    node.graphicsFlags = hb.int.toLong() and MAX_U32
-                    require((node.systemFlags ushr 28) != 9L && (node.graphicsFlags ushr 28) != 9L) {
-                        "Resource RSC7 terenkripsi belum didukung."
-                    }
-                    // RSC7 sudah membawa kompresi resource di dalam formatnya.
-                    // Salin seluruh file persis seperti aslinya; jangan deflate ulang.
-                    node.storedSize = replacement.length()
-                    node.rawSize = 0L
-                    copyFileAt(replacement, outFd, cursor)
-                } else {
-                    node.rawSize = replacement.length()
-                    require(node.rawSize <= MAX_U32) { "File terlalu besar untuk ukuran entry RPF7." }
-                    val compressed = File.createTempFile("rpf-deflate-", ".tmp", replacement.parentFile)
-                    try {
-                        compressRaw(replacement, compressed)
-                        if (compressed.length() < replacement.length() && compressed.length() <= MAX_U24) {
-                            node.storedSize = compressed.length()
-                            copyFileAt(compressed, outFd, cursor)
-                        } else {
-                            node.storedSize = 0
-                            node.rawSize = replacement.length()
-                            copyFileAt(replacement, outFd, cursor)
-                        }
-                    } finally { compressed.delete() }
-                }
-            } else {
-                require(old != null) { "Entry tidak memiliki sumber data." }
-                val storedLength = if (old.kind == RpfEntryKind.RESOURCE) old.storedSize
-                    else if (old.storedSize == 0L) old.uncompressedSize else old.storedSize
-                node.storedSize = old.storedSize
-                node.rawSize = old.uncompressedSize
-                node.systemFlags = old.systemFlags
-                node.graphicsFlags = old.graphicsFlags
-                node.resource = old.kind == RpfEntryKind.RESOURCE
-                copyRangeAt(source, old.dataOffset, storedLength, outFd, cursor)
-            }
-            val storedLength = if (node.resource || node.storedSize != 0L) node.storedSize else node.rawSize"""
-          s = s[:a] + replacement_block + s[b:]
-
-          toc = s.index("// Build TOC after all offsets are known.")
-          a = s.index("            } else {", toc)
-          b = s.index("\n            }\n        }", a) + len("\n            }")
-          resource_toc = """            } else {
-                val offsetBlocks = node.outputOffset / BLOCK
-                require(offsetBlocks <= MAX_BLOCK_OFFSET) { "Offset file melewati batas RPF7." }
-                putU16(toc, node.nameOffset)
-                if (node.resource) {
-                    require(node.storedSize >= 16L && node.storedSize < MAX_U24) {
-                        "Ukuran resource RSC7 tidak valid atau melewati batas 24-bit."
-                    }
-                    putU24(toc, node.storedSize)
-                    putU24(toc, offsetBlocks or 0x800000L)
-                    putU32(toc, node.systemFlags)
-                    putU32(toc, node.graphicsFlags)
-                } else {
-                    val stored = node.storedSize
-                    require(stored == 0L || stored <= MAX_U24) { "Compressed size melewati 24-bit." }
-                    require(node.rawSize <= MAX_U32) { "Uncompressed size melewati 32-bit." }
-                    putU24(toc, stored)
-                    putU24(toc, offsetBlocks)
-                    putU32(toc, node.rawSize)
-                    putU32(toc, 0L)
-                }
-            }"""
-          s = s[:a] + resource_toc + s[b:]
-          wp.write_text(s)
-          print("RPF7 writer updated: RSC7 payload copied without recompression")
-          PY
+          # app/build.gradle.kts di dalam zip masih versi lama; naikkan di
+          # file hasil ekstrak. grep sesudahnya membuat langkah ini gagal
+          # dengan jelas bila pola versi tidak ditemukan.
+          sed -i -E 's/versionCode = [0-9]+/versionCode = 14/' RPFEditorPro/app/build.gradle.kts
+          sed -i -E 's/versionName = "[^"]*"/versionName = "0.5.9"/' RPFEditorPro/app/build.gradle.kts
+          grep -q 'versionCode = 14' RPFEditorPro/app/build.gradle.kts
+          grep -q 'versionName = "0.5.9"' RPFEditorPro/app/build.gradle.kts
 
       - name: Align Java and Kotlin JVM targets
         run: |
@@ -191,6 +75,47 @@ jobs:
               raise SystemExit("android block not found in app/build.gradle.kts")
           if "sourceCompatibility = JavaVersion.VERSION_17" not in s:
               s = s.replace(marker, marker + """
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          """, 1)
+          p.write_text(s)
+          print("Java source/target compatibility aligned to JVM 17")
+          PY
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        run: gradle -p RPFEditorPro assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RPFEditorPro-debug-apk
+          path: RPFEditorPro/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+ marker + """
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
