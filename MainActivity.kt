@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.system.Os
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.graphics.Color
@@ -40,6 +41,7 @@ class MainActivity : ComponentActivity() {
     private var lastTappedEntryIndex = -1
     private var lastTappedAt = 0L
     private var currentFolderPath = ""
+    private var visibleEntryLimit = 500
     private var stagedReplacements = linkedMapOf<String, File>()
     private var stagedAdditions = linkedMapOf<String, File>()
     private var stagedDeletions = linkedSetOf<String>()
@@ -332,11 +334,23 @@ class MainActivity : ComponentActivity() {
         info.text = "Membaca metadata arsip…"
         val name = queryName(uri)
         fileName.text = name
-        val length = querySize(uri)
+        visibleEntryLimit = 500
+        val reportedLength = querySize(uri)
         worker.execute {
             try {
                 val pfd = contentResolver.openFileDescriptor(uri, "r")
                     ?: throw IllegalStateException("Tidak dapat membuka file.")
+                // Jangan percaya ukuran dari SAF (OpenableColumns.SIZE) saja:
+                // beberapa provider mengembalikan -1 / ukuran terpotong untuk file besar.
+                // Ukuran sebenarnya diambil dari fstat() descriptor, tanpa batas 400MB.
+                val trueLength = try {
+                    Os.fstat(pfd.fileDescriptor).st_size
+                } catch (_: Exception) { -1L }
+                val length = when {
+                    trueLength > 0L -> trueLength
+                    reportedLength > 0L -> reportedLength
+                    else -> throw IllegalStateException("Ukuran file tidak dapat dibaca (SAF mengembalikan -1). Coba pindahkan file ke penyimpanan internal lalu buka lagi.")
+                }
                 val parsed = pfd.use { Rpf7Archive.parse(it, length) }
                 runOnUiThread {
                     archive = parsed
@@ -353,10 +367,15 @@ class MainActivity : ComponentActivity() {
     private fun renderEntries() {
         entriesContainer.removeAllViews()
         val parsed = archive ?: return
-        parsed.entries.asSequence()
+        // Tanpa batas ukuran file: metadata tetap di-parse penuh (streaming, bukan
+        // dimuat ke RAM sebagai ByteArray file), tapi UI hanya me-render 500 baris
+        // pertama per folder. File RPF besar (mis. >400MB, ribuan entry) sebelumnya
+        // membuat ribuan TextView sekaligus -> OOM / ANR / aplikasi tertutup.
+        val allInFolder = parsed.entries
             .filter { it.index != 0 }
             .filter { entry -> entry.displayPath.trim('/').substringBeforeLast('/', "") == currentFolderPath }
-            .forEach { entry ->
+        val shown = allInFolder.take(visibleEntryLimit)
+        shown.forEach { entry ->
             val deleted = stagedDeletions.any { entry.displayPath == it || entry.displayPath.startsWith("$it/") }
             val selected = selectedEntry?.index == entry.index
             val kind = when (entry.kind) {
@@ -385,6 +404,7 @@ class MainActivity : ComponentActivity() {
                     if (entry.kind == RpfEntryKind.DIRECTORY) {
                         if (isDoubleTap) {
                             currentFolderPath = entry.displayPath.trim('/')
+                            visibleEntryLimit = 500
                             selectedEntry = null
                             renderEntries()
                             renderActions()
@@ -404,6 +424,22 @@ class MainActivity : ComponentActivity() {
                 }
             }
             entriesContainer.addView(row)
+        }
+        if (allInFolder.size > shown.size) {
+            val remaining = allInFolder.size - shown.size
+            val more = makeButton("TAMPILKAN 500 LAGI  (sisa $remaining dari ${allInFolder.size})") {
+                visibleEntryLimit += 500
+                renderEntries()
+            }
+            entriesContainer.addView(more, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)).apply { topMargin = dp(10) })
+        } else if (allInFolder.size > 500) {
+            val done = TextView(this).apply {
+                text = "Menampilkan semua ${allInFolder.size} entry di folder ini."
+                textSize = 12f
+                setTextColor(Color.LTGRAY)
+                setPadding(10, 12, 10, 12)
+            }
+            entriesContainer.addView(done)
         }
     }
 

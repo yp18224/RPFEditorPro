@@ -41,8 +41,12 @@ data class Rpf7Archive(
         private const val MAX_NAMES = 64L * 1024L * 1024L
         private const val BLOCK_SIZE = 512L
 
+        // Tidak ada batas ukuran file di sini: file dibaca secara positional
+        // (Os.pread) dan hanya header + TOC + tabel nama yang dimuat ke RAM.
+        // Data entry tidak pernah dimuat utuh — ekstraksi memakai streaming.
+        // fileLength harus ukuran sebenarnya (Long, dari fstat), bukan dari SAF.
         fun parse(pfd: ParcelFileDescriptor, fileLength: Long): Rpf7Archive {
-            require(fileLength >= 16L) { "Header RPF tidak lengkap." }
+            require(fileLength >= 16L) { "Header RPF tidak lengkap atau ukuran file tidak valid: $fileLength." }
             val header = readAt(pfd, 0L, 16).order(ByteOrder.LITTLE_ENDIAN)
             val magic = u32(header)
             require(magic == MAGIC_RPF7) {
