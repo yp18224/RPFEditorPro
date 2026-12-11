@@ -21,7 +21,9 @@ data class Rpf7Entry(
     val dataOffset: Long = 0,
     val storedSize: Long = 0,
     val uncompressedSize: Long = 0,
-    val encrypted: Boolean = false
+    val encrypted: Boolean = false,
+    val systemFlags: Long = 0L,
+    val graphicsFlags: Long = 0L
 ) {
     val displayPath: String get() = if (path.isEmpty()) name else "$path/$name"
     val isCompressed: Boolean get() = kind == RpfEntryKind.BINARY && storedSize != 0L
@@ -122,20 +124,32 @@ data class Rpf7Archive(
                     }
                     else -> {
                         val nameOffset = u16(table)
-                        // Resource entries have RSC7 page flags and special size encoding.
-                        // Keep them visible, but do not pretend they can be extracted as raw binaries.
-                        u24(table) // resource stored-size field
-                        val offsetBlocks = u24(table) and 0x7FFFFFL
-                        table.position(start + 8)
-                        table.position(start + 16)
-                        val offset = offsetBlocks * BLOCK_SIZE
-                        require(offset <= fileLength) { "Offset resource entry $i di luar arsip." }
-                        Rpf7Entry(
-                            index = i,
-                            name = readName(names, nameOffset),
-                            kind = RpfEntryKind.RESOURCE,
-                            dataOffset = offset
-                        )
+                        val encodedSize = u24(table)
+              val offsetBlocks = u24(table) and 0x7FFFFFL
+              val systemFlags = u32(table)
+              val graphicsFlags = u32(table)
+              val offset = offsetBlocks * BLOCK_SIZE
+              require(offset <= fileLength) { "Offset resource entry $i di luar arsip." }
+              val resourceSize = if (encodedSize == 0xFFFFFFL) {
+                  val h = readAt(pfd, offset, 16).array()
+                  (h[7].toLong() and 0xFFL) or
+                      ((h[14].toLong() and 0xFFL) shl 8) or
+                      ((h[5].toLong() and 0xFFL) shl 16) or
+                      ((h[2].toLong() and 0xFFL) shl 24)
+              } else encodedSize
+              require(resourceSize >= 16L && offset + resourceSize <= fileLength) {
+                  "Ukuran/data resource entry $i tidak valid atau terpotong."
+              }
+              Rpf7Entry(
+                  index = i,
+                  name = readName(names, nameOffset),
+                  kind = RpfEntryKind.RESOURCE,
+                  dataOffset = offset,
+                  storedSize = resourceSize,
+                  systemFlags = systemFlags,
+                  graphicsFlags = graphicsFlags,
+                  encrypted = (systemFlags ushr 28) == 9L || (graphicsFlags ushr 28) == 9L
+              )
                     }
                 }
                 result.add(entry)
@@ -192,6 +206,57 @@ data class Rpf7Archive(
                 }
             }
             bounded.finish()
+        }
+
+        /**
+         * Ekstrak resource RSC7 (.ydd/.ytd/.ymt/.yft dll): salin persis
+         * storedSize byte dari dataOffset, tanpa deflate/inflate.
+         * Resource sudah membawa kompresi internal RSC7.
+         */
+        fun extractResource(
+            pfd: ParcelFileDescriptor,
+            entry: Rpf7Entry,
+            output: OutputStream,
+            fileLength: Long = -1L
+        ) {
+            require(entry.kind == RpfEntryKind.RESOURCE) {
+                "Entry ini bukan resource RSC7."
+            }
+            require(!entry.encrypted) {
+                "Resource terenkripsi. Dekripsi AES/NG belum tersedia pada tahap ini."
+            }
+            require(entry.storedSize >= 16L) {
+                "Ukuran resource tidak valid: ${entry.storedSize} byte."
+            }
+            require(entry.dataOffset >= 0L) { "Offset resource tidak valid." }
+            val knownLength = if (fileLength > 0L) fileLength else try {
+                Os.fstat(pfd.fileDescriptor).st_size
+            } catch (_: Throwable) { -1L }
+            if (knownLength > 0L) {
+                require(entry.dataOffset <= knownLength &&
+                    entry.dataOffset + entry.storedSize <= knownLength) {
+                    "Data resource berada di luar ukuran arsip."
+                }
+            }
+            val raw = PositionalSliceInputStream(pfd, entry.dataOffset, entry.storedSize)
+            val bounded = ExactSizeOutputStream(output, entry.storedSize)
+            raw.copyTo(bounded, 256 * 1024)
+            bounded.finish()
+        }
+
+        /** Ekstrak entry apa pun yang didukung: binary atau resource. */
+        fun extractEntry(
+            pfd: ParcelFileDescriptor,
+            entry: Rpf7Entry,
+            output: OutputStream,
+            fileLength: Long = -1L
+        ) {
+            when (entry.kind) {
+                RpfEntryKind.BINARY -> extractBinary(pfd, entry, output)
+                RpfEntryKind.RESOURCE -> extractResource(pfd, entry, output, fileLength)
+                RpfEntryKind.DIRECTORY ->
+                    throw IllegalArgumentException("Folder tidak dapat diekstrak sebagai file.")
+            }
         }
 
         private fun readName(names: ByteArray, offset: Long, allowEmpty: Boolean = false): String {
