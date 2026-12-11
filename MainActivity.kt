@@ -6,12 +6,21 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.system.Os
-import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ProgressBar
+import android.widget.Switch
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -35,6 +44,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var fileName: TextView
     private lateinit var entriesContainer: LinearLayout
     private lateinit var actionContainer: LinearLayout
+    private lateinit var breadcrumbContainer: LinearLayout
+    private lateinit var searchInput: EditText
+    private lateinit var autoSwitch: Switch
+    private lateinit var openButton: TextView
+    private lateinit var addButton: TextView
+    private lateinit var progressOverlay: FrameLayout
+    private lateinit var progressText: TextView
+    private var searchQuery: String = ""
+    private var suppressSearchCallback: Boolean = false
 
     private var selectedUri: Uri? = null
     private var selectedEntry: Rpf7Entry? = null
@@ -56,10 +74,8 @@ class MainActivity : ComponentActivity() {
     )
     private var currentParentEntryPath: String? = null
     private val archiveStack = mutableListOf<ArchiveLevel>()
-    private var lastTappedEntryIndex = -1
-    private var lastTappedAt = 0L
     private var currentFolderPath = ""
-    private var visibleEntryLimit = 500
+    private var visibleEntryLimit = 200
     private var stagedReplacements = linkedMapOf<String, File>()
     private var stagedAdditions = linkedMapOf<String, File>()
     private var stagedDeletions = linkedSetOf<String>()
@@ -180,8 +196,8 @@ class MainActivity : ComponentActivity() {
                     currentFolderPath.isNotEmpty() -> {
                         currentFolderPath = currentFolderPath.substringBeforeLast('/', "")
                         selectedEntry = null
-                        lastTappedEntryIndex = -1
-                        lastTappedAt = 0L
+                        visibleEntryLimit = 200
+                        clearSearch()
                         renderEntries()
                         renderActions()
                         info.text = if (currentFolderPath.isEmpty()) {
@@ -201,66 +217,232 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = Color.rgb(17, 19, 24)
         window.navigationBarColor = Color.rgb(17, 19, 24)
 
-        val root = LinearLayout(this).apply {
+        // UI v7: layout tetap — header, breadcrumb, pencarian, daftar
+        // scroll di tengah, kartu Auto rebuild + tombol utama selalu
+        // terlihat di bawah. Semua view programmatic, tanpa library baru.
+        val main = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 24, 18, 18)
+            setPadding(dp(16), dp(16), dp(16), dp(12))
             setBackgroundColor(Color.rgb(17, 19, 24))
         }
-        val scroll = ScrollView(this).apply { isFillViewport = true }
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, 24) }
-        val title = TextView(this).apply {
-            text = "RPF EDITOR PRO"
-            textSize = 24f
-            setTextColor(Color.WHITE)
+
+        // Header: judul + nama arsip di kiri, chip versi di kanan.
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val subtitle = TextView(this).apply {
-            text = "GTA V • RPF7 Legacy • editor preview"
-            textSize = 14f
-            setTextColor(Color.LTGRAY)
-            setPadding(0, 6, 0, 20)
+        val headerTexts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val title = TextView(this).apply {
+            text = "RPF Editor Pro"
+            textSize = 22f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            maxLines = 1
+        }
+        val credit = TextView(this).apply {
+            text = "Credit by : Yudha Pratama"
+            textSize = 12.5f
+            setTextColor(Color.rgb(167, 139, 250))
+            maxLines = 1
+            setPadding(0, dp(2), 0, 0)
         }
         fileName = TextView(this).apply {
             text = "Belum ada file RPF dipilih"
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            setPadding(0, 14, 0, 8)
-        }
-        info = TextView(this).apply {
-            text = "Pilih arsip RPF7 NONE/OPEN. Dengan AUTO REBUILD aktif, replace/tambah/hapus langsung me-rebuild dan tersimpan otomatis ke file asli."
             textSize = 13f
-            setTextColor(Color.LTGRAY)
-            setPadding(0, 8, 0, 14)
+            setTextColor(Color.rgb(154, 163, 178))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(3), 0, 0)
         }
-        actionContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        entriesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        content.addView(title)
-        content.addView(subtitle)
-        content.addView(makeButton("BUKA FILE RPF") {
-            if (!blockedByAutoRebuild()) openFile.launch(arrayOf("*/*"))
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)).apply { bottomMargin = dp(10) })
-        content.addView(fileName)
-        content.addView(info)
-        content.addView(section("PILIH FILE — ketuk satu kali untuk menampilkan menu operasi"))
-        content.addView(actionContainer)
-        content.addView(section("ISI ARSIP — ketuk folder dua kali untuk membukanya"))
-        content.addView(entriesContainer)
-        content.addView(TextView(this).apply {
-            text = "\nRPF7 Legacy NONE/OPEN. AUTO REBUILD aktif berarti setiap replace/tambah/hapus langsung menimpa file RPF asli. AES/NG dan resource terenkripsi belum didukung. Buat cadangan sebelum mengedit."
+        headerTexts.addView(title)
+        headerTexts.addView(credit)
+        headerTexts.addView(fileName)
+        header.addView(headerTexts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(TextView(this).apply {
+            text = "0.5.9"
             textSize = 12f
-            setTextColor(Color.rgb(255, 190, 110))
-            setPadding(0, 18, 0, 10)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(196, 181, 253))
+            background = roundedBg(Color.rgb(29, 33, 43), 999)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            contentDescription = "Versi 0.5.9"
         })
-        scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        main.addView(header)
+
+        info = TextView(this).apply {
+            text = "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit."
+            textSize = 12.5f
+            setTextColor(Color.rgb(154, 163, 178))
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        main.addView(info)
+
+        // Breadcrumb folder (bisa digeser menyamping bila panjang).
+        breadcrumbContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        main.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(breadcrumbContainer)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // Pencarian file di folder aktif.
+        searchInput = EditText(this).apply {
+            hint = "Cari file…"
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(139, 148, 167))
+            background = roundedBg(Color.rgb(26, 30, 40), 14, Color.rgb(38, 44, 58))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            minHeight = dp(48)
+            contentDescription = "Cari file di folder ini"
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    if (suppressSearchCallback) return
+                    searchQuery = s?.toString()?.trim().orEmpty()
+                    visibleEntryLimit = 200
+                    renderEntries()
+                }
+            })
+        }
+        main.addView(searchInput, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(10) })
+
+        // Daftar file (scroll) di tengah.
+        entriesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val entriesScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(entriesContainer)
+        }
+        main.addView(entriesScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
+        // Aksi sekunder sebagai chip menyamping, hanya bila relevan.
+        actionContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, dp(2))
+        }
+        main.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(actionContainer)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // Kartu Auto rebuild + switch.
+        val autoCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundedBg(Color.rgb(23, 27, 36), 16, Color.rgb(38, 44, 58))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+        }
+        val autoTexts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        autoTexts.addView(TextView(this).apply {
+            text = "Auto rebuild"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        })
+        autoTexts.addView(TextView(this).apply {
+            text = "Replace langsung tersimpan"
+            textSize = 12f
+            setTextColor(Color.rgb(139, 148, 167))
+        })
+        autoCard.addView(autoTexts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        autoSwitch = Switch(this).apply {
+            isChecked = autoRebuildEnabled
+            contentDescription = "Auto rebuild"
+            minHeight = dp(48)
+            setOnCheckedChangeListener { _, checked ->
+                if (checked != autoRebuildEnabled) toggleAutoRebuild(checked)
+            }
+        }
+        autoCard.addView(autoSwitch)
+        main.addView(autoCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+
+        // Dua tombol utama di bawah.
+        val mainButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        openButton = makeButton("Buka RPF", accent = false) {
+            if (!blockedByAutoRebuild()) openFile.launch(arrayOf("*/*"))
+        }
+        addButton = makeButton("＋ Tambah file", accent = true) { launchAddFiles(rename = false) }
+        mainButtons.addView(openButton, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginEnd = dp(8) })
+        mainButtons.addView(addButton, LinearLayout.LayoutParams(0, dp(54), 1.4f))
+        main.addView(mainButtons)
+
+        // Overlay progres saat rebuild/simpan berjalan.
+        progressText = TextView(this).apply {
+            text = "Rebuild berjalan…"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(14), dp(16), dp(4))
+        }
+        val progressCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = roundedBg(Color.rgb(26, 30, 40), 20, Color.rgb(38, 44, 58))
+            setPadding(dp(24), dp(22), dp(24), dp(18))
+            addView(ProgressBar(this@MainActivity).apply {
+                isIndeterminate = true
+                contentDescription = "Rebuild berjalan"
+            })
+            addView(progressText)
+            addView(TextView(this@MainActivity).apply {
+                text = "Jangan tutup aplikasi."
+                textSize = 12f
+                setTextColor(Color.rgb(139, 148, 167))
+                gravity = Gravity.CENTER
+            })
+        }
+        progressOverlay = FrameLayout(this).apply {
+            setBackgroundColor(Color.argb(179, 17, 19, 24))
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Rebuild berjalan, tunggu sampai selesai"
+            addView(progressCard, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            ).apply { marginStart = dp(32); marginEnd = dp(32) })
+            setOnClickListener { toast("Rebuild berjalan, tunggu sampai selesai…") }
+        }
+
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(17, 19, 24))
+            addView(main, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+            addView(progressOverlay, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
+        // Target SDK 35 edge-to-edge: beri ruang sebesar status bar /
+        // navigation bar supaya judul tidak tertutup jam di atas layar.
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            main.setPadding(
+                dp(16), dp(16) + insets.systemWindowInsetTop,
+                dp(16), dp(12) + insets.systemWindowInsetBottom
+            )
+            insets
+        }
         setContentView(root)
+        root.requestApplyInsets()
+        renderEntries()
         renderActions()
         showPreviousCrashIfAny()
     }
-
 
     private fun describeError(prefix: String, e: Throwable): String {
         val detail = e.message ?: e.javaClass.simpleName
@@ -310,72 +492,204 @@ class MainActivity : ComponentActivity() {
             val f = crashLogFile()
             if (!f.isFile || f.length() == 0L) return
             val text = f.readText().take(2000)
-            AlertDialog.Builder(this)
-                .setTitle("Crash terakhir (diagnostik v5)")
+            darkAlertBuilder()
+                .setTitle("Crash terakhir (diagnostik v8)")
                 .setMessage(text + "\n\nScreenshot dialog ini dan kirim untuk diagnosis. Log juga tersimpan di: " + f.absolutePath)
                 .setPositiveButton("TUTUP", null)
                 .setOnDismissListener { try { f.delete() } catch (_: Throwable) {} }
-                .show()
+                .create().showDark()
         } catch (_: Throwable) {
             // Log diagnostik tidak boleh menggagalkan launch.
         }
     }
 
-    private fun section(text: String) = TextView(this).apply {
-        this.text = text
-        textSize = 13f
-        setTextColor(Color.rgb(167, 139, 250))
-        setPadding(0, 18, 0, 6)
-    }
-
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density + 0.5f).toInt()
 
-    private fun makeButton(label: String, action: () -> Unit) = TextView(this).apply {
+    /** Latar sudut membulat programmatic (tanpa library baru). */
+    private fun roundedBg(color: Int, radiusDp: Int, strokeColor: Int? = null): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(color)
+            if (strokeColor != null) setStroke(dp(1), strokeColor)
+        }
+
+    /**
+     * Semua dialog memakai tema gelap agar teks terang terbaca.
+     * Tema aplikasi terang membuat dialog bawaan berlatar putih,
+     * sehingga label menu berwarna putih tidak terlihat (bug v6).
+     */
+    private fun darkAlertBuilder(): AlertDialog.Builder =
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+
+    /** Tampilkan dialog gelap #1A1E28 sudut membulat, teks terbaca. */
+    private fun AlertDialog.showDark(): AlertDialog {
+        show()
+        window?.setBackgroundDrawable(
+            roundedBg(Color.rgb(26, 30, 40), 20, Color.rgb(38, 44, 58))
+        )
+        findViewById<TextView>(android.R.id.title)?.setTextColor(Color.WHITE)
+        findViewById<TextView>(android.R.id.message)
+            ?.setTextColor(Color.rgb(203, 213, 225))
+        for (which in intArrayOf(
+            AlertDialog.BUTTON_POSITIVE,
+            AlertDialog.BUTTON_NEGATIVE,
+            AlertDialog.BUTTON_NEUTRAL
+        )) {
+            getButton(which)?.setTextColor(Color.rgb(167, 139, 250))
+        }
+        return this
+    }
+
+    private fun makeButton(label: String, accent: Boolean = true, action: () -> Unit) = TextView(this).apply {
         text = label
-        textSize = 16f
-        setTextColor(Color.WHITE)
+        textSize = 15f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(if (accent) Color.WHITE else Color.rgb(226, 232, 240))
         gravity = Gravity.CENTER
         includeFontPadding = true
-        minHeight = dp(64)
-        maxLines = 2
-        setPadding(dp(14), dp(12), dp(14), dp(12))
-        setBackgroundColor(Color.rgb(91, 63, 160))
+        minimumHeight = dp(52)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        setPadding(dp(14), dp(10), dp(14), dp(10))
+        background = roundedBg(
+            if (accent) Color.rgb(124, 58, 237) else Color.rgb(35, 39, 51), 14
+        )
         isClickable = true
         isFocusable = true
         contentDescription = label
         setOnClickListener { action() }
     }
 
-    private fun renderActions() {
-        actionContainer.removeAllViews()
-        actionContainer.visibility = android.view.View.VISIBLE
-        // Toggle AUTO REBUILD selalu tampil, juga sebelum arsip dibuka.
-        addAction(
-            if (autoRebuildRunning) "AUTO REBUILD: BERJALAN…"
-            else if (autoRebuildEnabled) "AUTO REBUILD: AKTIF"
-            else "AUTO REBUILD: NONAKTIF"
-        ) { toggleAutoRebuild() }
-        if (archive == null) return
-        if (archiveStack.isNotEmpty()) {
-            addAction("KEMBALI KE ARSIP INDUK") { navigateToParent() }
+    private fun makeChip(label: String, accent: Boolean, action: () -> Unit) = TextView(this).apply {
+        text = label
+        textSize = 12.5f
+        if (accent) typeface = Typeface.DEFAULT_BOLD
+        setTextColor(if (accent) Color.WHITE else Color.rgb(203, 213, 225))
+        gravity = Gravity.CENTER
+        maxLines = 1
+        minHeight = dp(48)
+        setPadding(dp(13), dp(8), dp(13), dp(8))
+        background = roundedBg(
+            if (accent) Color.rgb(124, 58, 237) else Color.rgb(35, 39, 51), 999
+        )
+        isClickable = true
+        isFocusable = true
+        contentDescription = label
+        setOnClickListener { action() }
+    }
+
+    private fun clearSearch() {
+        searchQuery = ""
+        if (::searchInput.isInitialized && searchInput.text.isNotEmpty()) {
+            suppressSearchCallback = true
+            searchInput.setText("")
+            suppressSearchCallback = false
         }
-        if (currentFolderPath.isNotEmpty()) {
-            addAction("KEMBALI KE FOLDER SEBELUMNYA") {
-                currentFolderPath = currentFolderPath.substringBeforeLast('/', "")
+    }
+
+    private fun showProgress(message: String) {
+        if (!::progressOverlay.isInitialized) return
+        progressText.text = message
+        progressOverlay.visibility = View.VISIBLE
+    }
+
+    private fun hideProgress() {
+        if (::progressOverlay.isInitialized) progressOverlay.visibility = View.GONE
+    }
+
+    private fun renderBreadcrumb() {
+        if (!::breadcrumbContainer.isInitialized) return
+        breadcrumbContainer.removeAllViews()
+        fun addChip(label: String, accent: Boolean, action: () -> Unit) {
+            breadcrumbContainer.addView(makeChip(label, accent, action),
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(6) })
+        }
+        fun addSeparator() {
+            breadcrumbContainer.addView(TextView(this).apply {
+                text = "›"
+                textSize = 14f
+                setTextColor(Color.rgb(100, 116, 139))
+                gravity = Gravity.CENTER
+                setPadding(0, 0, dp(6), 0)
+            })
+        }
+        if (archiveStack.isNotEmpty()) {
+            addChip("← Arsip induk", accent = false) { navigateToParent() }
+        }
+        addChip("⌂ Arsip", accent = currentFolderPath.isEmpty()) {
+            if (blockedByAutoRebuild()) return@addChip
+            if (currentFolderPath.isNotEmpty()) {
+                currentFolderPath = ""
                 selectedEntry = null
+                visibleEntryLimit = 200
+                clearSearch()
+                info.text = "Folder utama arsip."
                 renderEntries()
                 renderActions()
             }
         }
-        // TAMBAH / SIMPAN / BATALKAN tersedia di semua level, termasuk
-        // nested RPF. Di nested, simpan berarti rebuild nested ini lalu
-        // stage hasilnya ke arsip induk; file asli belum ditimpa.
-        addAction("TAMBAH FILE KE ARSIP") { launchAddFiles(rename = false) }
-        addAction("TAMBAH DENGAN NAMA LAIN") { launchAddFiles(rename = true) }
+        val segments = currentFolderPath.split('/').filter { it.isNotEmpty() }
+        segments.forEachIndexed { index, segment ->
+            addSeparator()
+            val target = segments.take(index + 1).joinToString("/")
+            addChip(segment, accent = index == segments.lastIndex) {
+                if (blockedByAutoRebuild()) return@addChip
+                if (target != currentFolderPath) {
+                    currentFolderPath = target
+                    selectedEntry = null
+                    visibleEntryLimit = 200
+                    clearSearch()
+                    info.text = "Folder dibuka: " + currentFolderPath
+                    renderEntries()
+                    renderActions()
+                }
+            }
+        }
+    }
+
+    private fun renderActions() {
+        // Switch Auto rebuild mencerminkan keadaan tersimpan; listener
+        // dilepas sebentar agar set programmatic tidak memicu toggle.
+        if (::autoSwitch.isInitialized) {
+            autoSwitch.setOnCheckedChangeListener(null)
+            autoSwitch.isChecked = autoRebuildEnabled
+            autoSwitch.isEnabled = !autoRebuildRunning
+            autoSwitch.alpha = if (autoRebuildRunning) 0.5f else 1f
+            autoSwitch.contentDescription =
+                if (autoRebuildRunning) "Auto rebuild sedang berjalan"
+                else if (autoRebuildEnabled) "Auto rebuild aktif"
+                else "Auto rebuild nonaktif"
+            autoSwitch.setOnCheckedChangeListener { _, checked ->
+                if (checked != autoRebuildEnabled) toggleAutoRebuild(checked)
+            }
+        }
+        if (::addButton.isInitialized) {
+            val canAdd = archive != null && !autoRebuildRunning
+            addButton.isEnabled = canAdd
+            addButton.alpha = if (canAdd) 1f else 0.45f
+        }
+        if (::openButton.isInitialized) {
+            openButton.isEnabled = !autoRebuildRunning
+            openButton.alpha = if (autoRebuildRunning) 0.45f else 1f
+        }
+        renderBreadcrumb()
+        actionContainer.removeAllViews()
+        if (archive == null) return
+        // Aksi sekunder sebagai chip; hanya yang relevan yang tampil.
+        addAction("Tambah dengan nama lain") { launchAddFiles(rename = true) }
+        if (archiveStack.isNotEmpty()) {
+            addAction("← Arsip induk") { navigateToParent() }
+        }
         if (hasStagedChanges()) {
-            addAction(saveLabel()) { confirmSaveChanges() }
-            addAction("BATALKAN PERUBAHAN") {
+            addAction(
+                if (currentArchiveFile != null) "Simpan ke arsip induk"
+                else "Simpan perubahan"
+            ) { confirmSaveChanges() }
+            addAction("Batalkan perubahan") {
                 if (blockedByAutoRebuild()) return@addAction
                 stagedReplacements.clear()
                 stagedAdditions.clear()
@@ -395,7 +709,7 @@ class MainActivity : ComponentActivity() {
             return toast("Arsip memiliki payload terenkripsi. Simpan dibatalkan.")
         }
         if (currentArchiveFile != null) {
-            AlertDialog.Builder(this)
+            darkAlertBuilder()
                 .setTitle("Simpan ke arsip induk?")
                 .setMessage(
                     "Arsip di dalam ini akan di-rebuild dan disiapkan sebagai " +
@@ -405,20 +719,22 @@ class MainActivity : ComponentActivity() {
                 )
                 .setNegativeButton("BATAL", null)
                 .setPositiveButton("SIMPAN KE ARSIP INDUK") { _, _ -> saveChangesToParent() }
-                .show()
+                .create().showDark()
         } else {
-            AlertDialog.Builder(this)
+            darkAlertBuilder()
                 .setTitle("Timpa arsip RPF asli?")
                 .setMessage("Perubahan akan disimpan ke file RPF yang sedang dibuka, bukan membuat RPF baru. Sebaiknya buat salinan cadangan terlebih dahulu. Lanjutkan?")
                 .setNegativeButton("BATAL", null)
                 .setPositiveButton("TIMPA & SIMPAN") { _, _ -> saveChangesInPlace() }
-                .show()
+                .create().showDark()
         }
     }
 
     private fun addAction(label: String, action: () -> Unit) {
-        actionContainer.addView(makeButton(label, action),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)).apply { topMargin = dp(8) })
+        actionContainer.addView(makeChip(label, accent = false, action),
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(8) })
     }
 
     private fun launchAddFiles(rename: Boolean) {
@@ -587,9 +903,16 @@ class MainActivity : ComponentActivity() {
             setText(candidate.targetPath)
             hint = "player_one/namafile.ydd"
             setSingleLine(true)
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(139, 148, 167))
+            background = roundedBg(Color.rgb(17, 19, 24), 12, Color.rgb(38, 44, 58))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            minHeight = dp(48)
+            contentDescription = "Path tujuan di dalam RPF"
             setSelection(text.length)
         }
-        AlertDialog.Builder(this)
+        darkAlertBuilder()
             .setTitle("Tambah file .ydd/.ytd/.ymt/.yft")
             .setMessage(
                 "File: ${candidate.originalName}\n" +
@@ -614,7 +937,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             .setOnCancelListener { candidate.file.delete() }
-            .show()
+            .create().showDark()
     }
 
     /**
@@ -711,6 +1034,7 @@ class MainActivity : ComponentActivity() {
 
     private fun inspect(uri: Uri) {
         autoConsentGiven = false
+        clearSearch()
         entriesContainer.removeAllViews()
         archive = null
         currentArchiveFile = null
@@ -720,7 +1044,7 @@ class MainActivity : ComponentActivity() {
         info.text = "Membaca metadata arsip…"
         val name = queryName(uri)
         fileName.text = name
-        visibleEntryLimit = 500
+        visibleEntryLimit = 200
         val reportedLength = querySize(uri)
         worker.execute {
             try {
@@ -740,8 +1064,9 @@ class MainActivity : ComponentActivity() {
                 val parsed = pfd.use { Rpf7Archive.parse(it, length) }
                 runOnUiThread {
                     archive = parsed
-                    info.text = "RPF7 berhasil dibaca • ${formatSize(length)} • ${parsed.entryCount} entry • tag enkripsi 0x${parsed.encryptionTag.toString(16)}"
+                    info.text = "RPF7 berhasil dibaca • ${formatSize(length)} • ${parsed.entryCount} entry. Ketuk folder/arsip untuk membuka, tahan untuk menu."
                     renderEntries()
+                    renderActions()
                     refreshStatus()
                 }
             } catch (e: Throwable) {
@@ -750,136 +1075,317 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private data class EntryRow(val entry: Rpf7Entry?, val stagedPath: String?)
+
+    private fun entryTypeLabel(name: String, kind: RpfEntryKind): String {
+        if (kind == RpfEntryKind.DIRECTORY) return "Folder"
+        return when (name.substringAfterLast('.', "").lowercase(Locale.US)) {
+            "rpf" -> "Arsip RPF"
+            "ydd" -> "Drawable"
+            "ytd" -> "Texture"
+            "ymt" -> "Metadata"
+            "yft" -> "Fragment"
+            else -> if (kind == RpfEntryKind.RESOURCE) "Resource" else "File"
+        }
+    }
+
+    private fun entryIcon(name: String, kind: RpfEntryKind): Pair<String, Int> {
+        if (kind == RpfEntryKind.DIRECTORY) return "▣" to Color.rgb(69, 26, 3)
+        return when (name.substringAfterLast('.', "").lowercase(Locale.US)) {
+            "rpf" -> "⬣" to Color.rgb(76, 29, 149)
+            "ydd" -> "◆" to Color.rgb(49, 46, 129)
+            "ytd" -> "▦" to Color.rgb(22, 78, 99)
+            "ymt" -> "⬢" to Color.rgb(74, 4, 78)
+            "yft" -> "▲" to Color.rgb(80, 7, 36)
+            else -> "●" to Color.rgb(51, 65, 85)
+        }
+    }
+
+    private fun statusChip(label: String, bg: Int, fg: Int) = TextView(this).apply {
+        text = label
+        textSize = 9.5f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(fg)
+        gravity = Gravity.CENTER
+        background = roundedBg(bg, 999)
+        setPadding(dp(7), dp(3), dp(7), dp(3))
+        contentDescription = "Status " + label.lowercase(Locale.US)
+    }
+
+    private fun emptyState(icon: String, title: String, hint: String) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = roundedBg(Color.rgb(26, 30, 40), 16, Color.rgb(38, 44, 58))
+            setPadding(dp(20), dp(26), dp(20), dp(26))
+        }
+        card.addView(TextView(this).apply {
+            text = icon; textSize = 30f; gravity = Gravity.CENTER
+            setTextColor(Color.rgb(124, 58, 237))
+        })
+        card.addView(TextView(this).apply {
+            text = title; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(4))
+        })
+        card.addView(TextView(this).apply {
+            text = hint; textSize = 12.5f
+            setTextColor(Color.rgb(139, 148, 167)); gravity = Gravity.CENTER
+        })
+        entriesContainer.addView(card, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+    }
+
     private fun renderEntries() {
         entriesContainer.removeAllViews()
-        val parsed = archive ?: return
-        // Tanpa batas ukuran file: metadata tetap di-parse penuh (streaming, bukan
-        // dimuat ke RAM sebagai ByteArray file), tapi UI hanya me-render 500 baris
-        // pertama per folder. File RPF besar (mis. >400MB, ribuan entry) sebelumnya
-        // membuat ribuan TextView sekaligus -> OOM / ANR / aplikasi tertutup.
+        renderBreadcrumb()
+        val parsed = archive
+        if (parsed == null) {
+            emptyState(
+                "⬣", "Belum ada arsip dibuka",
+                "Tekan Buka RPF di bawah untuk memilih file .rpf.\n" +
+                    "RPF7 Legacy NONE/OPEN, tanpa batas ukuran file."
+            )
+            return
+        }
+        // Tanpa batas ukuran file: metadata di-parse penuh secara
+        // streaming, tapi UI hanya me-render 200 kartu pertama per
+        // folder (kartu lebih berat dari TextView lama). Arsip besar
+        // >400MB dengan ribuan entry tetap ringan dibuka.
         val allInFolder = parsed.entries
             .filter { it.index != 0 }
             .filter { entry -> entry.displayPath.trim('/').substringBeforeLast('/', "") == currentFolderPath }
-        val shown = allInFolder.take(visibleEntryLimit)
-        shown.forEach { entry ->
-            val deleted = stagedDeletions.any { entry.displayPath == it || entry.displayPath.startsWith("$it/") }
-            val selected = selectedEntry?.index == entry.index
-            val kind = when (entry.kind) {
-                RpfEntryKind.DIRECTORY -> "FOLDER"
-                RpfEntryKind.BINARY -> "FILE"
-                RpfEntryKind.RESOURCE -> "RESOURCE"
-            }
-            val state = when {
-                deleted -> " • DIHAPUS"
-                stagedReplacements.containsKey(entry.displayPath) -> " • REPLACE"
-                else -> ""
-            }
-            val row = TextView(this).apply {
-                text = (if (entry.kind == RpfEntryKind.DIRECTORY) "📁 " else "   ") +
-                    "$kind  ${entry.displayPath}$state" +
-                    if (entry.kind == RpfEntryKind.BINARY) "\n      ${formatSize(entry.uncompressedSize)}" else ""
-                textSize = 12.5f
-                setTextColor(if (deleted) Color.GRAY else Color.WHITE)
-                setPadding(10, 11, 10, 11)
-                setBackgroundColor(if (selected) Color.rgb(65, 52, 100) else Color.TRANSPARENT)
-                setOnClickListener {
-                    if (blockedByAutoRebuild()) return@setOnClickListener
-                    val now = SystemClock.elapsedRealtime()
-                    val isDoubleTap = lastTappedEntryIndex == entry.index && now - lastTappedAt < 550L
-                    lastTappedEntryIndex = entry.index
-                    lastTappedAt = now
-                    if (entry.kind == RpfEntryKind.DIRECTORY) {
-                        if (isDoubleTap) {
-                            currentFolderPath = entry.displayPath.trim('/')
-                            visibleEntryLimit = 500
-                            selectedEntry = null
-                            renderEntries()
-                            renderActions()
-                            info.text = "Folder dibuka: " + currentFolderPath
-                        } else {
-                            selectedEntry = entry
-                            renderEntries()
-                            renderActions()
-                            toast("Ketuk folder dua kali untuk membukanya.")
-                        }
-                    } else {
-                        selectedEntry = entry
-                        renderEntries()
-                        renderActions()
-                        showEntryOperations(entry)
-                    }
-                }
-            }
-            entriesContainer.addView(row)
-        }
-        // File baru yang sudah di-stage di folder ini ditampilkan sebagai
-        // baris BARU, walaupun belum ada di TOC arsip asli.
         val stagedHere = stagedAdditions.keys
             .filter { it.substringBeforeLast('/', "") == currentFolderPath }
             .sorted()
-        for (path in stagedHere) {
-            val name = path.substringAfterLast('/')
-            val kind = if (isResourceName(name)) "RESOURCE" else "FILE"
-            val row = TextView(this).apply {
-                text = "   $kind  $path • BARU"
-                textSize = 12.5f
-                setTextColor(Color.rgb(167, 139, 250))
-                setPadding(10, 11, 10, 11)
-                setOnClickListener {
-                    if (autoRebuildEnabled) {
-                        toast("File baru: $path. Auto rebuild akan menyimpannya otomatis.")
-                    } else {
-                        toast("File baru disiapkan: $path. Tekan " + saveLabel() + " untuk menerapkan.")
-                    }
-                }
-            }
-            entriesContainer.addView(row)
+        val allRows = allInFolder.map { EntryRow(it, null) } +
+            stagedHere.map { EntryRow(null, it) }
+        val filtered = if (searchQuery.isEmpty()) allRows else allRows.filter { row ->
+            val name = row.entry?.name ?: row.stagedPath!!.substringAfterLast('/')
+            name.contains(searchQuery, ignoreCase = true)
         }
-        if (allInFolder.size > shown.size) {
-            val remaining = allInFolder.size - shown.size
-            val more = makeButton("TAMPILKAN 500 LAGI  (sisa $remaining dari ${allInFolder.size})") {
+        if (filtered.isEmpty()) {
+            if (searchQuery.isNotEmpty()) {
+                emptyState(
+                    "⌕", "Tidak ada hasil",
+                    "Tidak ada file yang cocok dengan \u201C" + searchQuery +
+                        "\u201D di folder ini. Coba kata kunci lain."
+                )
+            } else {
+                emptyState(
+                    "▣", "Folder kosong",
+                    "Belum ada file di folder ini.\nTekan Tambah file untuk menambahkan .ydd/.ytd/.ymt/.yft."
+                )
+            }
+            return
+        }
+        val shown = filtered.take(visibleEntryLimit)
+        shown.forEach { row -> entriesContainer.addView(makeEntryCard(row, parsed)) }
+        if (filtered.size > shown.size) {
+            val remaining = filtered.size - shown.size
+            val more = makeButton(
+                "Tampilkan lagi (sisa $remaining dari ${filtered.size})", accent = false
+            ) {
                 if (blockedByAutoRebuild()) return@makeButton
-                visibleEntryLimit += 500
+                visibleEntryLimit += 200
                 renderEntries()
             }
-            entriesContainer.addView(more, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)).apply { topMargin = dp(10) })
-        } else if (allInFolder.size > 500) {
-            val done = TextView(this).apply {
-                text = "Menampilkan semua ${allInFolder.size} entry di folder ini."
+            entriesContainer.addView(more, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(54)
+            ).apply { topMargin = dp(10); bottomMargin = dp(8) })
+        } else if (filtered.size > 200) {
+            entriesContainer.addView(TextView(this).apply {
+                text = "Menampilkan semua ${filtered.size} entry di folder ini."
                 textSize = 12f
-                setTextColor(Color.LTGRAY)
-                setPadding(10, 12, 10, 12)
-            }
-            entriesContainer.addView(done)
+                setTextColor(Color.rgb(139, 148, 167))
+                gravity = Gravity.CENTER
+                setPadding(0, dp(12), 0, dp(12))
+            })
         }
+    }
+
+    private fun makeEntryCard(row: EntryRow, parsed: Rpf7Archive): LinearLayout {
+        val entry = row.entry
+        val stagedPath = row.stagedPath
+        val name = entry?.name ?: stagedPath!!.substringAfterLast('/')
+        val kind = entry?.kind
+            ?: if (isResourceName(name)) RpfEntryKind.RESOURCE else RpfEntryKind.BINARY
+        val displayPath = entry?.displayPath ?: stagedPath!!
+        val deleted = entry != null && stagedDeletions.any {
+            displayPath == it || displayPath.startsWith("$it/")
+        }
+        val replaced = entry != null && stagedReplacements.containsKey(displayPath)
+        val isNew = stagedPath != null
+        val isRpf = kind == RpfEntryKind.BINARY &&
+            name.lowercase(Locale.US).endsWith(".rpf")
+        val selected = entry != null && selectedEntry?.index == entry.index
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundedBg(
+                if (selected) Color.rgb(42, 36, 64) else Color.rgb(26, 30, 40), 16,
+                if (selected) Color.rgb(124, 58, 237) else Color.rgb(38, 44, 58)
+            )
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            minimumHeight = dp(64)
+            isClickable = true
+            isFocusable = true
+            alpha = if (deleted) 0.55f else 1f
+            contentDescription = when {
+                kind == RpfEntryKind.DIRECTORY -> "Folder $name. Ketuk untuk membuka, tahan untuk menu."
+                isRpf -> "Arsip $name. Ketuk untuk membuka, tahan untuk menu."
+                isNew -> "File baru $name"
+                else -> "$name. Ketuk untuk menu operasi."
+            }
+        }
+        val (glyph, iconBg) = entryIcon(name, kind)
+        card.addView(TextView(this).apply {
+            text = glyph
+            textSize = 17f
+            setTextColor(Color.rgb(221, 214, 254))
+            gravity = Gravity.CENTER
+            background = roundedBg(iconBg, 12)
+            contentDescription = entryTypeLabel(name, kind)
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(11) })
+
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(TextView(this).apply {
+            text = name
+            textSize = 14.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            if (deleted) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+        })
+        val subText = when {
+            kind == RpfEntryKind.DIRECTORY -> {
+                val childPath = displayPath.trim('/')
+                val count = parsed.entries.count {
+                    it.index != 0 &&
+                        it.displayPath.trim('/').substringBeforeLast('/', "") == childPath
+                } + stagedAdditions.keys.count {
+                    it.substringBeforeLast('/', "") == childPath
+                }
+                "Folder · $count item"
+            }
+            isNew -> entryTypeLabel(name, kind) + " · " +
+                formatSize(stagedAdditions[stagedPath]?.length() ?: 0L)
+            kind == RpfEntryKind.RESOURCE ->
+                entryTypeLabel(name, kind) + " · " + formatSize(entry!!.storedSize)
+            else -> entryTypeLabel(name, kind) + " · " +
+                formatSize(if (entry!!.uncompressedSize > 0L) entry.uncompressedSize else entry.storedSize)
+        }
+        texts.addView(TextView(this).apply {
+            text = subText
+            textSize = 12f
+            setTextColor(Color.rgb(139, 148, 167))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        card.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        when {
+            deleted -> card.addView(statusChip("DIHAPUS", Color.rgb(69, 10, 10), Color.rgb(252, 165, 165)))
+            isNew -> card.addView(statusChip("BARU", Color.rgb(20, 83, 45), Color.rgb(134, 239, 172)))
+            replaced -> card.addView(statusChip("DIUBAH", Color.rgb(69, 26, 3), Color.rgb(253, 186, 116)))
+            kind == RpfEntryKind.DIRECTORY || isRpf -> card.addView(TextView(this).apply {
+                text = "›"; textSize = 20f
+                setTextColor(Color.rgb(100, 116, 139))
+                gravity = Gravity.CENTER
+                setPadding(dp(6), 0, dp(2), 0)
+            })
+        }
+
+        card.setOnClickListener {
+            if (blockedByAutoRebuild()) return@setOnClickListener
+            when {
+                isNew -> toast(
+                    if (autoRebuildEnabled) {
+                        "File baru: $displayPath. Auto rebuild akan menyimpannya otomatis."
+                    } else {
+                        "File baru disiapkan: $displayPath. Tekan " + saveLabel() + " untuk menerapkan."
+                    }
+                )
+                kind == RpfEntryKind.DIRECTORY -> {
+                    currentFolderPath = displayPath.trim('/')
+                    visibleEntryLimit = 200
+                    selectedEntry = null
+                    clearSearch()
+                    info.text = "Folder dibuka: " + currentFolderPath
+                    renderEntries()
+                    renderActions()
+                }
+                isRpf -> {
+                    selectedEntry = entry
+                    openNestedArchive(entry!!)
+                }
+                else -> {
+                    selectedEntry = entry
+                    renderEntries()
+                    renderActions()
+                    showEntryOperations(entry!!)
+                }
+            }
+        }
+        card.setOnLongClickListener {
+            if (blockedByAutoRebuild()) return@setOnLongClickListener true
+            if (entry != null) {
+                selectedEntry = entry
+                renderEntries()
+                renderActions()
+                showEntryOperations(entry)
+            }
+            true
+        }
+        val params = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) }
+        card.layoutParams = params
+        return card
     }
 
     private fun showEntryOperations(entry: Rpf7Entry) {
         if (blockedByAutoRebuild()) return
-        val options = mutableListOf<String>()
-        val actions = mutableListOf<() -> Unit>()
+        data class MenuAction(val icon: String, val label: String, val danger: Boolean, val action: () -> Unit)
+        val options = mutableListOf<MenuAction>()
         if (entry.kind == RpfEntryKind.BINARY && entry.name.lowercase(Locale.US).endsWith(".rpf")) {
-            options.add("BUKA ARSIP RPF DI DALAM")
-            actions.add { openNestedArchive(entry) }
+            options.add(MenuAction("⬣", "Buka arsip RPF di dalam", false) { openNestedArchive(entry) })
         }
         if (entry.kind == RpfEntryKind.BINARY || entry.kind == RpfEntryKind.RESOURCE) {
-            options.add(if (entry.kind == RpfEntryKind.RESOURCE) "EKSTRAK RESOURCE" else "EKSTRAK FILE")
-            actions.add {
+            options.add(MenuAction("⇩", if (entry.kind == RpfEntryKind.RESOURCE) "Ekstrak resource" else "Ekstrak file", false) {
                 if (entry.encrypted) toast("Entry terenkripsi belum didukung.")
                 else { pendingExtract = entry; saveExtracted.launch(entry.name) }
-            }
+            })
             // Replace tersedia di semua level, termasuk di dalam nested
             // RPF seperti streamedpeds_players.rpf (.ydd/.ytd/.ymt/.yft).
-            options.add(if (entry.kind == RpfEntryKind.RESOURCE) "GANTI / REPLACE RESOURCE" else "GANTI / REPLACE FILE")
-            actions.add {
+            options.add(MenuAction("⇄", if (entry.kind == RpfEntryKind.RESOURCE) "Ganti / Replace resource" else "Ganti / Replace file", false) {
                 if (entry.encrypted) toast("Resource terenkripsi belum didukung.")
                 else { pendingReplacement = entry; chooseReplacement.launch(arrayOf("*/*")) }
-            }
+            })
+        }
+        options.add(MenuAction("＋", "Tambah file ke arsip", false) { launchAddFiles(rename = false) })
+        options.add(MenuAction("✎", "Tambah dengan nama lain", false) { launchAddFiles(rename = true) })
+        if (hasStagedChanges()) {
+            options.add(MenuAction("✓", if (currentArchiveFile != null) "Simpan ke arsip induk" else "Simpan perubahan", false) {
+                confirmSaveChanges()
+            })
+            options.add(MenuAction("↩", "Batalkan perubahan", false) {
+                if (blockedByAutoRebuild()) return@MenuAction
+                stagedReplacements.clear()
+                stagedAdditions.clear()
+                stagedDeletions.clear()
+                selectedEntry = null
+                refreshStatus()
+                renderEntries()
+                renderActions()
+            })
         }
         if (entry.index != 0) {
-            options.add("HAPUS FILE / FOLDER")
-            actions.add {
-                AlertDialog.Builder(this)
+            options.add(MenuAction("🗑", "Hapus file / folder", true) {
+                darkAlertBuilder()
                     .setTitle("Hapus " + entry.name + "?")
                     .setMessage(
                         if (autoRebuildEnabled) {
@@ -898,37 +1404,68 @@ class MainActivity : ComponentActivity() {
                         renderEntries()
                         renderActions()
                         maybeAutoSave()
-                    }.show()
-            }
-        }
-        options.add("TAMBAH FILE KE ARSIP")
-        actions.add { launchAddFiles(rename = false) }
-        options.add("TAMBAH DENGAN NAMA LAIN")
-        actions.add { launchAddFiles(rename = true) }
-        if (hasStagedChanges()) {
-            options.add(saveLabel())
-            actions.add { confirmSaveChanges() }
-            options.add("BATALKAN PERUBAHAN")
-            actions.add {
-                if (blockedByAutoRebuild()) return@add
-                stagedReplacements.clear()
-                stagedAdditions.clear()
-                stagedDeletions.clear()
-                selectedEntry = null
-                refreshStatus()
-                renderEntries()
-                renderActions()
-            }
+                    }.create().showDark()
+            })
         }
         if (options.isEmpty()) {
             toast("Tidak ada operasi untuk item ini.")
             return
         }
-        AlertDialog.Builder(this)
+        // Menu operasi sederhana berikon (pengganti dialog daftar polos).
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+        }
+        container.addView(TextView(this).apply {
+            text = entry.displayPath
+            textSize = 12f
+            setTextColor(Color.rgb(139, 148, 167))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            setPadding(dp(12), dp(4), dp(12), dp(8))
+        })
+        lateinit var dialog: AlertDialog
+        for (option in options) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(52)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                isClickable = true
+                isFocusable = true
+                contentDescription = option.label
+                setOnClickListener {
+                    dialog.dismiss()
+                    option.action()
+                }
+            }
+            row.addView(TextView(this).apply {
+                text = option.icon
+                textSize = 16f
+                gravity = Gravity.CENTER
+                setTextColor(
+                    if (option.danger) Color.rgb(248, 113, 113)
+                    else Color.rgb(167, 139, 250)
+                )
+            }, LinearLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.WRAP_CONTENT))
+            row.addView(TextView(this).apply {
+                // Keterangan teks tiap simbol, selalu terbaca di latar gelap.
+                text = option.label
+                textSize = 15f
+                maxLines = 2
+                setTextColor(
+                    if (option.danger) Color.rgb(248, 113, 113)
+                    else Color.rgb(242, 243, 247)
+                )
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            container.addView(row)
+        }
+        dialog = darkAlertBuilder()
             .setTitle(entry.name)
-            .setItems(options.toTypedArray()) { _, which -> actions[which].invoke() }
+            .setView(ScrollView(this).apply { addView(container) })
             .setNegativeButton("TUTUP", null)
-            .show()
+            .create()
+        dialog.showDark()
     }
 
     private fun openNestedArchive(entry: Rpf7Entry) {
@@ -988,14 +1525,13 @@ class MainActivity : ComponentActivity() {
                     stagedAdditions = linkedMapOf()
                     stagedDeletions = linkedSetOf()
                     currentFolderPath = ""
-                    visibleEntryLimit = 500
-                    lastTappedEntryIndex = -1
-                    lastTappedAt = 0L
+                    visibleEntryLimit = 200
+                    clearSearch()
                     archive = parsed
                     currentArchiveFile = file
                     selectedEntry = null
                     fileName.text = entry.name
-                    info.text = "Arsip RPF di dalam berhasil dibuka • " + formatSize(file.length()) + " • " + parsed.entryCount + " entry"
+                    info.text = "Arsip di dalam dibuka • " + formatSize(file.length()) + " • " + parsed.entryCount + " entry. Ketuk folder untuk membuka, tahan file untuk menu."
                     renderEntries()
                     renderActions()
                     refreshStatus()
@@ -1014,7 +1550,7 @@ class MainActivity : ComponentActivity() {
         if (blockedByAutoRebuild()) return
         if (archiveStack.isEmpty()) return
         if (hasStagedChanges()) {
-            AlertDialog.Builder(this)
+            darkAlertBuilder()
                 .setTitle("Perubahan di arsip ini belum disimpan")
                 .setMessage(
                     "Ada ${stagedReplacements.size + stagedAdditions.size + stagedDeletions.size} " +
@@ -1024,7 +1560,7 @@ class MainActivity : ComponentActivity() {
                 .setNegativeButton("BATAL", null)
                 .setNeutralButton("BUANG & KEMBALI") { _, _ -> doNavigateToParent(null) }
                 .setPositiveButton("SIMPAN KE ARSIP INDUK") { _, _ -> saveChangesToParent() }
-                .show()
+                .create().showDark()
             return
         }
         doNavigateToParent(null)
@@ -1050,12 +1586,11 @@ class MainActivity : ComponentActivity() {
         fileName.text = parent.title
         selectedEntry = parent.selected
         currentFolderPath = parent.folderPath
-        visibleEntryLimit = 500
+        visibleEntryLimit = 200
+        clearSearch()
         stagedReplacements = LinkedHashMap(parent.stagedReplacements)
         stagedAdditions = LinkedHashMap(parent.stagedAdditions)
         stagedDeletions = LinkedHashSet(parent.stagedDeletions)
-        lastTappedEntryIndex = -1
-        lastTappedAt = 0L
         if (rebuiltNested != null && parentEntryPath != null) {
             val old = stagedReplacements.put(parentEntryPath, rebuiltNested)
             if (old != null && old != rebuiltNested) old.delete()
@@ -1088,6 +1623,7 @@ class MainActivity : ComponentActivity() {
         val deletionsSnapshot = LinkedHashSet(stagedDeletions)
         val nestedTitle = fileName.text.toString()
         info.text = "Me-rebuild $nestedTitle… Jangan tutup aplikasi."
+        showProgress("Me-rebuild $nestedTitle…")
         worker.execute {
             val temp = File(cacheDir, "nested_rebuilt_" + System.nanoTime() + ".rpf")
             try {
@@ -1112,12 +1648,14 @@ class MainActivity : ComponentActivity() {
                     Rpf7Archive.parse(pfd, temp.length())
                 }
                 runOnUiThread {
+                    hideProgress()
                     toast("Rebuild $nestedTitle selesai: ${result.entryCount} entry, ${formatSize(result.outputBytes)}")
                     doNavigateToParent(temp)
                 }
             } catch (e: Throwable) {
                 temp.delete()
                 runOnUiThread {
+                    hideProgress()
                     // Tetap di nested, parent tidak diubah.
                     info.text = describeError("Simpan ke arsip induk gagal", e)
                     toast(describeError("Simpan ke arsip induk gagal", e))
@@ -1183,6 +1721,7 @@ class MainActivity : ComponentActivity() {
         val additionsSnapshot = LinkedHashMap(stagedAdditions)
         val deletionsSnapshot = LinkedHashSet(stagedDeletions)
         info.text = "Menyimpan perubahan ke arsip yang sama… Jangan tutup aplikasi."
+        showProgress("Menyimpan perubahan…")
         worker.execute {
             val temp = File(cacheDir, "rpf_inplace_${System.nanoTime()}.tmp")
             try {
@@ -1206,13 +1745,15 @@ class MainActivity : ComponentActivity() {
                     Rpf7Archive.parse(pfd, if (len > 0L) len else result.outputBytes)
                 }
                 runOnUiThread {
+                    hideProgress()
                     stagedReplacements.clear()
                     stagedAdditions.clear()
                     stagedDeletions.clear()
                     if (reparsed != null) archive = reparsed
                     selectedEntry = null
                     currentFolderPath = ""
-                    visibleEntryLimit = 500
+                    visibleEntryLimit = 200
+                    clearSearch()
                     info.text = "Perubahan tersimpan ke arsip yang sama • ${result.entryCount} entry • ${formatSize(result.outputBytes)}"
                     toast("Simpan berhasil. Arsip asli telah ditimpa.")
                     renderEntries()
@@ -1221,6 +1762,7 @@ class MainActivity : ComponentActivity() {
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
+                    hideProgress()
                     info.text = describeError("Simpan gagal", e)
                     toast(describeError("Simpan gagal. File asli mungkin tidak dapat ditulis", e))
                 }
@@ -1271,20 +1813,23 @@ class MainActivity : ComponentActivity() {
                 it.stagedDeletions.isNotEmpty()
         }
 
-    private fun toggleAutoRebuild() {
-        if (blockedByAutoRebuild()) return
-        autoRebuildEnabled = !autoRebuildEnabled
+    private fun toggleAutoRebuild(checked: Boolean) {
+        if (blockedByAutoRebuild()) {
+            renderActions()
+            return
+        }
+        autoRebuildEnabled = checked
         getSharedPreferences("rpf_editor", MODE_PRIVATE)
             .edit().putBoolean("auto_rebuild", autoRebuildEnabled).apply()
         if (autoRebuildEnabled) {
             // Menyalakan sendiri dianggap persetujuan untuk arsip ini.
             autoConsentGiven = true
-            toast("AUTO REBUILD: AKTIF. Replace/tambah/hapus akan langsung tersimpan otomatis.")
+            toast("Auto rebuild aktif. Replace/tambah/hapus akan langsung tersimpan otomatis.")
             renderActions()
             maybeAutoSave()
         } else {
             autoConsentGiven = false
-            toast("AUTO REBUILD: NONAKTIF. Gunakan tombol SIMPAN seperti sebelumnya.")
+            toast("Auto rebuild nonaktif. Gunakan tombol Simpan seperti sebelumnya.")
             renderActions()
         }
     }
@@ -1305,14 +1850,14 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (!autoConsentGiven) {
-            AlertDialog.Builder(this)
+            darkAlertBuilder()
                 .setTitle("Auto rebuild & simpan otomatis?")
                 .setMessage(
                     "Dengan AUTO REBUILD aktif, setiap replace, tambah, dan hapus file " +
                         "akan langsung me-rebuild arsip ini (termasuk arsip induknya) dan " +
                         "menimpa file RPF asli, tanpa menekan tombol simpan.\n\n" +
                         "Sebaiknya buat salinan cadangan file RPF asli terlebih dahulu. " +
-                        "Auto rebuild bisa dimatikan kapan saja lewat tombol AUTO REBUILD.\n\n" +
+                        "Auto rebuild bisa dimatikan kapan saja lewat switch Auto rebuild.\n\n" +
                         "Aktifkan dan simpan perubahan ini sekarang?"
                 )
                 .setCancelable(false)
@@ -1323,7 +1868,7 @@ class MainActivity : ComponentActivity() {
                         .edit().putBoolean("auto_rebuild", false).apply()
                     info.text = "Auto rebuild dimatikan. Perubahan tetap disiapkan; tekan " +
                         saveLabel() + " untuk menyimpan manual."
-                    toast("AUTO REBUILD: NONAKTIF. Perubahan tetap disiapkan.")
+                    toast("Auto rebuild nonaktif. Perubahan tetap disiapkan.")
                     renderActions()
                     refreshStatus()
                 }
@@ -1331,7 +1876,7 @@ class MainActivity : ComponentActivity() {
                     autoConsentGiven = true
                     startAutoRebuild()
                 }
-                .show()
+                .create().showDark()
             return
         }
         startAutoRebuild()
@@ -1402,6 +1947,7 @@ class MainActivity : ComponentActivity() {
 
         autoRebuildRunning = true
         info.text = "Auto rebuild: memulai… Jangan tutup aplikasi."
+        showProgress("Auto rebuild: memulai…")
         renderActions()
 
         worker.execute {
@@ -1410,7 +1956,12 @@ class MainActivity : ComponentActivity() {
             var finalTemp: File? = null
             var writeStarted = false
             fun progress(message: String) {
-                runOnUiThread { if (autoRebuildRunning) info.text = message }
+                runOnUiThread {
+                    if (autoRebuildRunning) {
+                        info.text = message
+                        progressText.text = message.removeSuffix(" Jangan tutup aplikasi.")
+                    }
+                }
             }
             try {
                 // Rebuild dari level terdalam naik ke level teratas.
@@ -1584,6 +2135,7 @@ class MainActivity : ComponentActivity() {
 
                 runOnUiThread {
                     autoRebuildRunning = false
+                    hideProgress()
                     archiveStack.clear()
                     archiveStack.addAll(newStack)
                     archive = newCurrentArchive
@@ -1596,8 +2148,6 @@ class MainActivity : ComponentActivity() {
                     stagedAdditions = linkedMapOf()
                     stagedDeletions = linkedSetOf()
                     selectedEntry = null
-                    lastTappedEntryIndex = -1
-                    lastTappedAt = 0L
                     // Cache lama: ekstrak nested lama + file staged
                     // yang sudah tersimpan.
                     oldNestedFiles.forEach { if (it != newCurrentFile) it.delete() }
@@ -1621,6 +2171,7 @@ class MainActivity : ComponentActivity() {
                 val keptTemp = if (writeStarted) finalTemp else null
                 runOnUiThread {
                     autoRebuildRunning = false
+                    hideProgress()
                     if (keptTemp != null) {
                         info.text = describeError(
                             "Auto rebuild gagal saat menulis/memverifikasi file asli. " +
@@ -1669,9 +2220,18 @@ class MainActivity : ComponentActivity() {
 
     private fun formatSize(bytes: Long): String {
         if (bytes < 0) return "Tidak diketahui"
-        val gb = bytes / 1_000_000_000.0
-        return if (gb >= 1.0) String.format(Locale.US, "%.2f GB", gb)
-        else String.format(Locale.US, "%.2f MB", bytes / 1_000_000.0)
+        val id = Locale("in", "ID")
+        return when {
+            bytes >= 1_000_000_000L ->
+                String.format(id, "%.2f GB", bytes / 1_000_000_000.0)
+            bytes >= 100_000_000L ->
+                String.format(id, "%.0f MB", bytes / 1_000_000.0)
+            bytes >= 1_000_000L ->
+                String.format(id, "%.1f MB", bytes / 1_000_000.0)
+            bytes >= 1_000L ->
+                String.format(id, "%.1f KB", bytes / 1_000.0)
+            else -> "$bytes B"
+        }
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
