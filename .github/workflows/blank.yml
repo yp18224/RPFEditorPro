@@ -23,10 +23,11 @@ jobs:
           test -f RPFEditorPro/app/build.gradle.kts
           test -f RPFEditorPro/settings.gradle.kts
 
-      - name: Apply latest v0.5.6 source
+      - name: Apply latest v0.5.9 source
         run: |
-          # Sumber v5 di root repo adalah sumber kebenaran: salin kelima file
-          # ke proyek hasil ekstrak zip. Rpf7Archive.kt/Rpf7Writer.kt v5 sudah
+          # Sumber v8 di root repo adalah sumber kebenaran: salin kelima file
+          # ke proyek hasil ekstrak zip, plus resource ikon Kubus resource.
+          # Rpf7Archive.kt/Rpf7Writer.kt sudah
           # memuat logika resource RSC7, jadi patch Python lama yang
           # menyuntikkan RSC7 ke file hasil ekstrak tidak dipakai lagi.
           test -f MainActivity.kt
@@ -36,20 +37,32 @@ jobs:
           test -f AndroidManifest.xml
           cp MainActivity.kt Rpf7Archive.kt Rpf7Writer.kt RpfHeader.kt RPFEditorPro/app/src/main/java/com/example/rpfeditor/
           cp AndroidManifest.xml RPFEditorPro/app/src/main/AndroidManifest.xml
+          test -f res/mipmap-anydpi-v26/ic_launcher.xml
+          test -f res/mipmap-anydpi-v26/ic_launcher_round.xml
+          test -f res/drawable/ic_launcher_foreground.xml
+          test -f res/values/ic_launcher_background.xml
+          mkdir -p RPFEditorPro/app/src/main/res/mipmap-anydpi-v26 RPFEditorPro/app/src/main/res/drawable RPFEditorPro/app/src/main/res/values
+          cp res/mipmap-anydpi-v26/ic_launcher.xml res/mipmap-anydpi-v26/ic_launcher_round.xml RPFEditorPro/app/src/main/res/mipmap-anydpi-v26/
+          cp res/drawable/ic_launcher_foreground.xml RPFEditorPro/app/src/main/res/drawable/
+          cp res/values/ic_launcher_background.xml RPFEditorPro/app/src/main/res/values/
           grep -q 'AUTO REBUILD' RPFEditorPro/app/src/main/java/com/example/rpfeditor/MainActivity.kt
           grep -q 'systemFlags' RPFEditorPro/app/src/main/java/com/example/rpfeditor/Rpf7Archive.kt
           grep -q 'ensureDir' RPFEditorPro/app/src/main/java/com/example/rpfeditor/Rpf7Writer.kt
           grep -q 'android:largeHeap="true"' RPFEditorPro/app/src/main/AndroidManifest.xml
+          grep -q 'android:icon="@mipmap/ic_launcher"' RPFEditorPro/app/src/main/AndroidManifest.xml
+          grep -q 'ic_launcher_foreground' RPFEditorPro/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          test -f RPFEditorPro/app/src/main/res/drawable/ic_launcher_foreground.xml
+          test -f RPFEditorPro/app/src/main/res/values/ic_launcher_background.xml
 
-      - name: Set app version to 0.5.6 (versionCode 11)
+      - name: Set app version to 0.5.9 (versionCode 14)
         run: |
           # app/build.gradle.kts di dalam zip masih versi lama; naikkan di
           # file hasil ekstrak. grep sesudahnya membuat langkah ini gagal
           # dengan jelas bila pola versi tidak ditemukan.
-          sed -i -E 's/versionCode = [0-9]+/versionCode = 11/' RPFEditorPro/app/build.gradle.kts
-          sed -i -E 's/versionName = "[^"]*"/versionName = "0.5.6"/' RPFEditorPro/app/build.gradle.kts
-          grep -q 'versionCode = 11' RPFEditorPro/app/build.gradle.kts
-          grep -q 'versionName = "0.5.6"' RPFEditorPro/app/build.gradle.kts
+          sed -i -E 's/versionCode = [0-9]+/versionCode = 14/' RPFEditorPro/app/build.gradle.kts
+          sed -i -E 's/versionName = "[^"]*"/versionName = "0.5.9"/' RPFEditorPro/app/build.gradle.kts
+          grep -q 'versionCode = 14' RPFEditorPro/app/build.gradle.kts
+          grep -q 'versionName = "0.5.9"' RPFEditorPro/app/build.gradle.kts
 
       - name: Align Java and Kotlin JVM targets
         run: |
@@ -102,4 +115,3 @@ jobs:
           path: RPFEditorPro/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-          
