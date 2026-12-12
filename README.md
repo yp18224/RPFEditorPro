@@ -1,42 +1,43 @@
-# RPF Editor Pro — Android source prototype 0.5.2
+# RPF Editor Pro
 
-## What this source includes
-- Android file picker for selecting a `.rpf` archive.
-- RPF7 Legacy header and table-of-contents parser for unencrypted `NONE` and `OPEN` archives.
-- Folder/file listing.
-- Streaming extraction for ordinary binary entries, including raw DEFLATE, with a strict check against the uncompressed size declared in the TOC.
-- UI to stage a replacement file, add a file into an existing folder path, or mark a file/folder for deletion.
-- Rebuild into a new output document using positional I/O and bounded buffers.
-- Rebuild refuses RSC7 resources and encrypted entries instead of risking silent corruption.
-- Source data is copied in bounded chunks; entire archives are not loaded into RAM.
+Credit by : Yudha Pratama
 
-## Compatibility status — important
-This is not a complete universal GTA V RPF editor and is not yet verified as a release APK.
-- AES/NG encrypted TOCs and per-entry encrypted data are not implemented.
-- RSC7 resource entries are listed but cannot be extracted/rebuilt.
-- GTA V Enhanced/Gen9 support is not implemented.
-- Only the RPF7 Legacy `NONE`/`OPEN`, ordinary binary-entry subset is targeted.
-- RPF7 entry offsets are stored in 23-bit 512-byte blocks. A total file larger than 1 GB can be processed only while every entry offset remains representable; entries beyond the format's ~4 GiB address range cannot be represented.
-- Staged replacement/addition files are copied into app cache. Ensure sufficient free storage.
-- SAF providers must provide seekable read/write file descriptors for rebuild.
-- The rebuild backend has not yet been validated against a suite of real game archives or in-game loading.
+Aplikasi Android untuk mengedit file RPF GTA V (RPF7 Legacy NONE/OPEN)
+langsung dari HP, tanpa PC.
 
-## Build
-Follow [`ANDROID-STUDIO-BUILD-GUIDE.md`](ANDROID-STUDIO-BUILD-GUIDE.md). This environment has no Android SDK/Gradle installation, so no APK build or device verification is claimed.
+## Fitur
 
-## Required validation before release
-1. Build with Android Studio and resolve any environment-specific issues.
-2. Test against a small legal RPF7 NONE/OPEN sample.
-3. Extract a file and compare its SHA-256 with an independent parser.
-4. Replace/add/delete and rebuild to a new file.
-5. Re-open rebuilt output with an independent RPF tool and compare extracted hashes.
-6. Test on an Android device with a >1 GB archive whose entry offsets remain within RPF7 limits.
-7. Do not overwrite original game archives.
+- Buka file RPF besar di atas 400MB
+- Replace, tambah, hapus, dan ekstrak file `.ydd`, `.ytd`, `.ymt`, `.yft`,
+  termasuk di dalam nested RPF
+- Replace/tambah banyak file sekaligus dengan pencocokan nama otomatis
+  dan satu kali rebuild
+- Edit file `.xml`/`.meta` langsung di dalam RPF, dengan perapian dan
+  pemeriksaan XML sebelum disimpan
+- Auto rebuild: perubahan langsung tersimpan ke file aslinya
+- Pencarian file, breadcrumb folder, dan keterangan teks pada semua tombol
 
-## References
-- RPF7 format and limits: https://blancodagoat.dev/gtav-rage-formats/rpf-archives/
-- CodeWalker RPF implementation: https://github.com/dexyfex/CodeWalker/blob/master/CodeWalker.Core/GameFiles/RpfFile.cs
-- Independent RPF reader/writer library: https://github.com/VIRUXE/rpf-archive-rs
-- Independent writer implementation: https://github.com/VIRUXE/rpf-archive-rs/blob/main/src/writer.rs
+## Cara pakai
 
-Not affiliated with Rockstar Games.
+1. Tekan **Buka RPF** dan pilih file RPF.
+2. Masuk ke folder tujuan, termasuk nested RPF bila perlu.
+3. Untuk satu file, ketuk file-nya atau buka menu aksinya.
+4. Untuk banyak file, tekan **Replace / tambah banyak file**, pilih
+   file-file pengganti sekaligus, periksa ringkasan konfirmasi, lalu
+   tekan **TERAPKAN**.
+5. Ketuk file `.xml`/`.meta` untuk mengeditnya langsung.
+
+## Penting
+
+- Selalu buat cadangan file RPF asli sebelum mengedit. Auto rebuild
+  menimpa file aslinya.
+- Arsip terenkripsi AES/NG belum didukung.
+- Resource pengganti berukuran 16MB ke atas belum didukung.
+- Jika file APK terunduh terbaca sebagai RAR/ZIP, jangan diekstrak.
+  Ganti akhiran namanya menjadi `.apk`, lalu buka untuk instal.
+
+## Versi terakhir
+
+v0.6.1 — replace/tambah banyak file sekaligus.
+
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.6.1
