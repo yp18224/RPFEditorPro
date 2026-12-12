@@ -17,6 +17,8 @@ langsung dari HP, tanpa PC.
 - Rebuild arsip berisi payload terenkripsi AES/NG: payload yang tidak
   diubah dipertahankan apa adanya, file biasa seperti XML tetap bisa
   disimpan
+- Arsip dengan tipe enkripsi entry selain 0/1 tetap bisa dibuka; entry
+  terenkripsinya dipertahankan apa adanya saat rebuild
 - Auto rebuild: perubahan langsung tersimpan ke file aslinya
 - Pencarian file, breadcrumb folder, dan keterangan teks pada semua tombol
 
@@ -42,6 +44,6 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.6.2 — rebuild arsip berisi payload terenkripsi.
+v0.6.3 — terima tipe enkripsi entry selain 0/1.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.6.2
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.6.3
