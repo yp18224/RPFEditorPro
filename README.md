@@ -14,6 +14,9 @@ langsung dari HP, tanpa PC.
   dan satu kali rebuild
 - Edit file `.xml`/`.meta` langsung di dalam RPF, dengan perapian dan
   pemeriksaan XML sebelum disimpan
+- Rebuild arsip berisi payload terenkripsi AES/NG: payload yang tidak
+  diubah dipertahankan apa adanya, file biasa seperti XML tetap bisa
+  disimpan
 - Auto rebuild: perubahan langsung tersimpan ke file aslinya
 - Pencarian file, breadcrumb folder, dan keterangan teks pada semua tombol
 
@@ -31,13 +34,14 @@ langsung dari HP, tanpa PC.
 
 - Selalu buat cadangan file RPF asli sebelum mengedit. Auto rebuild
   menimpa file aslinya.
-- Arsip terenkripsi AES/NG belum didukung.
+- Entry terenkripsi AES/NG tetap tidak bisa di-replace atau diekstrak,
+  dan arsip dengan TOC terenkripsi belum didukung.
 - Resource pengganti berukuran 16MB ke atas belum didukung.
 - Jika file APK terunduh terbaca sebagai RAR/ZIP, jangan diekstrak.
   Ganti akhiran namanya menjadi `.apk`, lalu buka untuk instal.
 
 ## Versi terakhir
 
-v0.6.1 — replace/tambah banyak file sekaligus.
+v0.6.2 — rebuild arsip berisi payload terenkripsi.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.6.1
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.6.2
