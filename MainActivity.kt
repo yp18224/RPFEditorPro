@@ -674,13 +674,13 @@ class MainActivity : ComponentActivity() {
         headerTexts.addView(fileName)
         header.addView(headerTexts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(TextView(this).apply {
-            text = "0.6.2"
+            text = "0.6.3"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(196, 181, 253))
             background = roundedBg(Color.rgb(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.6.2"
+            contentDescription = "Versi 0.6.3"
         })
         main.addView(header)
 

@@ -105,10 +105,11 @@ data class Rpf7Archive(
                         val compressedSize = u24(table)
                         val offsetBlocks = u24(table) and 0x7FFFFFL
                         val rawSize = u32(table)
+                        // 0 = tidak terenkripsi. Nilai nonzero apa pun (AES, NG,
+                        // atau tipe lain dari tool lain) diperlakukan terenkripsi:
+                        // payload dipertahankan apa adanya saat rebuild, entry-nya
+                        // sendiri tetap tidak bisa di-replace/diedit/diekstrak.
                         val encryptionType = u32(table)
-                        require(encryptionType == 0L || encryptionType == 1L) {
-                            "Tipe enkripsi entry $i tidak dikenal."
-                        }
                         val offset = offsetBlocks * BLOCK_SIZE
                         require(offset <= fileLength && offset + (if (compressedSize == 0L) rawSize else compressedSize) <= fileLength) {
                             "Data entry $i berada di luar ukuran arsip."
@@ -120,7 +121,7 @@ data class Rpf7Archive(
                             dataOffset = offset,
                             storedSize = compressedSize,
                             uncompressedSize = rawSize,
-                            encrypted = encryptionType == 1L,
+                            encrypted = encryptionType != 0L,
                             encryptionType = encryptionType
                         )
                     }
