@@ -15,9 +15,12 @@ import java.util.zip.DeflaterOutputStream
 /**
  * Conservative RPF7 writer.
  *
- * Supports only NONE/OPEN TOCs and ordinary binary entries. It refuses resource
- * entries, encrypted payloads, oversized names/tables, and data offsets outside
- * RPF7's 23-bit 512-byte block address space.
+ * Supports only NONE/OPEN TOCs. Encrypted payloads (AES/NG) are never
+ * decrypted or re-encrypted: an unchanged encrypted entry is copied
+ * byte-for-byte with its encryption flag, sizes, and name preserved, so
+ * other entries in the same archive can still be edited. Replacing an
+ * encrypted entry is refused. Oversized names/tables and data offsets
+ * outside RPF7's 23-bit 512-byte block address space are refused.
  *
  * Inputs are staged as files in app-private storage; the writer never buffers
  * a whole archive or whole entry in memory.
@@ -52,7 +55,8 @@ object Rpf7Writer {
         var rawSize: Long = 0,
         var resource: Boolean = original?.kind == RpfEntryKind.RESOURCE,
         var systemFlags: Long = original?.systemFlags ?: 0L,
-        var graphicsFlags: Long = original?.graphicsFlags ?: 0L
+        var graphicsFlags: Long = original?.graphicsFlags ?: 0L,
+        var encryptionType: Long = original?.encryptionType ?: 0L
     )
 
     /**
@@ -75,9 +79,6 @@ object Rpf7Writer {
         require(sourceArchive.encryptionTag == 0L || sourceArchive.encryptionTag == 0x4E45504FL) {
             "Writer hanya mendukung TOC NONE/OPEN."
         }
-        require(sourceArchive.entries.none { it.encrypted }) {
-            "Arsip berisi payload terenkripsi. Rebuild ditolak."
-        }
 
         val originalFiles = sourceArchive.entries.filter { it.kind == RpfEntryKind.BINARY || it.kind == RpfEntryKind.RESOURCE }
         val originalDirs = sourceArchive.entries.filter { it.kind == RpfEntryKind.DIRECTORY && it.displayPath.isNotEmpty() }
@@ -85,6 +86,11 @@ object Rpf7Writer {
         val originalPaths = originalFilePaths + originalDirs.map { it.displayPath }
         require(replacements.keys.all { it in originalFilePaths }) {
             "Replace hanya boleh menunjuk file yang ada."
+        }
+        val encryptedPaths = originalFiles.filter { it.encrypted }.map { it.displayPath }.toSet()
+        require(replacements.keys.none { it in encryptedPaths }) {
+            "Entry terenkripsi tidak dapat di-replace. Payload terenkripsi hanya " +
+                "dipertahankan apa adanya bila tidak diubah."
         }
         require(deletions.all { it in originalPaths }) { "Delete menunjuk path yang tidak ada." }
         require(replacements.keys.intersect(deletions).isEmpty()) { "Path tidak boleh di-replace dan di-delete sekaligus." }
@@ -338,6 +344,7 @@ object Rpf7Writer {
       node.systemFlags = old.systemFlags
       node.graphicsFlags = old.graphicsFlags
       node.resource = old.kind == RpfEntryKind.RESOURCE
+      node.encryptionType = old.encryptionType
       copyRangeAt(source, old.dataOffset, storedLength, outFd, cursor)
   }
   val storedLength = if (node.resource || node.storedSize != 0L) node.storedSize else node.rawSize
@@ -374,7 +381,7 @@ object Rpf7Writer {
           putU24(toc, stored)
           putU24(toc, offsetBlocks)
           putU32(toc, node.rawSize)
-          putU32(toc, 0L)
+          putU32(toc, node.encryptionType)
       }
   }
         }
