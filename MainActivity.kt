@@ -674,13 +674,13 @@ class MainActivity : ComponentActivity() {
         headerTexts.addView(fileName)
         header.addView(headerTexts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(TextView(this).apply {
-            text = "0.6.3"
+            text = "0.6.4"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(196, 181, 253))
             background = roundedBg(Color.rgb(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.6.3"
+            contentDescription = "Versi 0.6.4"
         })
         main.addView(header)
 
@@ -1340,23 +1340,27 @@ class MainActivity : ComponentActivity() {
             if (file.length() < 16L) {
                 return "$originalName ditolak: file resource .$targetExt terlalu kecil (${file.length()} byte), harus RSC7 valid minimal 16 byte."
             }
-            if (file.length() >= 16_777_215L) {
-                return "$originalName ditolak: ukuran resource ${formatSize(file.length())} (${file.length()} byte) mencapai/melebihi batas 24-bit RPF7 (<16.777.215 byte)."
+            if (file.length() > 1_073_741_824L) {
+                return "$originalName ditolak: ukuran resource ${formatSize(file.length())} melewati batas praktis 1 GB per resource."
             }
-            val magic = ByteArray(4)
+            val magic = ByteArray(16)
             val read = try {
                 FileInputStream(file).use { input ->
                     var total = 0
-                    while (total < 4) {
-                        val n = input.read(magic, total, 4 - total)
+                    while (total < 16) {
+                        val n = input.read(magic, total, 16 - total)
                         if (n <= 0) break
                         total += n
                     }
                     total
                 }
             } catch (_: Throwable) { 0 }
-            if (read != 4 || !magic.contentEquals(byteArrayOf(0x52, 0x53, 0x43, 0x37))) {
+            if (read != 16 || magic[0] != 0x52.toByte() || magic[1] != 0x53.toByte() ||
+                magic[2] != 0x43.toByte() || magic[3] != 0x37.toByte()) {
                 return "$originalName ditolak: file .$targetExt tidak memiliki header RSC7 valid."
+            }
+            if (file.length() >= 16_777_215L && (magic[5].toInt() != 0 || magic[7].toInt() != 0)) {
+                return "$originalName ditolak: versi RSC7 resource besar ini tidak dapat dipertahankan persis pada encoding ukuran RPF7."
             }
         }
         return null

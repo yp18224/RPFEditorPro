@@ -140,6 +140,9 @@ data class Rpf7Archive(
                       ((h[5].toLong() and 0xFFL) shl 16) or
                       ((h[2].toLong() and 0xFFL) shl 24)
               } else encodedSize
+              require(encodedSize != 0xFFFFFFL || resourceSize >= 0xFFFFFFL) {
+                  "Ukuran tersamar resource entry $i tidak valid."
+              }
               require(resourceSize >= 16L && offset + resourceSize <= fileLength) {
                   "Ukuran/data resource entry $i tidak valid atau terpotong."
               }
@@ -241,9 +244,26 @@ data class Rpf7Archive(
                     "Data resource berada di luar ukuran arsip."
                 }
             }
-            val raw = PositionalSliceInputStream(pfd, entry.dataOffset, entry.storedSize)
             val bounded = ExactSizeOutputStream(output, entry.storedSize)
-            raw.copyTo(bounded, 256 * 1024)
+            if (entry.storedSize >= 0xFFFFFFL) {
+                // Header tersimpan membawa ukuran tersamar di byte
+                // [7],[14],[5],[2]; pulihkan header RSC7 asli: magic,
+                // byte versi [5]/[7]=0 (versi <256), flags dari TOC.
+                val header = readAt(pfd, entry.dataOffset, 16).array()
+                header[0] = 0x52; header[1] = 0x53; header[2] = 0x43; header[3] = 0x37
+                header[5] = 0; header[7] = 0
+                for (i in 0 until 4) {
+                    header[8 + i] = ((entry.systemFlags shr (8 * i)) and 0xFF).toByte()
+                    header[12 + i] = ((entry.graphicsFlags shr (8 * i)) and 0xFF).toByte()
+                }
+                bounded.write(header)
+                val rest = PositionalSliceInputStream(
+                    pfd, entry.dataOffset + 16, entry.storedSize - 16)
+                rest.copyTo(bounded, 256 * 1024)
+            } else {
+                val raw = PositionalSliceInputStream(pfd, entry.dataOffset, entry.storedSize)
+                raw.copyTo(bounded, 256 * 1024)
+            }
             bounded.finish()
         }
 
