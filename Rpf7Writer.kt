@@ -31,6 +31,9 @@ object Rpf7Writer {
     private const val MAX_BLOCK_OFFSET = 0x7FFFFFL
     private const val MAX_U24 = 0xFFFFFFL
     private const val MAX_U32 = 0xFFFFFFFFL
+    // Resource >= 0xFFFFFF: TOC memakai sentinel 0xFFFFFF dan ukuran asli
+    // ditulis tersamar di byte header RSC7 [7],[14],[5],[2] (format RPF7).
+    private const val MAX_RESOURCE_SIZE = 1_073_741_824L // batas praktis 1 GiB
 
     data class SourceFile(
         val path: String,
@@ -91,6 +94,13 @@ object Rpf7Writer {
         require(replacements.keys.none { it in encryptedPaths }) {
             "Entry terenkripsi tidak dapat di-replace. Payload terenkripsi hanya " +
                 "dipertahankan apa adanya bila tidak diubah."
+        }
+        require(originalFiles.none {
+            it.encrypted && it.kind == RpfEntryKind.RESOURCE && it.storedSize >= MAX_U24 &&
+                deletions.none { d -> it.displayPath == d || it.displayPath.startsWith("$d/") }
+        }) {
+            "Arsip berisi resource terenkripsi >=16MB yang ukurannya tidak dapat " +
+                "dipertahankan dengan aman saat rebuild. Hapus entry itu atau gunakan arsip lain."
         }
         require(deletions.all { it in originalPaths }) { "Delete menunjuk path yang tidak ada." }
         require(replacements.keys.intersect(deletions).isEmpty()) { "Path tidak boleh di-replace dan di-delete sekaligus." }
@@ -174,35 +184,10 @@ object Rpf7Writer {
             // file resource rusak tidak pernah masuk arsip sebagai binary.
             val ext = name.substringAfterLast('.', "").lowercase()
             if (ext in setOf("ydd", "ytd", "ymt", "yft")) {
-                require(file.length() >= 16L) {
-                    "File resource tambahan terlalu kecil, harus RSC7 valid minimal 16 byte: $path (${file.length()} byte)"
-                }
-                require(file.length() < MAX_U24) {
-                    "Ukuran resource tambahan ${file.length()} byte mencapai/melebihi batas 24-bit RPF7 " +
-                        "(maks <16.777.215 byte / <16MB per resource), ditolak agar arsip tidak korup: $path"
-                }
-                val header = ByteArray(16)
-                FileInputStream(file).use { input ->
-                    var read = 0
-                    while (read < header.size) {
-                        val n = input.read(header, read, header.size - read)
-                        require(n > 0) { "Header RSC7 tidak lengkap: $path" }
-                        read += n
-                    }
-                }
-                val hb = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
-                require((hb.int.toLong() and MAX_U32) == 0x37435352L) {
-                    "File tambahan $path bukan resource RSC7 valid (magic RSC7 tidak ditemukan untuk .$ext)."
-                }
-                hb.int
-                val sysFlags = hb.int.toLong() and MAX_U32
-                val gfxFlags = hb.int.toLong() and MAX_U32
-                require((sysFlags ushr 28) != 9L && (gfxFlags ushr 28) != 9L) {
-                    "Resource RSC7 terenkripsi belum didukung: $path"
-                }
+                val header = readResourceHeader(file, path)
+                node.systemFlags = header.first
+                node.graphicsFlags = header.second
                 node.resource = true
-                node.systemFlags = sysFlags
-                node.graphicsFlags = gfxFlags
             }
             parentNode.children.add(node)
         }
@@ -282,34 +267,15 @@ object Rpf7Writer {
             if (replacement != null) {
       require(replacement.isFile) { "File staged tidak ditemukan: ${node.path}" }
       if (node.resource) {
-          require(replacement.length() >= 16L) { "File resource terlalu kecil: ${node.path}" }
-          require(replacement.length() < MAX_U24) {
-              "Ukuran resource ${replacement.length()} byte melebihi batas 24-bit RPF7 yang didukung (maks <16.777.215 byte / <16MB per resource). Encoding ukuran resource 0xFFFFFF belum terverifikasi, jadi replace resource >=16MB ditolak agar arsip tidak korup: ${node.path}"
-          }
-          val header = ByteArray(16)
-          FileInputStream(replacement).use { input ->
-              var read = 0
-              while (read < header.size) {
-                  val n = input.read(header, read, header.size - read)
-                  require(n > 0) { "Header RSC7 tidak lengkap: ${node.path}" }
-                  read += n
-              }
-          }
-          val hb = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
-          require((hb.int.toLong() and MAX_U32) == 0x37435352L) {
-              "File pengganti ${node.path} bukan resource RSC7 valid (magic RSC7 tidak ditemukan)."
-          }
-          hb.int
-          node.systemFlags = hb.int.toLong() and MAX_U32
-          node.graphicsFlags = hb.int.toLong() and MAX_U32
-          require((node.systemFlags ushr 28) != 9L && (node.graphicsFlags ushr 28) != 9L) {
-              "Resource RSC7 terenkripsi belum didukung."
-          }
+          val header = readResourceHeader(replacement, node.path)
+          node.systemFlags = header.first
+          node.graphicsFlags = header.second
           // RSC7 sudah membawa kompresi resource di dalam formatnya.
-          // Salin seluruh file persis seperti aslinya; jangan deflate ulang.
+          // Salin seluruh file; untuk >=0xFFFFFF byte ukuran tersamar
+          // ditulis ke header salinan di arsip (file staged tidak diubah).
           node.storedSize = replacement.length()
           node.rawSize = 0L
-          copyFileAt(replacement, outFd, cursor)
+          copyResourceAt(replacement, outFd, cursor)
       } else if (replacement.length() > MAX_U24) {
           // Pengganti binary besar (mis. nested RPF hasil rebuild >16MB,
           // termasuk arsip induk >400MB): hasil deflate tidak akan muat
@@ -367,10 +333,10 @@ object Rpf7Writer {
       require(offsetBlocks <= MAX_BLOCK_OFFSET) { "Offset file melewati batas RPF7." }
       putU16(toc, node.nameOffset)
       if (node.resource) {
-          require(node.storedSize >= 16L && node.storedSize < MAX_U24) {
-              "Ukuran resource RSC7 tidak valid atau melewati batas 24-bit."
+          require(node.storedSize >= 16L && node.storedSize <= MAX_RESOURCE_SIZE) {
+              "Ukuran resource RSC7 tidak valid atau melewati batas praktis 1 GB."
           }
-          putU24(toc, node.storedSize)
+          putU24(toc, minOf(node.storedSize, MAX_U24))
           putU24(toc, offsetBlocks or 0x800000L)
           putU32(toc, node.systemFlags)
           putU32(toc, node.graphicsFlags)
@@ -398,6 +364,55 @@ object Rpf7Writer {
         Os.ftruncate(outFd, cursor)
         Os.fsync(outFd)
         return Result(flat.size, cursor)
+    }
+
+
+    /** Baca header RSC7 16 byte; kembalikan systemFlags to graphicsFlags. */
+    private fun readResourceHeader(file: File, path: String): Pair<Long, Long> {
+        require(file.length() >= 16L) {
+            "File resource terlalu kecil, harus RSC7 valid minimal 16 byte: $path (${file.length()} byte)"
+        }
+        require(file.length() <= MAX_RESOURCE_SIZE) {
+            "Ukuran resource ${file.length()} byte melewati batas praktis 1 GB per resource: $path"
+        }
+        val header = ByteArray(16)
+        FileInputStream(file).use { input ->
+            var read = 0
+            while (read < header.size) {
+                val n = input.read(header, read, header.size - read)
+                require(n > 0) { "Header RSC7 tidak lengkap: $path" }
+                read += n
+            }
+        }
+        val hb = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+        require((hb.int.toLong() and MAX_U32) == 0x37435352L) {
+            "File $path bukan resource RSC7 valid (magic RSC7 tidak ditemukan)."
+        }
+        val version = hb.int.toLong() and MAX_U32
+        val sysFlags = hb.int.toLong() and MAX_U32
+        val gfxFlags = hb.int.toLong() and MAX_U32
+        require((sysFlags ushr 28) != 9L && (gfxFlags ushr 28) != 9L) {
+            "Resource RSC7 terenkripsi belum didukung: $path"
+        }
+        // Byte header [5] dan [7] dipakai encoding ukuran tersamar untuk
+        // resource besar; versi >=256 akan hilang, jadi tolak dengan jelas.
+        require(file.length() < MAX_U24 || version < 256L) {
+            "Versi RSC7 $version pada resource besar tidak dapat dipertahankan " +
+                "persis pada encoding ukuran RPF7: $path"
+        }
+        return sysFlags to gfxFlags
+    }
+
+    private fun copyResourceAt(file: File, fd: java.io.FileDescriptor, offset: Long) {
+        copyFileAt(file, fd, offset)
+        val size = file.length()
+        if (size >= MAX_U24) {
+            // Ukuran asli tersamar: [7]=byte0, [14]=byte1, [5]=byte2, [2]=byte3.
+            writeAt(fd, offset + 7, byteArrayOf((size and 0xFF).toByte()))
+            writeAt(fd, offset + 14, byteArrayOf(((size shr 8) and 0xFF).toByte()))
+            writeAt(fd, offset + 5, byteArrayOf(((size shr 16) and 0xFF).toByte()))
+            writeAt(fd, offset + 2, byteArrayOf(((size shr 24) and 0xFF).toByte()))
+        }
     }
 
     private fun compressRaw(input: File, output: File) {
