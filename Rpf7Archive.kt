@@ -22,6 +22,7 @@ data class Rpf7Entry(
     val storedSize: Long = 0,
     val uncompressedSize: Long = 0,
     val encrypted: Boolean = false,
+    val encryptionType: Long = 0L,
     val systemFlags: Long = 0L,
     val graphicsFlags: Long = 0L
 ) {
@@ -119,7 +120,8 @@ data class Rpf7Archive(
                             dataOffset = offset,
                             storedSize = compressedSize,
                             uncompressedSize = rawSize,
-                            encrypted = encryptionType == 1L
+                            encrypted = encryptionType == 1L,
+                            encryptionType = encryptionType
                         )
                     }
                     else -> {

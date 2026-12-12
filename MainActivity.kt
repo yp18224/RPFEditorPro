@@ -674,13 +674,13 @@ class MainActivity : ComponentActivity() {
         headerTexts.addView(fileName)
         header.addView(headerTexts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(TextView(this).apply {
-            text = "0.6.1"
+            text = "0.6.2"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(196, 181, 253))
             background = roundedBg(Color.rgb(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.6.1"
+            contentDescription = "Versi 0.6.2"
         })
         main.addView(header)
 
@@ -1026,7 +1026,7 @@ class MainActivity : ComponentActivity() {
             if (!f.isFile || f.length() == 0L) return
             val text = f.readText().take(2000)
             darkAlertBuilder()
-                .setTitle("Crash terakhir (diagnostik v10)")
+                .setTitle("Crash terakhir (diagnostik v11)")
                 .setMessage(text + "\n\nScreenshot dialog ini dan kirim untuk diagnosis. Log juga tersimpan di: " + f.absolutePath)
                 .setPositiveButton("TUTUP", null)
                 .setOnDismissListener { try { f.delete() } catch (_: Throwable) {} }
@@ -1239,9 +1239,12 @@ class MainActivity : ComponentActivity() {
     private fun confirmSaveChanges() {
         if (blockedByAutoRebuild()) return
         val parsed = archive ?: return toast("Buka arsip terlebih dahulu.")
-        if (parsed.entries.any { it.encrypted }) {
-            return toast("Arsip memiliki payload terenkripsi. Simpan dibatalkan.")
-        }
+        val encryptedNote = if (parsed.entries.any { it.encrypted }) {
+            "\n\nArsip ini berisi payload terenkripsi AES/NG. Payload itu " +
+                "dipertahankan apa adanya (tidak didekripsi), hanya file yang " +
+                "kamu ubah yang ditulis ulang. Wajib buat cadangan dan uji " +
+                "hasilnya di game."
+        } else ""
         if (currentArchiveFile != null) {
             darkAlertBuilder()
                 .setTitle("Simpan ke arsip induk?")
@@ -1249,7 +1252,7 @@ class MainActivity : ComponentActivity() {
                     "Arsip di dalam ini akan di-rebuild dan disiapkan sebagai " +
                         "perubahan di arsip induk. File asli belum ditimpa; " +
                         "kamu masih harus menekan SIMPAN di level teratas. " +
-                        "Pastikan ruang kosong cukup untuk file sementara sebesar arsip ini. Lanjutkan?"
+                        "Pastikan ruang kosong cukup untuk file sementara sebesar arsip ini. Lanjutkan?" + encryptedNote
                 )
                 .setNegativeButton("BATAL", null)
                 .setPositiveButton("SIMPAN KE ARSIP INDUK") { _, _ -> saveChangesToParent() }
@@ -1257,7 +1260,7 @@ class MainActivity : ComponentActivity() {
         } else {
             darkAlertBuilder()
                 .setTitle("Timpa arsip RPF asli?")
-                .setMessage("Perubahan akan disimpan ke file RPF yang sedang dibuka, bukan membuat RPF baru. Sebaiknya buat salinan cadangan terlebih dahulu. Lanjutkan?")
+                .setMessage("Perubahan akan disimpan ke file RPF yang sedang dibuka, bukan membuat RPF baru. Sebaiknya buat salinan cadangan terlebih dahulu. Lanjutkan?" + encryptedNote)
                 .setNegativeButton("BATAL", null)
                 .setPositiveButton("TIMPA & SIMPAN") { _, _ -> saveChangesInPlace() }
                 .create().showDark()
@@ -2948,11 +2951,13 @@ class MainActivity : ComponentActivity() {
         if (archive == null || selectedUri == null) return
         if (!anyStagedChangesInChain()) return
         val allArchives = archiveStack.map { it.archive } + listOfNotNull(archive)
-        if (allArchives.any { parsed -> parsed.entries.any { it.encrypted } }) {
-            info.text = "Auto rebuild dibatalkan: arsip memiliki payload terenkripsi (AES/NG belum didukung). Perubahan tetap disiapkan."
-            toast("Arsip memiliki payload terenkripsi. Auto rebuild dibatalkan.")
-            return
-        }
+        val hasEncryptedPayload = allArchives.any { parsed -> parsed.entries.any { it.encrypted } }
+        val encryptedNote = if (hasEncryptedPayload) {
+            "\n\nArsip ini berisi payload terenkripsi AES/NG. Payload itu " +
+                "dipertahankan apa adanya (tidak didekripsi), hanya file yang " +
+                "kamu ubah yang ditulis ulang. Wajib buat cadangan dan uji " +
+                "hasilnya di game."
+        } else ""
         if (!autoConsentGiven) {
             darkAlertBuilder()
                 .setTitle("Auto rebuild & simpan otomatis?")
@@ -2962,7 +2967,7 @@ class MainActivity : ComponentActivity() {
                         "menimpa file RPF asli, tanpa menekan tombol simpan.\n\n" +
                         "Sebaiknya buat salinan cadangan file RPF asli terlebih dahulu. " +
                         "Auto rebuild bisa dimatikan kapan saja lewat switch Auto rebuild.\n\n" +
-                        "Aktifkan dan simpan perubahan ini sekarang?"
+                        "Aktifkan dan simpan perubahan ini sekarang?" + encryptedNote
                 )
                 .setCancelable(false)
                 .setNegativeButton("SIMPAN MANUAL SAJA") { _, _ ->
@@ -2982,6 +2987,9 @@ class MainActivity : ComponentActivity() {
                 }
                 .create().showDark()
             return
+        }
+        if (hasEncryptedPayload) {
+            toast("Payload terenkripsi dipertahankan apa adanya.")
         }
         startAutoRebuild()
     }
