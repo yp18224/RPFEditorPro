@@ -12,6 +12,8 @@ langsung dari HP, tanpa PC.
   termasuk di dalam nested RPF
 - Replace/tambah banyak file sekaligus dengan pencocokan nama otomatis
   dan satu kali rebuild
+- Add/replace resource besar `.ytd`, `.ymt`, `.ydd`, dan `.yft` di atas
+  16MB, termasuk 20MB lebih, dengan batas 1GB per file
 - Edit file `.xml`/`.meta` langsung di dalam RPF, dengan perapian dan
   pemeriksaan XML sebelum disimpan
 - Rebuild arsip berisi payload terenkripsi AES/NG: payload yang tidak
@@ -38,12 +40,14 @@ langsung dari HP, tanpa PC.
   menimpa file aslinya.
 - Entry terenkripsi AES/NG tetap tidak bisa di-replace atau diekstrak,
   dan arsip dengan TOC terenkripsi belum didukung.
-- Resource pengganti berukuran 16MB ke atas belum didukung.
+- Resource `.ytd`, `.ymt`, `.ydd`, dan `.yft` didukung sampai batas
+  1GB per file.
 - Jika file APK terunduh terbaca sebagai RAR/ZIP, jangan diekstrak.
   Ganti akhiran namanya menjadi `.apk`, lalu buka untuk instal.
 
 ## Versi terakhir
 
-v0.6.3 — terima tipe enkripsi entry selain 0/1.
+v0.6.4 — dukungan add/replace resource `.ytd`, `.ymt`, `.ydd`, dan
+`.yft` di atas 16MB, dengan batas 1GB per file.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.6.3
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.6.4
