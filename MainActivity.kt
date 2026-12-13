@@ -1,6 +1,8 @@
 package com.example.rpfeditor
 
 import android.app.AlertDialog
+import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -43,8 +45,630 @@ import java.util.Date
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
+import java.util.Collections
 import java.util.Locale
+import java.util.WeakHashMap
 import java.util.concurrent.Executors
+
+
+// ===== Pilihan bahasa Indonesia/Inggris (v14) =====
+// Semua teks UI ditulis dalam Bahasa Indonesia di kode; saat mode
+// Inggris aktif, Lang.tr menerjemahkannya di titik tampil
+// (TrTextView/TrEditText/dialog/toast). Nama file/path tidak diubah:
+// label pendek hanya diterjemahkan bila sama persis satu string utuh,
+// sisanya frasa kalimat yang spesifik.
+internal object Lang {
+    var en: Boolean = false
+    private val textViews =
+        Collections.newSetFromMap(WeakHashMap<TrTextView, Boolean>())
+    private val editTexts =
+        Collections.newSetFromMap(WeakHashMap<TrEditText, Boolean>())
+
+    fun register(view: TrTextView) { textViews.add(view) }
+    fun register(view: TrEditText) { editTexts.add(view) }
+
+    fun refreshAll() {
+        textViews.toList().forEach { it.refreshLang() }
+        editTexts.toList().forEach { it.refreshLang() }
+    }
+
+    /** Hint EditText tidak bisa di-override (setHint final), jadi
+     *  diterjemahkan dua arah dari teks hint yang sedang tampil. */
+    fun trHint(current: String): String {
+        if (en) return tr(current)
+        return exact.entries.firstOrNull { it.value == current }?.key ?: current
+    }
+
+    fun tr(text: String): String {
+        if (!en || text.isEmpty()) return text
+        exact[text]?.let { return it }
+        var out = text
+        out = out.replace(Regex("^Arsip (?=\\S)"), "Archive ")
+        for ((id, enText) in sortedPhrases) {
+            if (out.contains(id)) out = out.replace(id, enText)
+        }
+        return out
+    }
+
+    private val exact = mapOf(
+        "BATAL" to "CANCEL",
+        "TUTUP" to "CLOSE",
+        "TERAPKAN" to "APPLY",
+        "TAMBAHKAN" to "ADD",
+        "HAPUS" to "DELETE",
+        "BUANG" to "DISCARD",
+        "BUANG & KEMBALI" to "DISCARD & GO BACK",
+        "TETAP EDIT" to "KEEP EDITING",
+        "TIMPA & SIMPAN" to "OVERWRITE & SAVE",
+        "AKTIFKAN & SIMPAN" to "ENABLE & SAVE",
+        "SIMPAN MANUAL SAJA" to "SAVE MANUALLY ONLY",
+        "SIMPAN KE ARSIP INDUK" to "SAVE TO PARENT ARCHIVE",
+        "SIMPAN PERUBAHAN (TIMPA RPF INI)" to "SAVE CHANGES (OVERWRITE THIS RPF)",
+        "Simpan" to "Save",
+        "Rapikan" to "Format",
+        "Periksa" to "Check",
+        "Berikutnya" to "Next",
+        "Buka RPF" to "Open RPF",
+        "＋ Tambah file" to "＋ Add file",
+        "← Batal" to "← Cancel",
+        "Cari file…" to "Search files…",
+        "Cari file di folder ini" to "Search files in this folder",
+        "Cari teks di XML…" to "Search text in XML…",
+        "Cari teks di editor XML" to "Search text in the XML editor",
+        "Isi file XML" to "XML file contents",
+        "Replace langsung tersimpan" to "Replacements save automatically",
+        "Belum ada file RPF dipilih" to "No RPF file selected yet",
+        "Versi 0.6.5" to "Version 0.6.5",
+        "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
+            "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
+        "DIHAPUS" to "DELETED",
+        "BARU" to "NEW",
+        "DIUBAH" to "CHANGED",
+        "Arsip RPF" to "RPF Archive",
+        "Meta XML" to "XML Meta",
+        "← Arsip induk" to "← Parent archive",
+        "⌂ Arsip" to "⌂ Archive",
+        "Folder utama arsip." to "Archive root folder.",
+        "Kembali ke daftar utama arsip." to "Back to the archive root.",
+        "Auto rebuild sedang berjalan" to "Auto rebuild is running",
+        "Auto rebuild aktif" to "Auto rebuild on",
+        "Auto rebuild nonaktif" to "Auto rebuild off",
+        "⇄ Replace / tambah banyak file" to "⇄ Replace / add many files",
+        "Tambah dengan nama lain" to "Add with a different name",
+        "Simpan ke arsip induk" to "Save to parent archive",
+        "Simpan perubahan" to "Save changes",
+        "Batalkan perubahan" to "Discard changes",
+        "Buka arsip terlebih dahulu." to "Open an archive first.",
+        "Simpan ke arsip induk?" to "Save to parent archive?",
+        "Timpa arsip RPF asli?" to "Overwrite the original RPF archive?",
+        "Path tujuan di dalam RPF" to "Destination path inside the RPF",
+        "Tambah file .ydd/.ytd/.ymt/.yft" to "Add .ydd/.ytd/.ymt/.yft files",
+        "Konfirmasi batch file" to "Confirm file batch",
+        "Batch dibatalkan, tidak ada perubahan." to "Batch cancelled, no changes made.",
+        "Batch dibatalkan." to "Batch cancelled.",
+        "Membaca metadata arsip…" to "Reading archive metadata…",
+        "Tidak dapat membuka file." to "Could not open the file.",
+        "Tidak dapat membuka arsip" to "Could not open archive",
+        "Belum ada arsip dibuka" to "No archive open yet",
+        "Tidak ada hasil" to "No results",
+        "Folder kosong" to "Empty folder",
+        "Buka arsip RPF di dalam" to "Open nested RPF archive",
+        "Ekstrak resource" to "Extract resource",
+        "Ekstrak file" to "Extract file",
+        "Entry terenkripsi belum didukung." to "Encrypted entries are not supported yet.",
+        "Ganti / Replace resource" to "Replace resource",
+        "Ganti / Replace file" to "Replace file",
+        "Resource terenkripsi belum didukung." to "Encrypted resources are not supported yet.",
+        "Tambah file ke arsip" to "Add files to archive",
+        "Replace / tambah banyak file" to "Replace / add many files",
+        "Hapus file / folder" to "Delete file / folder",
+        "Tidak ada operasi untuk item ini." to "No actions available for this item.",
+        "File XML terlalu besar untuk editor" to "XML file too large for the editor",
+        "File staged tidak ditemukan." to "Staged file not found.",
+        "Sumber arsip tidak dapat dibuka." to "Archive source could not be opened.",
+        "Sumber arsip tidak tersedia." to "Archive source is unavailable.",
+        "File asli tidak well-formed. Lihat peringatan di editor." to
+            "The original file is not well-formed. See the warning in the editor.",
+        "Tidak dapat membuka editor XML" to "Could not open the XML editor",
+        "Ada tag XML yang tidak ditutup." to "There is an unclosed XML tag.",
+        "Buang perubahan XML?" to "Discard XML changes?",
+        "XML valid (well-formed)." to "XML is valid (well-formed).",
+        "XML tidak valid" to "Invalid XML",
+        "Tidak bisa dirapikan" to "Cannot format",
+        "XML sudah rapi." to "XML is already formatted.",
+        "XML dirapikan (indentasi 2 spasi)." to "XML formatted (2-space indent).",
+        "Ketik teks yang dicari dulu." to "Type the text to search for first.",
+        "Tidak ada perubahan." to "No changes.",
+        "XML tidak valid, belum disimpan" to "Invalid XML, not saved yet",
+        "Gagal menyiapkan file XML" to "Failed to prepare the XML file",
+        "File RPF ini terenkripsi dan belum dapat dibuka." to
+            "This RPF file is encrypted and cannot be opened yet.",
+        "Tidak dapat membuka RPF di dalam" to "Could not open nested RPF",
+        "Gagal membuka RPF di dalam arsip." to "Failed to open the nested RPF archive.",
+        "Perubahan di arsip ini belum disimpan" to "Unsaved changes in this archive",
+        "Arsip induk tidak ditemukan." to "Parent archive not found.",
+        "Belum ada perubahan di arsip ini." to "No changes in this archive yet.",
+        "Simpan ke arsip induk gagal" to "Saving to parent archive failed",
+        "File sumber tidak dapat dibaca." to "Source file could not be read.",
+        "Gagal menyiapkan file" to "Failed to prepare the file",
+        "File sumber tidak dapat dibuka." to "Source file could not be opened.",
+        "File tujuan tidak dapat dibuat." to "Destination file could not be created.",
+        "Ekstraksi gagal" to "Extraction failed",
+        "Menyimpan perubahan…" to "Saving changes…",
+        "Arsip sumber tidak dapat dibaca." to "Source archive could not be read.",
+        "Simpan berhasil. Arsip asli telah ditimpa." to
+            "Saved. The original archive has been overwritten.",
+        "Simpan gagal" to "Save failed",
+        "Arsip sumber tidak dapat dibuka." to "Source archive could not be opened.",
+        "Tujuan tidak mendukung akses tulis acak." to
+            "The destination does not support random-access writing.",
+        "RPF baru berhasil dibuat. Uji arsip hasil sebelum digunakan." to
+            "New RPF created. Test the resulting archive before using it.",
+        "Rebuild gagal" to "Rebuild failed",
+        "Auto rebuild aktif. Replace/tambah/hapus akan langsung tersimpan otomatis." to
+            "Auto rebuild is on. Replace/add/delete will save automatically right away.",
+        "Auto rebuild nonaktif. Gunakan tombol Simpan seperti sebelumnya." to
+            "Auto rebuild is off. Use the Save button as before.",
+        "Auto rebuild & simpan otomatis?" to "Auto rebuild & save automatically?",
+        "Auto rebuild nonaktif. Perubahan tetap disiapkan." to
+            "Auto rebuild is off. Changes remain staged.",
+        "Payload terenkripsi dipertahankan apa adanya." to
+            "Encrypted payloads are preserved as-is.",
+        "Auto rebuild: memulai… Jangan tutup aplikasi." to
+            "Auto rebuild: starting… Do not close the app.",
+        "Auto rebuild: memulai…" to "Auto rebuild: starting…",
+        "Hasil rebuild tidak ditemukan." to "Rebuild result not found.",
+        "Auto rebuild: menulis ke file asli… Jangan tutup aplikasi." to
+            "Auto rebuild: writing to the original file… Do not close the app.",
+        "Penyedia file tidak mengizinkan penulisan ke file asli." to
+            "The file provider does not allow writing to the original file.",
+        "Auto rebuild: memverifikasi file asli… Jangan tutup aplikasi." to
+            "Auto rebuild: verifying the original file… Do not close the app.",
+        "File asli tidak dapat dibuka ulang untuk verifikasi." to
+            "The original file could not be reopened for verification.",
+        "Jalur arsip di dalam tidak ditemukan." to "Nested archive path not found.",
+        "File asli tidak dapat dibuka ulang." to "The original file could not be reopened.",
+        "Auto rebuild gagal saat menulis. Hasil rebuild tersimpan di cache, lihat info di layar." to
+            "Auto rebuild failed while writing. The rebuild result is kept in cache, see the on-screen info.",
+        "Auto rebuild gagal, file asli tidak berubah" to
+            "Auto rebuild failed, the original file is unchanged",
+        "Tidak diketahui" to "Unknown",
+        "Rebuild berjalan…" to "Rebuild running…",
+        "Rebuild berjalan" to "Rebuild running",
+        "Jangan tutup aplikasi." to "Do not close the app.",
+        "Rebuild berjalan, tunggu sampai selesai" to
+            "Rebuild running, wait until it finishes",
+        "Rebuild berjalan, tunggu sampai selesai…" to
+            "Rebuild running, wait until it finishes…",
+        "Crash terakhir (diagnostik v11)" to "Last crash (v11 diagnostics)",
+        "Arsip ini bukan arsip di dalam. Gunakan SIMPAN PERUBAHAN." to
+            "This is not a nested archive. Use SAVE CHANGES."
+    )
+
+    // Frasa kalimat (termasuk potongan template dengan nilai dinamis);
+    // diterapkan dari yang terpanjang agar yang spesifik menang.
+    private val sortedPhrases: List<Pair<String, String>> by lazy {
+        phrases.sortedByDescending { it.first.length }
+    }
+
+    private val phrases = listOf(
+        "SIMPAN PERUBAHAN (TIMPA RPF INI)" to "SAVE CHANGES (OVERWRITE THIS RPF)",
+        "SIMPAN KE ARSIP INDUK" to "SAVE TO PARENT ARCHIVE",
+        "Arsip ini berisi payload terenkripsi AES/NG. Payload itu dipertahankan apa adanya (tidak didekripsi), hanya file yang kamu ubah yang ditulis ulang. Wajib buat cadangan dan uji hasilnya di game." to
+            "This archive contains AES/NG encrypted payloads. Those payloads are preserved as-is (not decrypted); only the files you changed are rewritten. Always make a backup and test the result in game.",
+        "Arsip di dalam ini akan di-rebuild dan disiapkan sebagai perubahan di arsip induk. File asli belum ditimpa; kamu masih harus menekan SIMPAN di level teratas. Pastikan ruang kosong cukup untuk file sementara sebesar arsip ini. Lanjutkan?" to
+            "This nested archive will be rebuilt and staged as a change in the parent archive. The original file is not overwritten yet; you still need to press SAVE at the top level. Make sure there is enough free space for a temporary file the size of this archive. Continue?",
+        "Perubahan akan disimpan ke file RPF yang sedang dibuka, bukan membuat RPF baru. Sebaiknya buat salinan cadangan terlebih dahulu. Lanjutkan?" to
+            "Changes will be saved into the RPF file that is currently open, not into a new RPF. It is best to make a backup copy first. Continue?",
+        "Dengan AUTO REBUILD aktif, setiap replace, tambah, dan hapus file akan langsung me-rebuild arsip ini (termasuk arsip induknya) dan menimpa file RPF asli, tanpa menekan tombol simpan." to
+            "With AUTO REBUILD on, every replace, add, and delete will immediately rebuild this archive (including its parent archives) and overwrite the original RPF file, without pressing a save button.",
+        "Sebaiknya buat salinan cadangan file RPF asli terlebih dahulu. Auto rebuild bisa dimatikan kapan saja lewat switch Auto rebuild." to
+            "It is best to make a backup copy of the original RPF file first. Auto rebuild can be turned off at any time with the Auto rebuild switch.",
+        "Aktifkan dan simpan perubahan ini sekarang?" to
+            "Enable it and save these changes now?",
+        "Path tujuan di dalam RPF sudah terisi otomatis dari folder yang sedang dibuka. Folder tujuan baru akan dibuat otomatis. Tekan TAMBAHKAN untuk melanjutkan." to
+            "The destination path inside the RPF is filled in automatically from the folder you are in. New destination folders are created automatically. Press ADD to continue.",
+        "Pencocokan berdasarkan nama file: nama sama di folder ini di-replace di sini, nama unik di folder lain di-replace di path aslinya, nama yang tidak ditemukan ditambahkan baru di folder ini, nama ambigu dilewati." to
+            "Matching is by file name: a matching name in this folder is replaced here, a unique name in another folder is replaced at its original path, names that are not found are added new in this folder, and ambiguous names are skipped.",
+        "Tekan TERAPKAN: semua perubahan disimpan dengan SATU kali auto rebuild untuk seluruh batch." to
+            "Press APPLY: all changes are saved with ONE auto rebuild for the whole batch.",
+        "Tekan TERAPKAN: semua perubahan disiapkan (DIUBAH/BARU), lalu tekan " to
+            "Press APPLY: all changes are staged (CHANGED/NEW), then press ",
+        " untuk menerapkan." to " to apply.",
+        " untuk menyimpan manual." to " to save manually.",
+        " di arsip induk untuk menulis ke file asli." to
+            " in the parent archive to write to the original file.",
+        "Hapus item ini? Auto rebuild akan langsung me-rebuild arsip dan menyimpan otomatis ke file asli." to
+            "Delete this item? Auto rebuild will immediately rebuild the archive and save automatically to the original file.",
+        "Tandai item ini untuk dihapus saat perubahan disimpan?" to
+            "Mark this item for deletion when changes are saved?",
+        "Ada perubahan di editor yang belum disimpan. Buang perubahan itu dan kembali ke daftar file?" to
+            "There are unsaved changes in the editor. Discard them and go back to the file list?",
+        "perubahan di arsip di dalam ini yang belum disimpan ke arsip induk. Simpan dulu, atau buang perubahan itu?" to
+            "change(s) in this nested archive that have not been saved to the parent archive. Save first, or discard those changes?",
+        "File ini bukan XML teks (kemungkinan binary PSO), belum bisa diedit di sini. Gunakan Ekstrak lalu Ganti / Replace bila perlu." to
+            "This file is not text XML (probably binary PSO) and cannot be edited here yet. Use Extract, then Replace if needed.",
+        "Peringatan: file asli tidak well-formed (" to
+            "Warning: the original file is not well-formed (",
+        "). Simpan akan ditolak sampai XML diperbaiki." to
+            "). Saving will be rejected until the XML is fixed.",
+        "File XML ini lebih dari 2 MB setelah dekompresi, terlalu besar untuk editor. Gunakan Ekstrak lalu Ganti / Replace." to
+            "This XML file is larger than 2 MB after decompression, too large for the editor. Use Extract, then Replace.",
+        "File ini ditandai untuk dihapus. Batalkan perubahan dulu untuk mengeditnya." to
+            "This file is marked for deletion. Discard the changes first to edit it.",
+        "File ini ditandai untuk dihapus di level ini. Batalkan perubahan dulu untuk membukanya." to
+            "This file is marked for deletion at this level. Discard the changes first to open it.",
+        "Ukuran file tidak dapat dibaca (SAF mengembalikan -1). Coba pindahkan file ke penyimpanan internal lalu buka lagi." to
+            "The file size could not be read (SAF returned -1). Try moving the file to internal storage and open it again.",
+        "Memori tidak cukup untuk membuka arsip ini. Tutup aplikasi lain lalu coba lagi." to
+            "Not enough memory to open this archive. Close other apps and try again.",
+        "Screenshot dialog ini dan kirim untuk diagnosis. Log juga tersimpan di: " to
+            "Screenshot this dialog and send it for diagnosis. The log is also saved at: ",
+        "Penyedia file tidak mengizinkan penulisan. File asli belum ditimpa; hasil rebuild dibuang." to
+            "The file provider does not allow writing. The original file was not overwritten; the rebuild result was discarded.",
+        "Simpan gagal. File asli mungkin tidak dapat ditulis" to
+            "Save failed. The original file may not be writable",
+        "Rebuild berjalan. Jangan tutup aplikasi…" to
+            "Rebuild running. Do not close the app…",
+        "Auto rebuild dimatikan. Perubahan tetap disiapkan; tekan " to
+            "Auto rebuild turned off. Changes remain staged; press ",
+        "Auto rebuild gagal saat menulis/memverifikasi file asli. File asli mungkin belum/tidak utuh tertimpa. Hasil rebuild TIDAK dihapus, tersimpan di cache: " to
+            "Auto rebuild failed while writing/verifying the original file. The original file may not be fully overwritten. The rebuild result was NOT deleted; it is kept in cache: ",
+        "Perubahan tetap disiapkan; buka ulang file RPF untuk memeriksa isinya" to
+            "Changes remain staged; reopen the RPF file to check its contents",
+        "Auto rebuild gagal, file asli tidak berubah. Perubahan tetap disiapkan dan bisa disimpan manual" to
+            "Auto rebuild failed, the original file is unchanged. Changes remain staged and can be saved manually",
+        "Tekan Buka RPF di bawah untuk memilih file .rpf." to
+            "Press Open RPF below to choose a .rpf file.",
+        "RPF7 Legacy NONE/OPEN, tanpa batas ukuran file." to
+            "RPF7 Legacy NONE/OPEN, no file size limit.",
+        "Tidak ada file yang cocok dengan “" to "No file matches “",
+        "” di folder ini. Coba kata kunci lain." to
+            "” in this folder. Try another keyword.",
+        "Belum ada file di folder ini." to "There are no files in this folder yet.",
+        "Tekan Tambah file untuk menambahkan .ydd/.ytd/.ymt/.yft." to
+            "Press Add file to add .ydd/.ytd/.ymt/.yft files.",
+        "Tampilkan lagi (sisa " to "Show more (remaining ",
+        "Menampilkan semua " to "Showing all ",
+        " entry di folder ini." to " entries in this folder.",
+        "Ketuk folder/arsip untuk membuka, tahan untuk menu." to
+            "Tap a folder/archive to open it, long-press for the menu.",
+        "Ketuk folder untuk membuka, tahan file untuk menu." to
+            "Tap a folder to open it, long-press a file for the menu.",
+        ". Ketuk untuk membuka, tahan untuk menu." to
+            ". Tap to open, long-press for the menu.",
+        ". Ketuk untuk Edit XML, tahan untuk menu." to
+            ". Tap to edit XML, long-press for the menu.",
+        ". Ketuk untuk menu operasi." to ". Tap for the action menu.",
+        "File baru " to "New file ",
+        "Folder dibuka: " to "Folder opened: ",
+        "RPF7 berhasil dibaca • " to "RPF7 read successfully • ",
+        "Arsip di dalam dibuka • " to "Nested archive opened • ",
+        "Kembali ke arsip induk • " to "Back to parent archive • ",
+        "Membuka arsip di dalam " to "Opening nested archive ",
+        "Membuka editor XML: " to "Opening XML editor: ",
+        "Mengedit XML: " to "Editing XML: ",
+        "Membuka " to "Opening ",
+        "Replace diterima: " to "Replace accepted: ",
+        "Replace disiapkan: " to "Replace staged: ",
+        "Edit XML diterima: " to "XML edit accepted: ",
+        "Edit XML disiapkan: " to "XML edit staged: ",
+        "File baru disiapkan: " to "New file staged: ",
+        "Auto rebuild akan menyimpannya otomatis." to
+            "Auto rebuild will save it automatically.",
+        "Auto rebuild dimulai (satu kali untuk seluruh batch)…" to
+            "Auto rebuild started (once for the whole batch)…",
+        "Auto rebuild dimulai…" to "Auto rebuild started…",
+        "Perubahan di " to "Changes in ",
+        " disiapkan. Tekan " to " staged. Press ",
+        "Me-rebuild " to "Rebuilding ",
+        "… Jangan tutup aplikasi." to "… Do not close the app.",
+        " selesai: " to " finished: ",
+        "Menyimpan perubahan ke arsip yang sama… Jangan tutup aplikasi." to
+            "Saving changes to the same archive… Do not close the app.",
+        "Perubahan tersimpan ke arsip yang sama • " to
+            "Changes saved to the same archive • ",
+        "Rebuild selesai: " to "Rebuild finished: ",
+        "Tersimpan otomatis • " to "Saved automatically • ",
+        "Tersimpan otomatis: " to "Saved automatically: ",
+        "Auto rebuild: me-rebuild arsip induk " to
+            "Auto rebuild: rebuilding parent archive ",
+        "Auto rebuild: me-rebuild " to "Auto rebuild: rebuilding ",
+        " Jangan tutup aplikasi." to " Do not close the app.",
+        "Ekstraksi selesai: " to "Extraction finished: ",
+        "Menyiapkan " to "Preparing ",
+        " file untuk ditambahkan ke " to " file(s) to add to ",
+        " file untuk replace/tambah banyak file…" to
+            " file(s) for batch replace/add…",
+        "folder utama arsip" to "the archive root folder",
+        "File tanpa nama ditolak." to "Unnamed file rejected.",
+        "File tanpa nama dilewati." to "Unnamed file skipped.",
+        "Tambah file selesai: " to "Add files finished: ",
+        " ditambahkan, " to " added, ",
+        " ditolak." to " rejected.",
+        "Batch selesai: " to "Batch finished: ",
+        " ditambah, " to " added, ",
+        " dilewati." to " skipped.",
+        "Arsip berubah saat file disiapkan. Batch dibatalkan." to
+            "The archive changed while files were being prepared. Batch cancelled.",
+        "  (tidak ada)" to "  (none)",
+        " lainnya" to " more",
+        "Tambah baru " to "Add new ",
+        "Dilewati " to "Skipped ",
+        "Path tujuan tidak valid: " to "Invalid destination path: ",
+        ". Gunakan contoh player_one/namafile.ydd tanpa segmen kosong, . atau .." to
+            ". Use e.g. player_one/filename.ydd with no empty, . or .. segments",
+        " sudah ada sebagai folder." to " already exists as a folder.",
+        " terenkripsi, replace belum didukung." to
+            " is encrypted; replacing it is not supported yet.",
+        " adalah folder, tidak bisa di-replace file." to
+            " is a folder and cannot be replaced by a file.",
+        " dilewati: " to " skipped: ",
+        " ditolak: " to " rejected: ",
+        "nama sama ditemukan beberapa kali di folder ini (" to
+            "the same name was found multiple times in this folder (",
+        "nama sama ada di beberapa file BARU ter-stage (" to
+            "the same name exists in several staged NEW files (",
+        "nama sama ditemukan di beberapa tempat (" to
+            "the same name was found in several places (",
+        ") dan tidak ada di folder yang sedang dibuka, ambigu." to
+            ") and none is in the folder currently open, ambiguous.",
+        "), ambigu." to "), ambiguous.",
+        "tanda hapus dibatalkan" to "deletion mark cancelled",
+        "mengganti file BARU yang belum tersimpan" to
+            "replaces a NEW file that has not been saved yet",
+        "ada file terpilih lain dengan nama sama, yang terakhir yang dipakai." to
+            "another selected file has the same name; the last one is used.",
+        "ekstensi tujuan ." to "destination extension .",
+        " tidak sama dengan ekstensi file ." to
+            " does not match the file extension .",
+        "terlalu kecil (" to "too small (",
+        " byte), harus RSC7 valid minimal 16 byte." to
+            " bytes); it must be a valid RSC7 of at least 16 bytes.",
+        "melewati batas praktis 1 GB per resource." to
+            "exceeds the practical 1 GB limit per resource.",
+        "tidak memiliki header RSC7 valid." to "does not have a valid RSC7 header.",
+        "versi RSC7 resource besar ini tidak dapat dipertahankan persis pada encoding ukuran RPF7." to
+            "the RSC7 version of this large resource cannot be preserved exactly in the RPF7 size encoding.",
+        "File sumber tidak dapat dibaca: " to "Source file could not be read: ",
+        "Pilih file ." to "Choose a .",
+        " untuk mengganti resource ini." to " file to replace this resource.",
+        "File pengganti tidak valid. File ." to "Invalid replacement file. The .",
+        " harus memiliki header RSC7." to " file must have an RSC7 header.",
+        "Tidak ditemukan: " to "Not found: ",
+        "Tidak dapat menulis XML sebagai " to "Could not write XML as ",
+        "XML tidak well-formed: " to "XML is not well-formed: ",
+        " di dalam (" to " inside (",
+        ") tidak ditemukan setelah rebuild." to ") was not found after the rebuild.",
+        "Arsip di dalam (" to "Nested archive (",
+        "File sementara " to "Temporary file ",
+        " tidak ditemukan." to " not found.",
+        "Perubahan: " to "Changes: ",
+        "Status diubah" to "Status changed",
+        "Status baru" to "Status new",
+        "Status dihapus" to "Status deleted",
+        "Hapus " to "Delete ",
+        ". Tekan " to ". Press ",
+        "Tidak dapat membuka arsip: " to "Could not open archive: ",
+        "Tidak dapat membuka editor XML: " to "Could not open the XML editor: ",
+        "Tidak dapat membuka RPF di dalam: " to "Could not open nested RPF: ",
+        "Tidak dapat menulis XML sebagai " to "Could not write XML as ",
+        "Tidak bisa dirapikan: " to "Cannot format: ",
+        "Gagal menyiapkan file XML: " to "Failed to prepare the XML file: ",
+        "Gagal menyiapkan file: " to "Failed to prepare the file: ",
+        "Simpan ke arsip induk gagal: " to "Saving to parent archive failed: ",
+        "Ekstraksi gagal: " to "Extraction failed: ",
+        "Simpan gagal: " to "Save failed: ",
+        "Rebuild gagal: " to "Rebuild failed: ",
+        "Auto rebuild gagal, file asli tidak berubah: " to
+            "Auto rebuild failed, the original file is unchanged: ",
+        // Error parser/writer (Rpf7Archive/Rpf7Writer/RpfHeader)
+        "Header RPF tidak lengkap atau ukuran file tidak valid: " to
+            "Incomplete RPF header or invalid file size: ",
+        "Format belum didukung. Parser tahap ini hanya mendukung RPF7 (GTA V Legacy)." to
+            "Format not supported yet. This parser only supports RPF7 (GTA V Legacy).",
+        "Jumlah entry tidak wajar: " to "Unreasonable entry count: ",
+        "Tabel nama terlalu besar untuk batas aman prototipe." to
+            "Name table too large for the safe prototype limit.",
+        "TOC terenkripsi (AES/NG). Tahap ini baru mendukung NONE/OPEN; tidak ada upaya melewati enkripsi." to
+            "Encrypted TOC (AES/NG). Only NONE/OPEN is supported so far; no attempt is made to bypass encryption.",
+        "Tabel arsip terpotong atau offset tidak valid." to
+            "Archive table is truncated or has invalid offsets.",
+        "Metadata arsip terlalu besar untuk parser tahap ini." to
+            "Archive metadata too large for this parser.",
+        " berada di luar ukuran arsip." to " is outside the archive size.",
+        "Data entry " to "Entry data ",
+        "Offset resource entry " to "Resource offset of entry ",
+        " di luar arsip." to " is outside the archive.",
+        "Ukuran tersamar resource entry " to "Encoded size of resource entry ",
+        " tidak valid." to " is invalid.",
+        "Ukuran/data resource entry " to "Size/data of resource entry ",
+        " tidak valid atau terpotong." to " is invalid or truncated.",
+        "Entry pertama bukan root directory." to
+            "The first entry is not the root directory.",
+        "Rentang child directory " to "Child directory range ",
+        "Struktur direktori berulang atau siklik." to
+            "Directory structure repeats or is cyclic.",
+        "Ekstraksi tahap ini hanya mendukung binary entry; resource RSC7 belum didukung." to
+            "Extraction currently only supports binary entries; RSC7 resources are not supported yet.",
+        "Data entry terenkripsi. Dekripsi AES/NG belum tersedia pada tahap ini." to
+            "Encrypted entry data. AES/NG decryption is not available yet.",
+        "Ukuran data tidak valid." to "Invalid data size.",
+        "Entry ini bukan resource RSC7." to "This entry is not an RSC7 resource.",
+        "Resource terenkripsi. Dekripsi AES/NG belum tersedia pada tahap ini." to
+            "Encrypted resource. AES/NG decryption is not available yet.",
+        "Ukuran resource tidak valid: " to "Invalid resource size: ",
+        "Offset resource tidak valid." to "Invalid resource offset.",
+        "Data resource berada di luar ukuran arsip." to
+            "Resource data is outside the archive size.",
+        "Folder tidak dapat diekstrak sebagai file." to
+            "A folder cannot be extracted as a file.",
+        "Name offset di luar tabel nama." to "Name offset is outside the name table.",
+        "Nama entry kosong atau tidak valid." to "Entry name is empty or invalid.",
+        "Rentang baca tidak valid." to "Invalid read range.",
+        "File terpotong saat membaca metadata." to
+            "File truncated while reading metadata.",
+        "Data hasil dekompresi melebihi ukuran pada TOC." to
+            "Decompressed data exceeds the size in the TOC.",
+        "Ukuran hasil ekstraksi tidak cocok: " to "Extracted size mismatch: ",
+        " dari " to " of ",
+        "Writer hanya mendukung TOC NONE/OPEN." to
+            "The writer only supports NONE/OPEN TOCs.",
+        "Replace hanya boleh menunjuk file yang ada." to
+            "Replace must target an existing file.",
+        "Entry terenkripsi tidak dapat di-replace. Payload terenkripsi hanya dipertahankan apa adanya bila tidak diubah." to
+            "Encrypted entries cannot be replaced. Encrypted payloads are only preserved as-is when unchanged.",
+        "Arsip berisi resource terenkripsi >=16MB yang ukurannya tidak dapat dipertahankan dengan aman saat rebuild. Hapus entry itu atau gunakan arsip lain." to
+            "The archive contains an encrypted resource >=16MB whose size cannot be preserved safely during rebuild. Delete that entry or use another archive.",
+        "Delete menunjuk path yang tidak ada." to
+            "Delete targets a path that does not exist.",
+        "Path tidak boleh di-replace dan di-delete sekaligus." to
+            "A path cannot be replaced and deleted at the same time.",
+        "Nama folder tujuan tidak valid: " to "Invalid destination folder name: ",
+        "Folder tujuan bentrok dengan file yang sudah ada: " to
+            "Destination folder conflicts with an existing file: ",
+        "Parent folder hilang: " to "Parent folder missing: ",
+        "File tambahan tidak ditemukan: " to "Added file not found: ",
+        "Path tambahan tidak valid: " to "Invalid added path: ",
+        "Nama file tambahan kosong: " to "Added file name is empty: ",
+        "Path sudah ada: " to "Path already exists: ",
+        "Nama file/folder duplikat: " to "Duplicate file/folder name: ",
+        "Jumlah entry melewati batas aman." to "Entry count exceeds the safe limit.",
+        "Nama entry kosong." to "Entry name is empty.",
+        "Nama file unik melewati batas offset 16-bit RPF7: " to
+            "Unique file names exceed the RPF7 16-bit offset limit: ",
+        " nama file unik, offset nama " to " unique file names, name offset ",
+        "Arsip ini tidak dapat di-rebuild tanpa memecahnya menjadi beberapa pack." to
+            "This archive cannot be rebuilt without splitting it into several packs.",
+        "Tabel nama terlalu besar." to "Name table too large.",
+        "Metadata melewati batas offset RPF7." to
+            "Metadata exceeds the RPF7 offset limit.",
+        "File staged tidak ditemukan: " to "Staged file not found: ",
+        "File terlalu besar untuk ukuran entry RPF7." to
+            "File too large for the RPF7 entry size.",
+        "Entry tidak memiliki sumber data." to "Entry has no data source.",
+        "Rebuild melewati batas offset RPF7 sekitar 4 GiB. Pecah arsip menjadi beberapa pack." to
+            "Rebuild exceeds the RPF7 offset limit of about 4 GiB. Split the archive into several packs.",
+        "Offset file melewati batas RPF7." to "File offset exceeds the RPF7 limit.",
+        "Ukuran resource RSC7 tidak valid atau melewati batas praktis 1 GB." to
+            "RSC7 resource size is invalid or exceeds the practical 1 GB limit.",
+        "Compressed size melewati 24-bit." to "Compressed size exceeds 24 bits.",
+        "Uncompressed size melewati 32-bit." to "Uncompressed size exceeds 32 bits.",
+        "File resource terlalu kecil, harus RSC7 valid minimal 16 byte: " to
+            "Resource file too small; it must be a valid RSC7 of at least 16 bytes: ",
+        "Ukuran resource " to "Resource size ",
+        " byte melewati batas praktis 1 GB per resource: " to
+            " bytes exceeds the practical 1 GB limit per resource: ",
+        "Header RSC7 tidak lengkap: " to "Incomplete RSC7 header: ",
+        "bukan resource RSC7 valid (magic RSC7 tidak ditemukan)." to
+            "is not a valid RSC7 resource (RSC7 magic not found).",
+        "Resource RSC7 terenkripsi belum didukung: " to
+            "Encrypted RSC7 resources are not supported yet: ",
+        "Versi RSC7 " to "RSC7 version ",
+        " pada resource besar tidak dapat dipertahankan persis pada encoding ukuran RPF7: " to
+            " on a large resource cannot be preserved exactly in the RPF7 size encoding: ",
+        "Data sumber terpotong." to "Source data truncated.",
+        "File staged terpotong." to "Staged file truncated.",
+        "Gagal menulis output RPF." to "Failed to write RPF output.",
+        "File terlalu kecil untuk header RPF." to "File too small for an RPF header.",
+        "Header RPF terpotong saat dibaca." to "RPF header truncated while reading.",
+        // Error editor XML
+        "Encoding XML tidak didukung: " to "Unsupported XML encoding: ",
+        "Isi file tidak valid sebagai " to "File contents are not valid as ",
+        "Kemungkinan file ini bukan XML teks." to
+            "This file is probably not text XML.",
+        "Tag penutup tidak lengkap" to "Incomplete closing tag",
+        "Tag penutup </" to "Closing tag </",
+        "> tanpa tag pembuka" to "> without an opening tag",
+        "> tidak cocok dengan <" to "> does not match <",
+        "Komentar XML tidak ditutup" to "Unclosed XML comment",
+        "CDATA tidak ditutup" to "Unclosed CDATA",
+        "Deklarasi/processing instruction tidak ditutup" to
+            "Unclosed declaration/processing instruction",
+        "Tag tidak ditutup dengan >" to "Tag not closed with >",
+        "Nama tag kosong" to "Empty tag name",
+        "Tag <" to "Tag <",
+        "> tidak ditutup" to "> not closed",
+        "Dokumen XML kosong." to "Empty XML document.",
+        "Baris " to "Line ",
+        ", kolom " to ", column ",
+        "Ada teks di luar elemen akar XML." to
+            "There is text outside the XML root element.",
+        "Tidak ada elemen akar XML." to "There is no XML root element.",
+        "Ada lebih dari satu elemen akar XML." to
+            "There is more than one XML root element."
+    )
+}
+
+internal class TrTextView(context: Context) : TextView(context) {
+    private var rawText: CharSequence? = null
+    private var rawDescription: CharSequence? = null
+
+    init { Lang.register(this) }
+
+    override fun setText(text: CharSequence?, type: BufferType) {
+        rawText = text
+        super.setText(text?.let { Lang.tr(it.toString()) }, type)
+    }
+
+    override fun setContentDescription(contentDescription: CharSequence?) {
+        rawDescription = contentDescription
+        super.setContentDescription(
+            contentDescription?.let { Lang.tr(it.toString()) }
+        )
+    }
+
+    fun refreshLang() {
+        rawText?.let { super.setText(Lang.tr(it.toString()), BufferType.NORMAL) }
+        rawDescription?.let { super.setContentDescription(Lang.tr(it.toString())) }
+    }
+}
+
+internal class TrEditText(context: Context) : EditText(context) {
+    private var rawDescription: CharSequence? = null
+
+    init { Lang.register(this) }
+
+    override fun setContentDescription(contentDescription: CharSequence?) {
+        rawDescription = contentDescription
+        super.setContentDescription(
+            contentDescription?.let { Lang.tr(it.toString()) }
+        )
+    }
+
+    fun refreshLang() {
+        hint?.let { setHint(Lang.trHint(it.toString())) }
+        rawDescription?.let { super.setContentDescription(Lang.tr(it.toString())) }
+    }
+}
+
+internal class TrAlertBuilder(context: Context) :
+    AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert) {
+
+    override fun setTitle(title: CharSequence?): AlertDialog.Builder =
+        super.setTitle(title?.let { Lang.tr(it.toString()) })
+
+    override fun setMessage(message: CharSequence?): AlertDialog.Builder =
+        super.setMessage(message?.let { Lang.tr(it.toString()) })
+
+    override fun setPositiveButton(
+        text: CharSequence?,
+        listener: DialogInterface.OnClickListener?
+    ): AlertDialog.Builder =
+        super.setPositiveButton(text?.let { Lang.tr(it.toString()) }, listener)
+
+    override fun setNegativeButton(
+        text: CharSequence?,
+        listener: DialogInterface.OnClickListener?
+    ): AlertDialog.Builder =
+        super.setNegativeButton(text?.let { Lang.tr(it.toString()) }, listener)
+
+    override fun setNeutralButton(
+        text: CharSequence?,
+        listener: DialogInterface.OnClickListener?
+    ): AlertDialog.Builder =
+        super.setNeutralButton(text?.let { Lang.tr(it.toString()) }, listener)
+}
 
 // XML-HELPERS-START
 // Helper murni (tanpa Android) untuk editor XML v9: deteksi encoding,
@@ -437,6 +1061,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var searchInput: EditText
     private lateinit var autoSwitch: Switch
     private lateinit var openButton: TextView
+    private lateinit var langIdChip: TrTextView
+    private lateinit var langEnChip: TrTextView
+    private var activeToast: Toast? = null
     private lateinit var addButton: TextView
     private lateinit var progressOverlay: FrameLayout
     private lateinit var progressText: TextView
@@ -596,6 +1223,8 @@ class MainActivity : ComponentActivity() {
         installCrashHandler()
         autoRebuildEnabled = getSharedPreferences("rpf_editor", MODE_PRIVATE)
             .getBoolean("auto_rebuild", true)
+        Lang.en = getSharedPreferences("rpf_editor", MODE_PRIVATE)
+            .getBoolean("lang_en", false)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -641,50 +1270,88 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(Color.rgb(17, 19, 24))
         }
 
-        // Header: judul + nama arsip di kiri, chip versi di kanan.
+        // Header bertumpuk (perbaikan v14): judul + credit selebar
+        // layar agar tidak terpotong chip bahasa di layar sempit /
+        // font besar; nama arsip + chip versi satu baris, pilihan
+        // bahasa baris berikutnya rata kanan.
         val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
         }
-        val headerTexts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val title = TextView(this).apply {
+        val title = TrTextView(this).apply {
             text = "RPF Editor Pro"
             textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
-            maxLines = 1
+            // Tanpa maxLines/ellipsize: judul tidak boleh terpotong;
+            // bila font sistem sangat besar ia membungkus ke baris baru.
         }
-        val credit = TextView(this).apply {
+        val credit = TrTextView(this).apply {
             text = "Credit by : Yudha Pratama"
             textSize = 12.5f
             setTextColor(Color.rgb(167, 139, 250))
-            maxLines = 1
             setPadding(0, dp(2), 0, 0)
         }
-        fileName = TextView(this).apply {
+        header.addView(title, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        header.addView(credit, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        // Baris nama arsip (fleksibel, boleh ellipsize) + chip versi.
+        val metaRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, 0)
+        }
+        fileName = TrTextView(this).apply {
             text = "Belum ada file RPF dipilih"
             textSize = 13f
             setTextColor(Color.rgb(154, 163, 178))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(3), 0, 0)
         }
-        headerTexts.addView(title)
-        headerTexts.addView(credit)
-        headerTexts.addView(fileName)
-        header.addView(headerTexts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(TextView(this).apply {
-            text = "0.6.4"
+        metaRow.addView(fileName, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        metaRow.addView(TrTextView(this).apply {
+            text = "0.6.5"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(196, 181, 253))
             background = roundedBg(Color.rgb(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.6.4"
+            contentDescription = "Versi 0.6.5"
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = dp(8) })
+        header.addView(metaRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        // Pilihan bahasa: chip ID | EN, tersimpan dan langsung berlaku.
+        val langRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            setPadding(0, dp(6), 0, 0)
+        }
+        langRow.addView(TrTextView(this).apply {
+            text = "Bahasa/Language"
+            textSize = 11f
+            setTextColor(Color.rgb(139, 148, 167))
+            setPadding(0, 0, dp(6), 0)
         })
+        langIdChip = makeLangChip("ID", "Bahasa Indonesia") { setLanguage(false) }
+        langEnChip = makeLangChip("EN", "English") { setLanguage(true) }
+        langRow.addView(langIdChip)
+        langRow.addView(langEnChip, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = dp(6) })
+        header.addView(langRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        refreshLangChips()
         main.addView(header)
 
-        info = TextView(this).apply {
+        info = TrTextView(this).apply {
             text = "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit."
             textSize = 12.5f
             setTextColor(Color.rgb(154, 163, 178))
@@ -704,8 +1371,8 @@ class MainActivity : ComponentActivity() {
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // Pencarian file di folder aktif.
-        searchInput = EditText(this).apply {
-            hint = "Cari file…"
+        searchInput = TrEditText(this).apply {
+            hint = Lang.tr("Cari file…")
             setSingleLine(true)
             textSize = 14f
             setTextColor(Color.WHITE)
@@ -758,13 +1425,13 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(14), dp(10), dp(14), dp(10))
         }
         val autoTexts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        autoTexts.addView(TextView(this).apply {
+        autoTexts.addView(TrTextView(this).apply {
             text = "Auto rebuild"
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
         })
-        autoTexts.addView(TextView(this).apply {
+        autoTexts.addView(TrTextView(this).apply {
             text = "Replace langsung tersimpan"
             textSize = 12f
             setTextColor(Color.rgb(139, 148, 167))
@@ -772,7 +1439,7 @@ class MainActivity : ComponentActivity() {
         autoCard.addView(autoTexts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         autoSwitch = Switch(this).apply {
             isChecked = autoRebuildEnabled
-            contentDescription = "Auto rebuild"
+            contentDescription = Lang.tr("Auto rebuild")
             minHeight = dp(48)
             setOnCheckedChangeListener { _, checked ->
                 if (checked != autoRebuildEnabled) toggleAutoRebuild(checked)
@@ -818,7 +1485,7 @@ class MainActivity : ComponentActivity() {
             marginEnd = dp(10)
         })
         val editorTitles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        editorTitle = TextView(this).apply {
+        editorTitle = TrTextView(this).apply {
             text = "Edit XML"
             textSize = 17f
             typeface = Typeface.DEFAULT_BOLD
@@ -826,7 +1493,7 @@ class MainActivity : ComponentActivity() {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        editorPath = TextView(this).apply {
+        editorPath = TrTextView(this).apply {
             textSize = 12f
             setTextColor(Color.rgb(139, 148, 167))
             maxLines = 1
@@ -844,7 +1511,7 @@ class MainActivity : ComponentActivity() {
             marginStart = dp(10)
         })
         editorContainer.addView(editorHeader)
-        editorStatus = TextView(this).apply {
+        editorStatus = TrTextView(this).apply {
             textSize = 12.5f
             setTextColor(Color.rgb(253, 186, 116))
             setPadding(0, dp(8), 0, 0)
@@ -856,8 +1523,8 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, dp(10))
         }
-        editorSearch = EditText(this).apply {
-            hint = "Cari teks di XML…"
+        editorSearch = TrEditText(this).apply {
+            hint = Lang.tr("Cari teks di XML…")
             setSingleLine(true)
             textSize = 14f
             setTextColor(Color.WHITE)
@@ -876,7 +1543,7 @@ class MainActivity : ComponentActivity() {
             findNextInXmlEditor()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)))
         editorContainer.addView(editorSearchRow)
-        editorInput = EditText(this).apply {
+        editorInput = TrEditText(this).apply {
             textSize = 13.5f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.rgb(242, 243, 247))
@@ -908,7 +1575,7 @@ class MainActivity : ComponentActivity() {
         editorContainer.addView(editorButtons)
 
         // Overlay progres saat rebuild/simpan berjalan.
-        progressText = TextView(this).apply {
+        progressText = TrTextView(this).apply {
             text = "Rebuild berjalan…"
             textSize = 14f
             setTextColor(Color.WHITE)
@@ -1048,13 +1715,66 @@ class MainActivity : ComponentActivity() {
             if (strokeColor != null) setStroke(dp(1), strokeColor)
         }
 
+
+    private fun makeLangChip(
+        label: String,
+        description: String,
+        action: () -> Unit
+    ) = TrTextView(this).apply {
+        text = label
+        textSize = 12f
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        minWidth = dp(44)
+        minHeight = dp(36)
+        setPadding(dp(10), dp(6), dp(10), dp(6))
+        isClickable = true
+        isFocusable = true
+        contentDescription = description
+        setOnClickListener { action() }
+    }
+
+    private fun refreshLangChips() {
+        if (!::langIdChip.isInitialized || !::langEnChip.isInitialized) return
+        langIdChip.background = roundedBg(
+            if (!Lang.en) Color.rgb(124, 58, 237) else Color.rgb(35, 39, 51), 999
+        )
+        langIdChip.setTextColor(
+            if (!Lang.en) Color.WHITE else Color.rgb(203, 213, 225)
+        )
+        langEnChip.background = roundedBg(
+            if (Lang.en) Color.rgb(124, 58, 237) else Color.rgb(35, 39, 51), 999
+        )
+        langEnChip.setTextColor(
+            if (Lang.en) Color.WHITE else Color.rgb(203, 213, 225)
+        )
+    }
+
+    /** Ganti bahasa UI langsung tanpa restart; pilihan tersimpan. */
+    private fun setLanguage(english: Boolean) {
+        if (Lang.en == english) return
+        Lang.en = english
+        getSharedPreferences("rpf_editor", MODE_PRIVATE).edit()
+            .putBoolean("lang_en", english).apply()
+        refreshLangChips()
+        Lang.refreshAll()
+        // Render ulang daftar/aksi agar contentDescription kartu ikut ganti.
+        if (::entriesContainer.isInitialized) renderEntries()
+        if (::actionContainer.isInitialized) renderActions()
+        // Toast dalam bahasa tujuan, tanpa diterjemahkan ulang dan
+        // tanpa antre di belakang toast bahasa sebelumnya.
+        showToastRaw(
+            if (english) "Language changed to English."
+            else "Bahasa diganti ke Indonesia."
+        )
+    }
+
     /**
      * Semua dialog memakai tema gelap agar teks terang terbaca.
      * Tema aplikasi terang membuat dialog bawaan berlatar putih,
      * sehingga label menu berwarna putih tidak terlihat (bug v6).
      */
-    private fun darkAlertBuilder(): AlertDialog.Builder =
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+    private fun darkAlertBuilder(): AlertDialog.Builder = TrAlertBuilder(this)
 
     /** Tampilkan dialog gelap #1A1E28 sudut membulat, teks terbaca. */
     private fun AlertDialog.showDark(): AlertDialog {
@@ -1075,7 +1795,7 @@ class MainActivity : ComponentActivity() {
         return this
     }
 
-    private fun makeButton(label: String, accent: Boolean = true, action: () -> Unit) = TextView(this).apply {
+    private fun makeButton(label: String, accent: Boolean = true, action: () -> Unit) = TrTextView(this).apply {
         text = label
         textSize = 15f
         typeface = Typeface.DEFAULT_BOLD
@@ -1095,7 +1815,7 @@ class MainActivity : ComponentActivity() {
         setOnClickListener { action() }
     }
 
-    private fun makeChip(label: String, accent: Boolean, action: () -> Unit) = TextView(this).apply {
+    private fun makeChip(label: String, accent: Boolean, action: () -> Unit) = TrTextView(this).apply {
         text = label
         textSize = 12.5f
         if (accent) typeface = Typeface.DEFAULT_BOLD
@@ -1142,7 +1862,7 @@ class MainActivity : ComponentActivity() {
                 ).apply { marginEnd = dp(6) })
         }
         fun addSeparator() {
-            breadcrumbContainer.addView(TextView(this).apply {
+            breadcrumbContainer.addView(TrTextView(this).apply {
                 text = "›"
                 textSize = 14f
                 setTextColor(Color.rgb(100, 116, 139))
@@ -1192,10 +1912,11 @@ class MainActivity : ComponentActivity() {
             autoSwitch.isChecked = autoRebuildEnabled
             autoSwitch.isEnabled = !autoRebuildRunning
             autoSwitch.alpha = if (autoRebuildRunning) 0.5f else 1f
-            autoSwitch.contentDescription =
+            autoSwitch.contentDescription = Lang.tr(
                 if (autoRebuildRunning) "Auto rebuild sedang berjalan"
                 else if (autoRebuildEnabled) "Auto rebuild aktif"
                 else "Auto rebuild nonaktif"
+            )
             autoSwitch.setOnCheckedChangeListener { _, checked ->
                 if (checked != autoRebuildEnabled) toggleAutoRebuild(checked)
             }
@@ -1440,7 +2161,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showAddConfirmDialog(candidate: AddCandidate, priorRejected: List<String>) {
-        val input = EditText(this).apply {
+        val input = TrEditText(this).apply {
             setText(candidate.targetPath)
             hint = "player_one/namafile.ydd"
             setSingleLine(true)
@@ -1718,7 +2439,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        val body = TextView(this).apply {
+        val body = TrTextView(this).apply {
             text = message
             textSize = 14f
             setTextColor(Color.rgb(242, 243, 247))
@@ -1867,7 +2588,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun statusChip(label: String, bg: Int, fg: Int) = TextView(this).apply {
+    private fun statusChip(label: String, bg: Int, fg: Int) = TrTextView(this).apply {
         text = label
         textSize = 9.5f
         typeface = Typeface.DEFAULT_BOLD
@@ -1885,16 +2606,16 @@ class MainActivity : ComponentActivity() {
             background = roundedBg(Color.rgb(26, 30, 40), 16, Color.rgb(38, 44, 58))
             setPadding(dp(20), dp(26), dp(20), dp(26))
         }
-        card.addView(TextView(this).apply {
+        card.addView(TrTextView(this).apply {
             text = icon; textSize = 30f; gravity = Gravity.CENTER
             setTextColor(Color.rgb(124, 58, 237))
         })
-        card.addView(TextView(this).apply {
+        card.addView(TrTextView(this).apply {
             text = title; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, dp(4))
         })
-        card.addView(TextView(this).apply {
+        card.addView(TrTextView(this).apply {
             text = hint; textSize = 12.5f
             setTextColor(Color.rgb(139, 148, 167)); gravity = Gravity.CENTER
         })
@@ -1961,7 +2682,7 @@ class MainActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(54)
             ).apply { topMargin = dp(10); bottomMargin = dp(8) })
         } else if (filtered.size > 200) {
-            entriesContainer.addView(TextView(this).apply {
+            entriesContainer.addView(TrTextView(this).apply {
                 text = "Menampilkan semua ${filtered.size} entry di folder ini."
                 textSize = 12f
                 setTextColor(Color.rgb(139, 148, 167))
@@ -2009,7 +2730,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         val (glyph, iconBg) = entryIcon(name, kind)
-        card.addView(TextView(this).apply {
+        card.addView(TrTextView(this).apply {
             text = glyph
             textSize = if (glyph.length > 1) 13f else 17f
             typeface = Typeface.DEFAULT_BOLD
@@ -2020,7 +2741,7 @@ class MainActivity : ComponentActivity() {
         }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(11) })
 
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(TextView(this).apply {
+        texts.addView(TrTextView(this).apply {
             text = name
             textSize = 14.5f
             typeface = Typeface.DEFAULT_BOLD
@@ -2047,7 +2768,7 @@ class MainActivity : ComponentActivity() {
             else -> entryTypeLabel(name, kind) + " · " +
                 formatSize(if (entry!!.uncompressedSize > 0L) entry.uncompressedSize else entry.storedSize)
         }
-        texts.addView(TextView(this).apply {
+        texts.addView(TrTextView(this).apply {
             text = subText
             textSize = 12f
             setTextColor(Color.rgb(139, 148, 167))
@@ -2060,7 +2781,7 @@ class MainActivity : ComponentActivity() {
             deleted -> card.addView(statusChip("DIHAPUS", Color.rgb(69, 10, 10), Color.rgb(252, 165, 165)))
             isNew -> card.addView(statusChip("BARU", Color.rgb(20, 83, 45), Color.rgb(134, 239, 172)))
             replaced -> card.addView(statusChip("DIUBAH", Color.rgb(69, 26, 3), Color.rgb(253, 186, 116)))
-            kind == RpfEntryKind.DIRECTORY || isRpf || isXml -> card.addView(TextView(this).apply {
+            kind == RpfEntryKind.DIRECTORY || isRpf || isXml -> card.addView(TrTextView(this).apply {
                 text = "›"; textSize = 20f
                 setTextColor(Color.rgb(100, 116, 139))
                 gravity = Gravity.CENTER
@@ -2196,7 +2917,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
-        container.addView(TextView(this).apply {
+        container.addView(TrTextView(this).apply {
             text = entry.displayPath
             textSize = 12f
             setTextColor(Color.rgb(139, 148, 167))
@@ -2219,7 +2940,7 @@ class MainActivity : ComponentActivity() {
                     option.action()
                 }
             }
-            row.addView(TextView(this).apply {
+            row.addView(TrTextView(this).apply {
                 text = option.icon
                 textSize = 16f
                 gravity = Gravity.CENTER
@@ -2228,7 +2949,7 @@ class MainActivity : ComponentActivity() {
                     else Color.rgb(167, 139, 250)
                 )
             }, LinearLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.WRAP_CONTENT))
-            row.addView(TextView(this).apply {
+            row.addView(TrTextView(this).apply {
                 // Keterangan teks tiap simbol, selalu terbaca di latar gelap.
                 text = option.label
                 textSize = 15f
@@ -3317,7 +4038,7 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshStatus() {
         val count = stagedReplacements.size + stagedAdditions.size + stagedDeletions.size
-        info.text = "${info.text.toString().substringBefore("\nPerubahan:")}\nPerubahan: $count (replace ${stagedReplacements.size}, add ${stagedAdditions.size}, delete ${stagedDeletions.size})"
+        info.text = "${info.text.toString().substringBefore("\nPerubahan:").substringBefore("\nChanges:")}\nPerubahan: $count (replace ${stagedReplacements.size}, add ${stagedAdditions.size}, delete ${stagedDeletions.size})"
     }
 
     private fun queryName(uri: Uri): String {
@@ -3350,7 +4071,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    private fun toast(message: String) = showToastRaw(Lang.tr(message))
+
+    /** Tampilkan toast persis apa adanya; toast lama dibatalkan dulu
+     *  agar pesan tidak antre dalam bahasa sebelumnya. */
+    private fun showToastRaw(message: String) {
+        activeToast?.cancel()
+        activeToast = Toast.makeText(this, message, Toast.LENGTH_LONG).also { it.show() }
+    }
 
     override fun onDestroy() {
         worker.shutdown()
