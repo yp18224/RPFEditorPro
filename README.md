@@ -25,6 +25,15 @@ langsung dari HP, tanpa PC.
 - Pencarian file, breadcrumb folder, dan keterangan teks pada semua tombol
 - Pilihan bahasa Indonesia/English (ID/EN) yang tersimpan dan langsung
   mengganti seluruh teks tampilan tanpa restart
+- Editor isi `.ytd`: lihat daftar tekstur beserta pratinjaunya, ekstrak
+  DDS/PNG, replace tekstur dari DDS atau PNG/JPG, dan tambah tekstur
+  baru, termasuk tekstur ASTC versi Android (ekstrak/replace dari DDS
+  ASTC)
+- Buat folder baru di dalam RPF, termasuk folder kosong dan di dalam
+  nested RPF
+- Tambah folder langsung dari penyimpanan: seluruh file dan subfolder
+  di dalamnya masuk ke RPF dengan struktur yang sama, tersimpan sekali
+  rebuild
 
 ## Cara pakai
 
@@ -35,6 +44,11 @@ langsung dari HP, tanpa PC.
    file-file pengganti sekaligus, periksa ringkasan konfirmasi, lalu
    tekan **TERAPKAN**.
 5. Ketuk file `.xml`/`.meta` untuk mengeditnya langsung.
+6. Ketuk file `.ytd` untuk membuka isi teksturnya, lalu ekstrak,
+   replace, atau tambah tekstur dan tekan **Simpan**.
+7. Tekan **Buat folder baru** untuk membuat folder kosong, atau
+   **Tambah folder dari penyimpanan** untuk memasukkan satu folder
+   beserta seluruh isinya ke dalam RPF.
 
 ## Penting
 
@@ -49,7 +63,7 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.6.5 — pilihan bahasa Indonesia/English (ID/EN) yang tersimpan dan
-langsung mengganti seluruh teks tampilan tanpa restart.
+v0.6.6 — editor isi `.ytd` termasuk tekstur ASTC, buat folder baru, dan
+tambah folder langsung dari penyimpanan beserta seluruh isinya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.6.5
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.6.6
