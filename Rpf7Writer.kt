@@ -293,6 +293,12 @@ object Rpf7Writer {
         var cursor = dataStart
         for (node in flat) {
             if (node.directory) continue
+            // v0.6.7: pertahankan alignment offset asli entry (cap 64KB).
+            // File streaming seperti video Bink (.bik) di update.rpf bisa
+            // berada di kelipatan 2048/4096+; menurunkannya ke 512 saat
+            // rebuild diduga memicu '[bink1] frame decode failed'.
+            val align = preservedAlignment(node.original?.dataOffset ?: 0L)
+            cursor = alignUp(cursor, align)
             node.outputOffset = cursor
             val old = node.original
             val replacement = node.replacement
@@ -510,6 +516,17 @@ object Rpf7Writer {
     }
 
     private fun align512(value: Long): Long = (value + BLOCK - 1L) and (BLOCK - 1L).inv()
+
+    /** Alignment terbesar (pangkat dua, maks 64KB, min 512) yang membagi offset asli. */
+    internal fun preservedAlignment(originalOffset: Long): Long {
+        if (originalOffset <= 0L) return BLOCK
+        var align = BLOCK
+        while (align < 65536L && originalOffset % (align * 2) == 0L) align *= 2
+        return align
+    }
+
+    private fun alignUp(value: Long, align: Long): Long =
+        if (align <= BLOCK) align512(value) else (value + align - 1L) and (align - 1L).inv()
 
     private fun putU16(b: ByteBuffer, value: Int) { require(value in 0..0xFFFF); b.putShort(value.toShort()) }
     private fun putU24(b: ByteBuffer, value: Long) {

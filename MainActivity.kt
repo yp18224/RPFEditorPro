@@ -134,7 +134,7 @@ internal object Lang {
         "Isi file XML" to "XML file contents",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.6.6" to "Version 0.6.6",
+        "Versi 0.6.7" to "Version 0.6.7",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -1474,13 +1474,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.6.6"
+            text = "0.6.7"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(196, 181, 253))
             background = roundedBg(Color.rgb(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.6.6"
+            contentDescription = "Versi 0.6.7"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
@@ -4854,6 +4854,76 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+    /**
+     * v0.6.7: tulis hasil rebuild ke file asli via SAF lalu verifikasi.
+     * - Hitung byte yang benar-benar tertulis; harus == ukuran rebuild.
+     *   Provider yang memotong tulisan terdeteksi di sini, bukan sukses palsu.
+     * - Ukuran sesudah tulis dibaca ulang beberapa kali (fstat bisa basi
+     *   sesaat setelah SAF menulis, penyebab error mppatches.rpf lama).
+     * - Error ukuran tidak cocok dibedakan dari error parse.
+     * Mengembalikan arsip hasil parse ulang file asli.
+     */
+    private fun writeRebuildToOriginalVerified(uri: Uri, temp: File, expectedSize: Long): Rpf7Archive {
+        var written = 0L
+        val out = contentResolver.openOutputStream(uri, "wt")
+            ?: throw IllegalStateException("Penyedia file tidak mengizinkan penulisan ke file asli.")
+        out.use { dst ->
+            FileInputStream(temp).use { src ->
+                val buf = ByteArray(1024 * 1024)
+                while (true) {
+                    val n = src.read(buf)
+                    if (n < 0) break
+                    dst.write(buf, 0, n)
+                    written += n
+                }
+            }
+            dst.flush()
+        }
+        if (written != expectedSize) {
+            throw IllegalStateException(
+                "Verifikasi ukuran gagal: hanya $written dari $expectedSize byte hasil rebuild " +
+                    "yang tertulis ke file asli (penulisan terpotong oleh penyedia file). " +
+                    "Hasil rebuild utuh dipertahankan di cache: ${temp.absolutePath}"
+            )
+        }
+        var lastSeenSize = -1L
+        var parseError: Throwable? = null
+        repeat(5) { attempt ->
+            try {
+                val parsed = contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                    lastSeenSize = try { Os.fstat(pfd.fileDescriptor).st_size } catch (_: Throwable) { -1L }
+                    // Parse memakai ukuran rebuild yang sudah terbukti tertulis,
+                    // bukan fstat yang mungkin masih basi.
+                    Rpf7Archive.parse(pfd, expectedSize)
+                }
+                if (parsed != null && (lastSeenSize == expectedSize || attempt == 4)) return parsed
+                if (parsed != null && lastSeenSize != expectedSize) {
+                    // fstat masih basi tapi isi ter-parse utuh: beri kesempatan
+                    // fstat menyusul; pada percobaan terakhir hasil parse diterima.
+                    parseError = null
+                }
+            } catch (e: Throwable) {
+                parseError = e
+            }
+            if (attempt < 4) Thread.sleep(300)
+        }
+        if (lastSeenSize in 0 until expectedSize) {
+            throw IllegalStateException(
+                "Verifikasi ukuran gagal: file asli terbaca $lastSeenSize byte, " +
+                    "seharusnya $expectedSize byte hasil rebuild (penulisan kemungkinan terpotong). " +
+                    "Hasil rebuild utuh dipertahankan di cache: ${temp.absolutePath}",
+                parseError
+            )
+        }
+        throw IllegalStateException(
+            "Verifikasi isi gagal: ukuran file asli cocok ($expectedSize byte) " +
+                "tetapi hasil parse ulang gagal: ${parseError?.message}. " +
+                "Hasil rebuild utuh dipertahankan di cache: ${temp.absolutePath}",
+            parseError
+        )
+    }
+
     private fun saveChangesInPlace() {
         if (blockedByAutoRebuild()) return
         if (currentArchiveFile != null) return saveChangesToParent()
@@ -4867,6 +4937,7 @@ class MainActivity : ComponentActivity() {
         showProgress("Menyimpan perubahan…")
         worker.execute {
             val temp = File(cacheDir, "rpf_inplace_${System.nanoTime()}.tmp")
+            var writeStarted = false
             try {
                 val input = contentResolver.openFileDescriptor(sourceUri, "r")
                     ?: throw IllegalStateException("Arsip sumber tidak dapat dibaca.")
@@ -4877,16 +4948,10 @@ class MainActivity : ComponentActivity() {
                         Rpf7Writer.rebuild(src, parsed, dst, replacementsSnapshot, additionsSnapshot, deletionsSnapshot, newFoldersSnapshot)
                     }
                 }
-                contentResolver.openOutputStream(sourceUri, "wt")?.use { out ->
-                    FileInputStream(temp).use { inputFile -> inputFile.copyTo(out, 1024 * 1024) }
-                } ?: throw IllegalStateException("Penyedia file tidak mengizinkan penulisan. File asli belum ditimpa; hasil rebuild dibuang.")
-                // Parse ulang file yang baru ditulis supaya metadata
-                // (offset/ukuran entry, termasuk nested .rpf) sesuai
-                // dengan isi file sekarang untuk edit berikutnya.
-                val reparsed = contentResolver.openFileDescriptor(sourceUri, "r")?.use { pfd ->
-                    val len = try { Os.fstat(pfd.fileDescriptor).st_size } catch (_: Throwable) { result.outputBytes }
-                    Rpf7Archive.parse(pfd, if (len > 0L) len else result.outputBytes)
-                }
+                writeStarted = true
+                // Tulis + verifikasi byte tertulis & parse ulang (v0.6.7).
+                val reparsed = writeRebuildToOriginalVerified(sourceUri, temp, result.outputBytes)
+                writeStarted = false // sukses terverifikasi: temp boleh dihapus
                 runOnUiThread {
                     hideProgress()
                     stagedReplacements.clear()
@@ -4907,11 +4972,20 @@ class MainActivity : ComponentActivity() {
             } catch (e: Throwable) {
                 runOnUiThread {
                     hideProgress()
-                    info.text = describeError("Simpan gagal", e)
+                    info.text = describeError(
+                        if (writeStarted) "Simpan gagal saat menulis/memverifikasi file asli. " +
+                            "Hasil rebuild TIDAK dihapus, tersimpan di cache: " +
+                            temp.absolutePath + " (${formatSize(temp.length())}). " +
+                            "Perubahan tetap disiapkan; buka ulang file RPF untuk memeriksa isinya"
+                        else "Simpan gagal",
+                        e
+                    )
                     toast(describeError("Simpan gagal. File asli mungkin tidak dapat ditulis", e))
                 }
             } finally {
-                temp.delete()
+                // v0.6.7: bila penulisan sudah dimulai dan verifikasi gagal,
+                // hasil rebuild dipertahankan di cache untuk pemulihan.
+                if (!writeStarted) temp.delete()
             }
         }
     }
@@ -5189,22 +5263,9 @@ class MainActivity : ComponentActivity() {
                 // lengkap dan ter-validasi parse di cache.
                 progress("Auto rebuild: menulis ke file asli… Jangan tutup aplikasi.")
                 writeStarted = true
-                contentResolver.openOutputStream(topUri, "wt")?.use { out ->
-                    FileInputStream(rebuiltTop).use { inputFile ->
-                        inputFile.copyTo(out, 1024 * 1024)
-                    }
-                } ?: throw IllegalStateException(
-                    "Penyedia file tidak mengizinkan penulisan ke file asli."
-                )
-
-                // Verifikasi: parse ulang file asli yang baru ditulis.
+                // Tulis + verifikasi byte tertulis, fstat retry, parse ulang (v0.6.7).
                 progress("Auto rebuild: memverifikasi file asli… Jangan tutup aplikasi.")
-                val verifiedTop = contentResolver.openFileDescriptor(topUri, "r")?.use { pfd ->
-                    val len = try {
-                        Os.fstat(pfd.fileDescriptor).st_size
-                    } catch (_: Throwable) { finalSize }
-                    Rpf7Archive.parse(pfd, if (len > 0L) len else finalSize)
-                } ?: throw IllegalStateException("File asli tidak dapat dibuka ulang untuk verifikasi.")
+                val verifiedTop = writeRebuildToOriginalVerified(topUri, rebuiltTop, finalSize)
 
                 // Buka ulang rantai nested dari file asli yang baru,
                 // supaya metadata semua level segar dan user kembali
