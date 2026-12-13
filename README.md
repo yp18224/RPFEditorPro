@@ -34,6 +34,11 @@ langsung dari HP, tanpa PC.
 - Tambah folder langsung dari penyimpanan: seluruh file dan subfolder
   di dalamnya masuk ke RPF dengan struktur yang sama, tersimpan sekali
   rebuild
+- Penulisan hasil rebuild ke file asli diverifikasi byte demi byte;
+  tulisan yang terpotong dilaporkan gagal dan hasil rebuild dipertahankan
+  di cache, bukan dianggap berhasil
+- Alignment posisi file streaming seperti video loading `bik_1`
+  dipertahankan seperti aslinya saat rebuild
 
 ## Cara pakai
 
@@ -63,7 +68,9 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.6.6 — editor isi `.ytd` termasuk tekstur ASTC, buat folder baru, dan
-tambah folder langsung dari penyimpanan beserta seluruh isinya.
+v0.6.7 — perbaikan keamanan rebuild: penulisan ke file asli diverifikasi
+byte demi byte dengan hasil rebuild dipertahankan di cache bila gagal,
+dan alignment file streaming seperti video loading `bik_1` dipertahankan
+seperti aslinya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.6.6
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.6.7
