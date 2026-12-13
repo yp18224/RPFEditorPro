@@ -24,7 +24,8 @@ data class Rpf7Entry(
     val encrypted: Boolean = false,
     val encryptionType: Long = 0L,
     val systemFlags: Long = 0L,
-    val graphicsFlags: Long = 0L
+    val graphicsFlags: Long = 0L,
+    val nameOffset: Long = -1L
 ) {
     val displayPath: String get() = if (path.isEmpty()) name else "$path/$name"
     val isCompressed: Boolean get() = kind == RpfEntryKind.BINARY && storedSize != 0L
@@ -97,7 +98,8 @@ data class Rpf7Archive(
                             name = readName(names, nameOffset, allowEmpty = i == 0),
                             kind = RpfEntryKind.DIRECTORY,
                             firstChild = childIndex,
-                            childCount = childCount
+                            childCount = childCount,
+                            nameOffset = nameOffset
                         )
                     }
                     (second and 0x80000000L) == 0L -> {
@@ -122,7 +124,8 @@ data class Rpf7Archive(
                             storedSize = compressedSize,
                             uncompressedSize = rawSize,
                             encrypted = encryptionType != 0L,
-                            encryptionType = encryptionType
+                            encryptionType = encryptionType,
+                            nameOffset = nameOffset.toLong()
                         )
                     }
                     else -> {
@@ -154,7 +157,8 @@ data class Rpf7Archive(
                   storedSize = resourceSize,
                   systemFlags = systemFlags,
                   graphicsFlags = graphicsFlags,
-                  encrypted = (systemFlags ushr 28) == 9L || (graphicsFlags ushr 28) == 9L
+                  encrypted = (systemFlags ushr 28) == 9L || (graphicsFlags ushr 28) == 9L,
+                  nameOffset = nameOffset.toLong()
               )
                     }
                 }

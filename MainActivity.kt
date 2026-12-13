@@ -134,7 +134,7 @@ internal object Lang {
         "Isi file XML" to "XML file contents",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.6.7" to "Version 0.6.7",
+        "Versi 0.7.4" to "Version 0.7.4",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -275,7 +275,10 @@ internal object Lang {
         "Tekstur diekstrak." to "Texture extracted.",
         "Ekstrak tekstur gagal" to "Texture extraction failed",
         "Tidak dapat membuka isi .ytd" to "Could not open .ytd contents",
-        "Gagal menyiapkan file .ytd" to "Failed to prepare the .ytd file"
+        "Gagal menyiapkan file .ytd" to "Failed to prepare the .ytd file",
+        "dikonversi PC→Android" to "converted PC→Android",
+        "Tekstur dikonversi PC→Android (ASTC)." to
+            "Texture converted PC→Android (ASTC)."
     )
 
     // Frasa kalimat (termasuk potongan template dengan nilai dinamis);
@@ -285,6 +288,10 @@ internal object Lang {
     }
 
     private val phrases = listOf(
+        " file .ytd dikonversi PC→Android (format DXT PC diubah ke ASTC Android)." to
+            " .ytd file(s) converted PC→Android (PC DXT format changed to Android ASTC).",
+        " dikonversi PC→Android (format DXT PC diubah ke ASTC Android)." to
+            " converted PC→Android (PC DXT format changed to Android ASTC).",
         "SIMPAN PERUBAHAN (TIMPA RPF INI)" to "SAVE CHANGES (OVERWRITE THIS RPF)",
         "SIMPAN KE ARSIP INDUK" to "SAVE TO PARENT ARCHIVE",
         "Arsip ini berisi payload terenkripsi AES/NG. Payload itu dipertahankan apa adanya (tidak didekripsi), hanya file yang kamu ubah yang ditulis ulang. Wajib buat cadangan dan uji hasilnya di game." to
@@ -423,6 +430,15 @@ internal object Lang {
         " Jangan tutup aplikasi." to " Do not close the app.",
         "Ekstraksi selesai: " to "Extraction finished: ",
         "Menyiapkan " to "Preparing ",
+        "Mengonversi file " to "Converting file ",
+        "Menyiapkan file " to "Preparing file ",
+        "Memeriksa dan mengonversi file " to "Checking and converting file ",
+        " dari " to " of ",
+        "Menyiapkan folder dari penyimpanan…" to "Preparing folder from storage…",
+        "Memeriksa format .ytd (konversi PC ke Android bila perlu)…" to
+            "Checking .ytd format (converting PC to Android if needed)…",
+        "Mengonversi .ytd PC ke Android…" to "Converting PC .ytd to Android…",
+        "Menyiapkan file pengganti…" to "Preparing replacement file…",
         " file untuk ditambahkan ke " to " file(s) to add to ",
         " file untuk replace/tambah banyak file…" to
             " file(s) for batch replace/add…",
@@ -1158,6 +1174,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var addButton: TextView
     private lateinit var progressOverlay: FrameLayout
     private lateinit var progressText: TextView
+    private lateinit var progressDetail: TextView
+    private lateinit var progressBar: ProgressBar
     private lateinit var editorContainer: LinearLayout
     private lateinit var editorTitle: TextView
     private lateinit var editorPath: TextView
@@ -1268,18 +1286,47 @@ class MainActivity : ComponentActivity() {
                     return@stageUri
                 }
             }
-            val oldStaged = stagedReplacements.put(entry.displayPath, file)
-            if (oldStaged != null && oldStaged != file) oldStaged.delete()
-            stagedDeletions.remove(entry.displayPath)
-            if (autoRebuildEnabled) {
-                info.text = "Replace diterima: ${entry.displayPath}. Auto rebuild dimulai…"
-                refreshStatus()
-                renderEntries()
-                renderActions()
-                maybeAutoSave()
-            } else {
-                refreshStatus()
-                toast("Replace disiapkan: ${entry.displayPath}. Tekan " + saveLabel() + " untuk menerapkan.")
+            // v0.6.8: .ytd PC dikonversi ke format Android bila perlu,
+            // di worker thread sebelum di-stage.
+            showPrepareProgress("Mengonversi .ytd PC ke Android…", 1, 1, entry.name)
+            worker.execute {
+                val converted = try {
+                    convertYtdIfNeeded(file, entry)
+                } catch (e: Throwable) {
+                    file.delete()
+                    runOnUiThread {
+                        hideProgress()
+                        toast(describeError("Konversi .ytd PC ke Android gagal", e))
+                    }
+                    return@execute
+                }
+                runOnUiThread {
+                    hideProgress()
+                    if (autoRebuildRunning) {
+                        converted.first.delete()
+                        toast("Rebuild berjalan, tunggu sampai selesai…")
+                        return@runOnUiThread
+                    }
+                    val stagedFile = converted.first
+                    val note = if (converted.second) {
+                        " " + entry.name +
+                            " dikonversi PC→Android (format DXT PC diubah ke ASTC Android)."
+                    } else ""
+                    val oldStaged = stagedReplacements.put(entry.displayPath, stagedFile)
+                    if (oldStaged != null && oldStaged != stagedFile) oldStaged.delete()
+                    stagedDeletions.remove(entry.displayPath)
+                    if (autoRebuildEnabled) {
+                        info.text = "Replace diterima: ${entry.displayPath}.$note Auto rebuild dimulai…"
+                        if (converted.second) toast(note.trim())
+                        refreshStatus()
+                        renderEntries()
+                        renderActions()
+                        maybeAutoSave()
+                    } else {
+                        refreshStatus()
+                        toast("Replace disiapkan: ${entry.displayPath}.$note Tekan " + saveLabel() + " untuk menerapkan.")
+                    }
+                }
             }
         }
     }
@@ -1474,13 +1521,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.6.7"
+            text = "0.7.4"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(196, 181, 253))
             background = roundedBg(Color.rgb(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.6.7"
+            contentDescription = "Versi 0.7.4"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
@@ -1815,9 +1862,29 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(24), dp(22), dp(24), dp(18))
             addView(ProgressBar(this@MainActivity).apply {
                 isIndeterminate = true
-                contentDescription = "Rebuild berjalan"
+                contentDescription = "Proses berjalan"
             })
             addView(progressText)
+            progressDetail = TrTextView(this@MainActivity).apply {
+                textSize = 13f
+                setTextColor(Color.rgb(139, 148, 167))
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(2), dp(8), dp(6))
+                visibility = View.GONE
+            }
+            addView(progressDetail)
+            progressBar = ProgressBar(
+                this@MainActivity, null, android.R.attr.progressBarStyleHorizontal
+            ).apply {
+                isIndeterminate = false
+                max = 100
+                progress = 0
+                visibility = View.GONE
+                contentDescription = "Progres penyiapan file"
+            }
+            addView(progressBar, LinearLayout.LayoutParams(
+                dp(240), ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
             addView(TextView(this@MainActivity).apply {
                 text = "Jangan tutup aplikasi."
                 textSize = 12f
@@ -1830,12 +1897,12 @@ class MainActivity : ComponentActivity() {
             visibility = View.GONE
             isClickable = true
             isFocusable = true
-            contentDescription = "Rebuild berjalan, tunggu sampai selesai"
+            contentDescription = "Proses berjalan, tunggu sampai selesai"
             addView(progressCard, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER
             ).apply { marginStart = dp(32); marginEnd = dp(32) })
-            setOnClickListener { toast("Rebuild berjalan, tunggu sampai selesai…") }
+            setOnClickListener { toast("Proses berjalan, tunggu sampai selesai…") }
         }
 
         val root = FrameLayout(this).apply {
@@ -2082,11 +2149,48 @@ class MainActivity : ComponentActivity() {
     private fun showProgress(message: String) {
         if (!::progressOverlay.isInitialized) return
         progressText.text = message
+        if (::progressDetail.isInitialized) progressDetail.visibility = View.GONE
+        if (::progressBar.isInitialized) progressBar.visibility = View.GONE
         progressOverlay.visibility = View.VISIBLE
     }
 
     private fun hideProgress() {
         if (::progressOverlay.isInitialized) progressOverlay.visibility = View.GONE
+    }
+
+    /**
+     * Overlay loading penyiapan file (v0.7.2): spinner + tahap +
+     * progres "X dari Y" + nama file yang sedang diproses, memakai
+     * overlay yang sama dengan rebuild agar konsisten dan tidak bisa
+     * diketuk tembus. Aman dipanggil dari worker thread.
+     */
+    private fun showPrepareProgress(
+        stage: String,
+        current: Int,
+        total: Int,
+        fileName: String? = null
+    ) {
+        runOnUiThread {
+            if (!::progressOverlay.isInitialized) return@runOnUiThread
+            progressText.text = stage
+            if (::progressDetail.isInitialized) {
+                val count = if (total > 0) "$current dari $total" else ""
+                progressDetail.text = listOf(count, fileName ?: "")
+                    .filter { it.isNotEmpty() }.joinToString(" • ")
+                progressDetail.visibility =
+                    if (progressDetail.text.isEmpty()) View.GONE else View.VISIBLE
+            }
+            if (::progressBar.isInitialized) {
+                if (total > 0) {
+                    progressBar.max = total
+                    progressBar.progress = current.coerceIn(0, total)
+                    progressBar.visibility = View.VISIBLE
+                } else {
+                    progressBar.visibility = View.GONE
+                }
+            }
+            progressOverlay.visibility = View.VISIBLE
+        }
     }
 
     private fun renderBreadcrumb() {
@@ -2323,9 +2427,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private data class AddCandidate(
-        val file: File,
+        var file: File,
         val originalName: String,
-        val targetPath: String
+        val targetPath: String,
+        var convertedYtd: Boolean = false
     )
 
     private fun cleanFileName(raw: String): String {
@@ -2358,6 +2463,93 @@ class MainActivity : ComponentActivity() {
         }
         return cleanedSegments.joinToString("/")
     }
+
+    /**
+     * v0.6.8: konversi .ytd PC (DXT/ATI) ke format Android bila .ytd
+     * asli di arsip memakai ASTC/ETC/ATC. Harus dipanggil di worker
+     * thread. Mengembalikan (file akhir, dikonversi?). File masuk yang
+     * tidak ter-parse sebagai .ytd / asli tidak ter-parse dibiarkan
+     * apa adanya (perilaku lama); kegagalan konversi setelah terdeteksi
+     * dilempar agar replace ditolak dengan alasan jelas, bukan diam-diam
+     * memasang file PC yang membuat game crash.
+     */
+    private fun convertYtdIfNeeded(file: File, entry: Rpf7Entry?): Pair<File, Boolean> {
+        if (entry == null || entry.kind != RpfEntryKind.RESOURCE) return file to false
+        if (!entry.name.endsWith(".ytd", ignoreCase = true)) return file to false
+        val cap = 256L * 1024 * 1024
+        if (file.length() > cap || entry.storedSize > cap) return file to false
+        val incomingBytes = try { file.readBytes() } catch (_: Throwable) {
+            return file to false
+        }
+        // Parse awal: kegagalan tidak boleh ditelan diam-diam (v0.7.0).
+        val incomingParsed = try { YtdFile.parse(incomingBytes) } catch (e: Throwable) {
+            throw IllegalStateException(
+                "File .ytd masuk tidak dapat dibaca untuk konversi PC→Android: " +
+                    (e.message ?: e.javaClass.simpleName) +
+                    " / Incoming .ytd could not be read for PC→Android conversion."
+            )
+        }
+        val incomingIsPc = incomingParsed.textures.any {
+            YtdConvert.isPcDecodable(it.format) && it.depth == 1
+        }
+        if (!incomingIsPc) return file to false
+        val nestedSource = currentArchiveFile
+        val topUri = selectedUri
+        val originalBytes = try {
+            val temp = File(cacheDir, "ytd_orig_${System.nanoTime()}.ytd")
+            try {
+                FileOutputStream(temp).use { out ->
+                    if (nestedSource != null) {
+                        ParcelFileDescriptor.open(
+                            nestedSource, ParcelFileDescriptor.MODE_READ_ONLY
+                        ).use { pfd -> Rpf7Archive.extractEntry(pfd, entry, out) }
+                    } else if (topUri != null) {
+                        (contentResolver.openFileDescriptor(topUri, "r")
+                            ?: throw IllegalStateException("Sumber arsip tidak dapat dibuka."))
+                            .use { pfd -> Rpf7Archive.extractEntry(pfd, entry, out) }
+                    } else {
+                        throw IllegalStateException("Sumber arsip tidak tersedia.")
+                    }
+                }
+                temp.readBytes()
+            } finally { temp.delete() }
+        } catch (e: Throwable) {
+            // v0.7.0: .ytd PC terdeteksi tetapi asli gagal diekstrak
+            // (mis. sumber nested salah) -> tolak dengan alasan jelas,
+            // jangan pasang file PC diam-diam.
+            throw IllegalStateException(
+                "Konversi PC→Android gagal: file .ytd asli di arsip tidak " +
+                    "dapat diekstrak (${e.message ?: e.javaClass.simpleName}). " +
+                    "Replace dibatalkan agar file PC tidak terpasang apa adanya. " +
+                    "/ PC→Android conversion failed: original .ytd could not " +
+                    "be extracted; replace cancelled."
+            )
+        }
+        try { YtdFile.parse(originalBytes) } catch (e: Throwable) {
+            throw IllegalStateException(
+                "Konversi PC→Android gagal: file .ytd asli di arsip tidak " +
+                    "dapat dibaca (${e.message ?: e.javaClass.simpleName}). " +
+                    "Replace dibatalkan. / PC→Android conversion failed: " +
+                    "original .ytd could not be parsed; replace cancelled."
+            )
+        }
+        val result = YtdConvert.convertIfNeeded(incomingBytes, originalBytes)
+            ?: return file to false
+        val converted = File(
+            cacheDir,
+            "staged_${System.nanoTime()}_converted_" +
+                file.name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        )
+        converted.writeBytes(result.bytes)
+        file.delete()
+        return converted to true
+    }
+
+    private fun convertedNote(count: Int): String =
+        if (count > 0) {
+            " $count file .ytd dikonversi PC→Android " +
+                "(format DXT PC diubah ke ASTC Android)."
+        } else ""
 
     /**
      * Validasi satu file staged untuk ditambahkan ke [targetPath].
@@ -2424,10 +2616,15 @@ class MainActivity : ComponentActivity() {
         val picked = uris.map { uri -> uri to cleanFileName(queryName(uri)) }
         info.text = "Menyiapkan ${picked.size} file untuk ditambahkan ke " +
             (if (folder.isEmpty()) "folder utama arsip" else folder) + "…"
+        showPrepareProgress("Menyiapkan file…", 0, picked.size)
         worker.execute {
             val candidates = mutableListOf<AddCandidate>()
             val rejected = mutableListOf<String>()
-            for ((uri, originalName) in picked) {
+            for ((index, pair) in picked.withIndex()) {
+                val (uri, originalName) = pair
+                showPrepareProgress(
+                    "Menyiapkan file…", index + 1, picked.size, originalName
+                )
                 var staged: File? = null
                 try {
                     if (originalName.isBlank()) {
@@ -2454,6 +2651,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             runOnUiThread {
+                hideProgress()
                 when {
                     candidates.isEmpty() -> {
                         val summary = "Tambah file selesai: 0 ditambahkan, 0 replace, ${rejected.size} ditolak." +
@@ -2522,12 +2720,75 @@ class MainActivity : ComponentActivity() {
      * stagedReplacements di level arsip saat ini. Harus dipanggil di UI thread.
      * Duplikat nama yang sudah ada menjadi replace, bukan addition gagal.
      */
-    private fun applyAddCandidates(candidates: List<AddCandidate>, priorRejected: List<String>) {
+    private fun applyAddCandidates(
+        candidates: List<AddCandidate>,
+        priorRejected: List<String>,
+        conversionChecked: Boolean = false
+    ) {
         val parsed = archive
         if (parsed == null) {
             candidates.forEach { it.file.delete() }
             toast("Buka arsip terlebih dahulu.")
             return
+        }
+        if (!conversionChecked) {
+            // v0.6.8: kandidat yang menimpa .ytd asli dicek konversi
+            // PC->Android dulu di worker thread.
+            val needsCheck = candidates.any { candidate ->
+                candidate.targetPath.endsWith(".ytd", ignoreCase = true) &&
+                    parsed.entries.any {
+                        it.index != 0 && it.displayPath.equals(
+                            candidate.targetPath, ignoreCase = true
+                        )
+                    }
+            }
+            if (needsCheck) {
+                info.text = "Memeriksa format .ytd (konversi PC ke Android bila perlu)…"
+                showPrepareProgress(
+                    "Memeriksa dan mengonversi file…", 0, candidates.size
+                )
+                worker.execute {
+                    val conversionRejected = mutableListOf<String>()
+                    val kept = mutableListOf<AddCandidate>()
+                    for ((index, candidate) in candidates.withIndex()) {
+                        showPrepareProgress(
+                            "Memeriksa dan mengonversi file…",
+                            index + 1, candidates.size, candidate.originalName
+                        )
+                        val existing = parsed.entries.firstOrNull {
+                            it.index != 0 && it.displayPath.equals(
+                                candidate.targetPath, ignoreCase = true
+                            )
+                        }
+                        try {
+                            val converted = convertYtdIfNeeded(candidate.file, existing)
+                            candidate.file = converted.first
+                            candidate.convertedYtd = converted.second
+                            kept.add(candidate)
+                        } catch (e: Throwable) {
+                            candidate.file.delete()
+                            conversionRejected.add(
+                                "${candidate.originalName} ditolak: konversi .ytd " +
+                                    "PC ke Android gagal: " +
+                                    (e.message ?: e.javaClass.simpleName)
+                            )
+                        }
+                    }
+                    runOnUiThread {
+                        hideProgress()
+                        if (archive !== parsed) {
+                            kept.forEach { it.file.delete() }
+                            toast("Arsip berubah saat file disiapkan. Batch dibatalkan.")
+                        } else {
+                            applyAddCandidates(
+                                kept, priorRejected + conversionRejected,
+                                conversionChecked = true
+                            )
+                        }
+                    }
+                }
+                return
+            }
         }
         val rejected = priorRejected.toMutableList()
         // Hasil akhir per path tujuan (lowercase): file terakhir menang.
@@ -2598,7 +2859,9 @@ class MainActivity : ComponentActivity() {
         }
 
         val appliedCount = added + replaced
+        val convertedCount = appliedByKey.values.count { it.candidate.convertedYtd }
         val summary = "Tambah file selesai: $added ditambahkan, $replaced replace, ${rejected.size} ditolak." +
+            convertedNote(convertedCount) +
             when {
                 rejected.isNotEmpty() -> " " + rejected.joinToString(" ")
                 autoRebuildEnabled && appliedCount > 0 -> " Auto rebuild dimulai…"
@@ -2622,7 +2885,8 @@ class MainActivity : ComponentActivity() {
         val originalName: String,
         val targetPath: String,
         val isReplace: Boolean,
-        val note: String?
+        val note: String?,
+        val convertedYtd: Boolean = false
     )
 
     private fun launchBatchFiles() {
@@ -2654,6 +2918,7 @@ class MainActivity : ComponentActivity() {
         val stagedAdditionPaths = stagedAdditions.keys.toList()
         val picked = uris.map { uri -> uri to cleanFileName(queryName(uri)) }
         info.text = "Menyiapkan ${picked.size} file untuk replace/tambah banyak file…"
+        showPrepareProgress("Menyiapkan file…", 0, picked.size)
         worker.execute {
             val plan = mutableListOf<BatchPlanItem>()
             val skipped = mutableListOf<String>()
@@ -2663,6 +2928,9 @@ class MainActivity : ComponentActivity() {
                 lastIndexByName[name.lowercase(Locale.US)] = index
             }
             picked.forEachIndexed { index, (uri, originalName) ->
+                showPrepareProgress(
+                    "Menyiapkan file…", index + 1, picked.size, originalName
+                )
                 var staged: File? = null
                 try {
                     if (originalName.isBlank()) {
@@ -2691,13 +2959,29 @@ class MainActivity : ComponentActivity() {
                         staged.delete()
                         return@forEachIndexed
                     }
+                    showPrepareProgress(
+                        "Mengonversi file…", index + 1, picked.size, originalName
+                    )
+                    // v0.6.8: konversi .ytd PC->Android untuk replace.
+                    val targetEntry = if (decision.action == "REPLACE") {
+                        parsed.entries.firstOrNull {
+                            it.index != 0 && it.displayPath.equals(
+                                decision.targetPath, ignoreCase = true
+                            )
+                        }
+                    } else null
+                    val converted = convertYtdIfNeeded(staged, targetEntry)
                     plan.add(
                         BatchPlanItem(
-                            file = staged,
+                            file = converted.first,
                             originalName = originalName,
                             targetPath = decision.targetPath,
                             isReplace = decision.action == "REPLACE",
-                            note = decision.reason
+                            note = listOfNotNull(
+                                decision.reason,
+                                if (converted.second) "dikonversi PC→Android" else null
+                            ).joinToString("; ").ifEmpty { null },
+                            convertedYtd = converted.second
                         )
                     )
                 } catch (e: Throwable) {
@@ -2706,6 +2990,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             runOnUiThread {
+                hideProgress()
                 if (archive !== parsed) {
                     plan.forEach { it.file.delete() }
                     toast("Arsip berubah saat file disiapkan. Batch dibatalkan.")
@@ -2741,6 +3026,10 @@ class MainActivity : ComponentActivity() {
             }))
             append("\n\nDilewati ${skipped.size} file:\n")
             append(lines(skipped))
+            val convertedCount = plan.count { it.convertedYtd }
+            if (convertedCount > 0) {
+                append("\n" + convertedNote(convertedCount).trim())
+            }
             append(
                 "\n\nPencocokan berdasarkan nama file: nama sama di folder ini " +
                     "di-replace di sini, nama unik di folder lain di-replace di " +
@@ -2830,7 +3119,8 @@ class MainActivity : ComponentActivity() {
         }
         val applied = replaced + added
         val summary = "Batch selesai: $replaced replace, $added ditambah, " +
-            "${skipped.size + folderClashes} dilewati." + when {
+            "${skipped.size + folderClashes} dilewati." +
+            convertedNote(plan.count { it.convertedYtd }) + when {
                 applied == 0 -> ""
                 autoRebuildEnabled -> " Auto rebuild dimulai (satu kali untuk seluruh batch)…"
                 else -> " Tekan " + saveLabel() + " untuk menerapkan."
@@ -2853,7 +3143,8 @@ class MainActivity : ComponentActivity() {
         val file: File,
         val originalName: String,
         val targetPath: String,
-        val isReplace: Boolean
+        val isReplace: Boolean,
+        val convertedYtd: Boolean = false
     )
 
     private data class FolderImportPlan(
@@ -2883,6 +3174,7 @@ class MainActivity : ComponentActivity() {
         val stagedFolderKeys = stagedNewFolders
             .map { it.lowercase(Locale.US) }.toSet()
         info.text = "Menyiapkan folder dari penyimpanan…"
+        showPrepareProgress("Menyiapkan folder dari penyimpanan…", 0, 0)
         worker.execute {
             val maxFiles = 2000
             val maxBytes = 2_147_483_648L // 2 GiB total per impor folder
@@ -3030,6 +3322,9 @@ class MainActivity : ComponentActivity() {
                                     )
                                     continue
                                 }
+                                showPrepareProgress(
+                                    "Menyiapkan file…", fileCount, 0, name
+                                )
                                 var staged: File? = null
                                 try {
                                     val childUri = DocumentsContract
@@ -3056,6 +3351,13 @@ class MainActivity : ComponentActivity() {
                                     }
                                     val canonical = existing?.displayPath
                                         ?: childTarget
+                                    showPrepareProgress(
+                                        "Mengonversi file…", fileCount, 0, name
+                                    )
+                                    // v0.6.8: konversi .ytd PC->Android.
+                                    val converted = convertYtdIfNeeded(
+                                        staged, existing
+                                    )
                                     val key = canonical.lowercase(Locale.US)
                                     val old = itemsByKey.remove(key)
                                     if (old != null) {
@@ -3067,10 +3369,11 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     itemsByKey[key] = FolderImportItem(
-                                        file = staged,
+                                        file = converted.first,
                                         originalName = name,
                                         targetPath = canonical,
-                                        isReplace = existing != null
+                                        isReplace = existing != null,
+                                        convertedYtd = converted.second
                                     )
                                 } catch (e: Throwable) {
                                     staged?.delete()
@@ -3097,6 +3400,7 @@ class MainActivity : ComponentActivity() {
                 totalBytes = totalBytes
             )
             runOnUiThread {
+                hideProgress()
                 when {
                     failure != null -> {
                         plan.items.forEach { it.file.delete() }
@@ -3139,6 +3443,10 @@ class MainActivity : ComponentActivity() {
                 "Replace $replaces file, tambah baru $additions file, " +
                     "dilewati ${plan.skipped.size} item."
             )
+            val convertedCount = plan.items.count { it.convertedYtd }
+            if (convertedCount > 0) {
+                append("\n" + convertedNote(convertedCount).trim())
+            }
             if (plan.skipped.isNotEmpty()) {
                 append("\n\nDilewati ${plan.skipped.size} file:\n")
                 append(lines(plan.skipped))
@@ -3243,7 +3551,8 @@ class MainActivity : ComponentActivity() {
         val applied = replaced + added + foldersCreated
         val summary = "Tambah folder selesai: $foldersCreated folder dibuat, " +
             "$added file baru, $replaced replace, " +
-            "${plan.skipped.size + folderClashes} dilewati." + when {
+            "${plan.skipped.size + folderClashes} dilewati." +
+            convertedNote(plan.items.count { it.convertedYtd }) + when {
                 applied == 0 -> ""
                 autoRebuildEnabled -> " Auto rebuild dimulai (satu kali untuk seluruh batch)…"
                 else -> " Tekan " + saveLabel() + " untuk menerapkan."
@@ -4393,7 +4702,41 @@ class MainActivity : ComponentActivity() {
         showProgress("Membuka ${tex.name}…")
         worker.execute {
             try {
-                val source = readTextureSource(uri, tex.format, Triple(tex.width, tex.height, tex.levels))
+                // v0.7.0: target ASTC di-encode ASTC asli block size
+                // sama (gambar PNG/JPG maupun DDS PC); target
+                // ETC/ATC tetap lewat A8R8G8B8 karena belum ada
+                // encoder-nya. Format PC tidak boleh masuk apa adanya.
+                val androidOpaque = YtdConvert.isAndroidOpaque(tex.format)
+                val astcTarget = YtdConvert.isAstc(tex.format)
+                val readTarget = when {
+                    astcTarget -> tex.format
+                    androidOpaque -> TexFormat.A8R8G8B8
+                    else -> tex.format
+                }
+                var source = readTextureSource(uri, readTarget, Triple(tex.width, tex.height, tex.levels))
+                var convertedTexture = false
+                if (androidOpaque && YtdConvert.isPcDecodable(source.format)) {
+                    source = (if (astcTarget) {
+                        YtdConvert.convertTextureToAstc(
+                            source, tex.format,
+                            Triple(tex.width, tex.height, tex.levels)
+                        )
+                    } else {
+                        YtdConvert.convertTextureToAndroid(source)
+                    }) ?: throw IllegalArgumentException(
+                        "Tekstur PC ini tidak dapat dikonversi ke format Android."
+                    )
+                    convertedTexture = true
+                } else if (astcTarget && source.format == tex.format &&
+                    YtdConvert.isPcDecodable(tex.format).not()
+                ) {
+                    // Gambar yang di-encode langsung ke ASTC asli.
+                    convertedTexture = false
+                } else if (androidOpaque && source.format == TexFormat.A8R8G8B8 &&
+                    tex.format != TexFormat.A8R8G8B8
+                ) {
+                    convertedTexture = true
+                }
                 val data = source.data
                 val effectiveLevels = source.levels
                 runOnUiThread {
@@ -4405,6 +4748,10 @@ class MainActivity : ComponentActivity() {
                         data.size == tex.data.size
                     if (!ytdDirty && sameSize) ytdInPlaceIndex = index
                     else ytdInPlaceIndex = -1
+                    if (source.width != tex.width ||
+                        source.height != tex.height ||
+                        source.format != tex.format
+                    ) tex.stride = 0
                     tex.width = source.width
                     tex.height = source.height
                     tex.depth = source.depth
@@ -4416,7 +4763,15 @@ class MainActivity : ComponentActivity() {
                     tex.data = data
                     ytdDirty = true
                     renderYtdTextures()
-                    toast("Tekstur diganti: ${tex.name}. Tekan Simpan untuk menerapkan.")
+                    toast(
+                        "Tekstur diganti: ${tex.name}." +
+                            if (convertedTexture) {
+                                " Tekstur dikonversi PC→Android (ASTC)." +
+                                    " Tekan Simpan untuk menerapkan."
+                            } else {
+                                " Tekan Simpan untuk menerapkan."
+                            }
+                    )
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
@@ -4469,7 +4824,27 @@ class MainActivity : ComponentActivity() {
         showProgress("Membuka $name…")
         worker.execute {
             try {
-                val source = readTextureSource(uri, null)
+                // v0.7.0: dictionary Android tidak boleh ditambah
+                // tekstur format PC; sumber PC/gambar menjadi ASTC
+                // dengan block size tekstur ASTC yang sudah ada.
+                val dictAstc = doc.textures.firstOrNull {
+                    YtdConvert.isAstc(it.format)
+                }?.format
+                val dictOpaque = doc.textures.any {
+                    YtdConvert.isAndroidOpaque(it.format)
+                }
+                var source = readTextureSource(uri, dictAstc)
+                var convertedTexture = false
+                if (dictOpaque && YtdConvert.isPcDecodable(source.format)) {
+                    source = (if (dictAstc != null) {
+                        YtdConvert.convertTextureToAstc(source, dictAstc)
+                    } else {
+                        YtdConvert.convertTextureToAndroid(source)
+                    }) ?: throw IllegalArgumentException(
+                        "Tekstur PC ini tidak dapat dikonversi ke format Android."
+                    )
+                    convertedTexture = true
+                }
                 runOnUiThread {
                     hideProgress()
                     ytdInPlaceIndex = -1
@@ -4477,6 +4852,10 @@ class MainActivity : ComponentActivity() {
                         it.name.equals(name, ignoreCase = true)
                     }
                     if (existing != null) {
+                        if (source.width != existing.width ||
+                            source.height != existing.height ||
+                            source.format != existing.format
+                        ) existing.stride = 0
                         existing.width = source.width
                         existing.height = source.height
                         existing.depth = source.depth
@@ -4498,6 +4877,9 @@ class MainActivity : ComponentActivity() {
                     }
                     ytdDirty = true
                     renderYtdTextures()
+                    if (convertedTexture) {
+                        toast("Tekstur dikonversi PC→Android (ASTC).")
+                    }
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
@@ -4809,6 +5191,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stageUri(uri: Uri, done: (File) -> Unit) {
+        showPrepareProgress("Menyiapkan file pengganti…", 0, 0)
         worker.execute {
             try {
                 val name = queryName(uri).replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
@@ -4820,7 +5203,10 @@ class MainActivity : ComponentActivity() {
                 } ?: throw IllegalStateException("File sumber tidak dapat dibaca.")
                 runOnUiThread { done(target) }
             } catch (e: Throwable) {
-                runOnUiThread { toast(describeError("Gagal menyiapkan file", e)) }
+                runOnUiThread {
+                    hideProgress()
+                    toast(describeError("Gagal menyiapkan file", e))
+                }
             }
         }
     }
