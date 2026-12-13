@@ -23,6 +23,8 @@ langsung dari HP, tanpa PC.
   terenkripsinya dipertahankan apa adanya saat rebuild
 - Auto rebuild: perubahan langsung tersimpan ke file aslinya
 - Pencarian file, breadcrumb folder, dan keterangan teks pada semua tombol
+- Pilihan bahasa Indonesia/English (ID/EN) yang tersimpan dan langsung
+  mengganti seluruh teks tampilan tanpa restart
 
 ## Cara pakai
 
@@ -47,7 +49,7 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.6.4 — dukungan add/replace resource `.ytd`, `.ymt`, `.ydd`, dan
-`.yft` di atas 16MB, dengan batas 1GB per file.
+v0.6.5 — pilihan bahasa Indonesia/English (ID/EN) yang tersimpan dan
+langsung mengganti seluruh teks tampilan tanpa restart.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.6.4
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.6.5
