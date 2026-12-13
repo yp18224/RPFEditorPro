@@ -39,6 +39,13 @@ langsung dari HP, tanpa PC.
   di cache, bukan dianggap berhasil
 - Alignment posisi file streaming seperti video loading `bik_1`
   dipertahankan seperti aslinya saat rebuild
+- Konversi otomatis `.ytd` PC (format DXT) ke ASTC Android saat
+  replace, jadi mod PC seperti tato Franklin bisa langsung dipakai di
+  GTA V versi Android
+- Indikator loading saat menyiapkan file, lengkap dengan progres
+  jumlah file yang sedang diproses
+- Perbaikan rebuild arsip nested kecil agar tetap terbaca game
+- Perbaikan crash PageMap overflow pada file hasil konversi
 
 ## Cara pakai
 
@@ -68,9 +75,9 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.6.7 — perbaikan keamanan rebuild: penulisan ke file asli diverifikasi
-byte demi byte dengan hasil rebuild dipertahankan di cache bila gagal,
-dan alignment file streaming seperti video loading `bik_1` dipertahankan
-seperti aslinya.
+v0.7.4 — konversi otomatis `.ytd` PC (DXT) ke ASTC Android saat
+replace sehingga mod PC seperti tato Franklin bisa dipakai, indikator
+loading penyiapan file dengan progres jumlah file, perbaikan rebuild
+arsip nested kecil, dan perbaikan crash PageMap overflow.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.6.7
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.4
