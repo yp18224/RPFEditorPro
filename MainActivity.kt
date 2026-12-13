@@ -8,7 +8,10 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.system.Os
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -22,6 +25,7 @@ import android.view.View
 import android.util.Xml
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.HorizontalScrollView
 import android.widget.ProgressBar
 import android.widget.Switch
@@ -36,6 +40,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import java.io.File
 import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.OutputStream
 import java.io.StringReader
 import java.io.PrintWriter
@@ -110,6 +115,17 @@ internal object Lang {
         "Berikutnya" to "Next",
         "Buka RPF" to "Open RPF",
         "＋ Tambah file" to "＋ Add file",
+        "＋ Tambah folder" to "＋ Add folder",
+        "Tambah folder" to "Add folder",
+        "＋ Buat folder baru" to "＋ Create new folder",
+        "Buat folder baru" to "Create new folder",
+        "▣ Tambah folder dari penyimpanan" to "▣ Add folder from storage",
+        "Tambah folder dari penyimpanan" to "Add folder from storage",
+        "Konfirmasi tambah folder" to "Confirm add folder",
+        "BUAT FOLDER" to "CREATE FOLDER",
+        "Nama folder" to "Folder name",
+        "Folder baru" to "New folder",
+        "Hapus folder baru" to "Remove new folder",
         "← Batal" to "← Cancel",
         "Cari file…" to "Search files…",
         "Cari file di folder ini" to "Search files in this folder",
@@ -118,7 +134,7 @@ internal object Lang {
         "Isi file XML" to "XML file contents",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.6.5" to "Version 0.6.5",
+        "Versi 0.6.6" to "Version 0.6.6",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -242,7 +258,24 @@ internal object Lang {
             "Rebuild running, wait until it finishes…",
         "Crash terakhir (diagnostik v11)" to "Last crash (v11 diagnostics)",
         "Arsip ini bukan arsip di dalam. Gunakan SIMPAN PERUBAHAN." to
-            "This is not a nested archive. Use SAVE CHANGES."
+            "This is not a nested archive. Use SAVE CHANGES.",
+        "Isi .ytd (tekstur)" to ".ytd contents (textures)",
+        "Buka isi .ytd (tekstur)" to "Open .ytd contents (textures)",
+        "＋ Tambah tekstur" to "＋ Add texture",
+        "⇩ Ekstrak DDS" to "⇩ Extract DDS",
+        "⇩ Ekstrak PNG" to "⇩ Extract PNG",
+        "⇄ Replace tekstur" to "⇄ Replace texture",
+        "Nama tekstur baru" to "New texture name",
+        "TAMBAHKAN TEKSTUR" to "ADD TEXTURE",
+        "Buang perubahan tekstur?" to "Discard texture changes?",
+        "TETAP EDIT TEKSTUR" to "KEEP EDITING TEXTURES",
+        "Tidak ada perubahan tekstur." to "No texture changes.",
+        "Pratinjau tidak tersedia untuk format ini." to
+            "Preview is not available for this format.",
+        "Tekstur diekstrak." to "Texture extracted.",
+        "Ekstrak tekstur gagal" to "Texture extraction failed",
+        "Tidak dapat membuka isi .ytd" to "Could not open .ytd contents",
+        "Gagal menyiapkan file .ytd" to "Failed to prepare the .ytd file"
     )
 
     // Frasa kalimat (termasuk potongan template dengan nilai dinamis);
@@ -342,6 +375,19 @@ internal object Lang {
         ". Ketuk untuk menu operasi." to ". Tap for the action menu.",
         "File baru " to "New file ",
         "Folder dibuka: " to "Folder opened: ",
+        "Folder baru dibuat di folder ini. Folder kosong tetap tersimpan saat perubahan disimpan." to
+            "The new folder is created in this folder. Empty folders are kept when changes are saved.",
+        "Nama folder tidak boleh kosong." to "Folder name must not be empty.",
+        "Nama folder tidak valid. Jangan gunakan / \\ : * ? \" < > | atau titik di akhir nama." to
+            "Invalid folder name. Do not use / \\ : * ? \" < > | or a dot at the end of the name.",
+        "Nama sudah dipakai file/folder lain di folder ini: " to
+            "That name is already used by another file/folder in this folder: ",
+        "Folder baru disiapkan: " to "New folder staged: ",
+        "Folder baru dihapus: " to "New folder removed: ",
+        ". Ketuk untuk membuka, tahan untuk menghapus folder baru." to
+            ". Tap to open, long-press to remove the new folder.",
+        "Tekan Tambah file atau Tambah folder untuk mengisi folder ini." to
+            "Press Add file or Add folder to fill this folder.",
         "RPF7 berhasil dibaca • " to "RPF7 read successfully • ",
         "Arsip di dalam dibuka • " to "Nested archive opened • ",
         "Kembali ke arsip induk • " to "Back to parent archive • ",
@@ -462,6 +508,51 @@ internal object Lang {
         "Rebuild gagal: " to "Rebuild failed: ",
         "Auto rebuild gagal, file asli tidak berubah: " to
             "Auto rebuild failed, the original file is unchanged: ",
+        "Menyiapkan folder " to "Preparing folder ",
+        " dari penyimpanan…" to " from storage…",
+        "Folder dipilih: " to "Selected folder: ",
+        "Tujuan di RPF: " to "Destination in RPF: ",
+        "Isi folder: " to "Folder contents: ",
+        " folder, " to " folder(s), ",
+        " file, total " to " file(s), total ",
+        "Replace " to "Replace ",
+        " file, tambah baru " to " file(s), add new ",
+        " file, dilewati " to " file(s), skipped ",
+        " item." to " item(s).",
+        "Tambah folder selesai: " to "Add folder finished: ",
+        " folder dibuat, " to " folder(s) created, ",
+        " file baru, " to " new file(s), ",
+        " dilewati." to " skipped.",
+        "Tambah folder dibatalkan, tidak ada perubahan." to
+            "Add folder cancelled, no changes made.",
+        "Tambah folder dibatalkan." to "Add folder cancelled.",
+        "Folder yang dipilih tidak dapat dibaca: " to
+            "The selected folder could not be read: ",
+        "Nama folder yang dipilih tidak valid." to
+            "The selected folder name is invalid.",
+        " sudah ada sebagai file, folder tidak dapat ditambahkan di situ." to
+            " already exists as a file; the folder cannot be added there.",
+        "Folder terlalu besar untuk ditambahkan sekaligus: " to
+            "Folder is too large to add at once: ",
+        " Batasnya " to " The limit is ",
+        " file dan total " to " files and ",
+        ". Tambahkan subfoldernya satu per satu." to
+            " total. Add its subfolders one by one.",
+        "Struktur folder terlalu dalam (lebih dari " to
+            "Folder structure is too deep (more than ",
+        " tingkat): " to " levels): ",
+        " sudah ada sebagai file di dalam RPF." to
+            " already exists as a file inside the RPF.",
+        " bentrok dengan folder di dalam RPF." to
+            " conflicts with a folder inside the RPF.",
+        " terenkripsi, replace belum didukung." to
+            " is encrypted; replacing it is not supported yet.",
+        "Tekan TERAPKAN: seluruh folder disimpan dengan SATU kali auto rebuild." to
+            "Press APPLY: the whole folder is saved with ONE auto rebuild.",
+        "Tekan TERAPKAN: seluruh folder disiapkan (DIUBAH/BARU), lalu tekan " to
+            "Press APPLY: the whole folder is staged (CHANGED/NEW), then press ",
+        "duplikat di dalam folder yang dipilih, yang terakhir yang dipakai." to
+            "duplicate inside the selected folder; the last one is used.",
         // Error parser/writer (Rpf7Archive/Rpf7Writer/RpfHeader)
         "Header RPF tidak lengkap atau ukuran file tidak valid: " to
             "Incomplete RPF header or invalid file size: ",
@@ -1077,6 +1168,18 @@ class MainActivity : ComponentActivity() {
     private var editorStagedPath: String? = null
     private var editorOriginalText: String = ""
     private var editorDecoded: XmlDecoded? = null
+    private lateinit var ytdContainer: LinearLayout
+    private lateinit var ytdTitle: TextView
+    private lateinit var ytdPath: TextView
+    private lateinit var ytdStatus: TextView
+    private lateinit var ytdListContainer: LinearLayout
+    private var ytdEntry: Rpf7Entry? = null
+    private var ytdStagedPath: String? = null
+    private var ytdDoc: YtdFile? = null
+    private var ytdDirty: Boolean = false
+    private var ytdInPlaceIndex: Int = -1
+    private var pendingYtdReplaceIndex: Int = -1
+    private var pendingYtdExtractBytes: ByteArray? = null
     private var searchQuery: String = ""
     private var suppressSearchCallback: Boolean = false
 
@@ -1096,7 +1199,8 @@ class MainActivity : ComponentActivity() {
         val parentEntryPath: String?,
         val stagedReplacements: LinkedHashMap<String, File>,
         val stagedAdditions: LinkedHashMap<String, File>,
-        val stagedDeletions: LinkedHashSet<String>
+        val stagedDeletions: LinkedHashSet<String>,
+        val stagedNewFolders: LinkedHashSet<String>
     )
     private var currentParentEntryPath: String? = null
     private val archiveStack = mutableListOf<ArchiveLevel>()
@@ -1105,11 +1209,14 @@ class MainActivity : ComponentActivity() {
     private var stagedReplacements = linkedMapOf<String, File>()
     private var stagedAdditions = linkedMapOf<String, File>()
     private var stagedDeletions = linkedSetOf<String>()
+    // Folder baru yang disiapkan (path penuh di level ini), boleh kosong.
+    private var stagedNewFolders = linkedSetOf<String>()
     private var pendingExtract: Rpf7Entry? = null
     private var pendingReplacement: Rpf7Entry? = null
     private var pendingAddFolder: String = ""
     private var pendingAddRename: Boolean = false
     private var pendingBatchFolder: String = ""
+    private var pendingImportFolder: String = ""
 
     // AUTO REBUILD (v5): replace/tambah/hapus langsung me-rebuild rantai
     // arsip (nested -> induk -> ... -> file asli) dan menimpa file asli
@@ -1132,6 +1239,7 @@ class MainActivity : ComponentActivity() {
             stagedReplacements.clear()
             stagedAdditions.clear()
             stagedDeletions.clear()
+            stagedNewFolders.clear()
             inspect(uri)
         }
     }
@@ -1200,6 +1308,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Tambah folder dari penyimpanan: pilih satu folder (mis. folder mod
+    // di dlcpacks), seluruh isi + subfoldernya dimasukkan ke folder RPF
+    // yang sedang dibuka dengan struktur dipertahankan.
+    private val chooseFolderTree =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null && !blockedByAutoRebuild()) {
+                handlePickedFolderTree(uri, pendingImportFolder)
+            }
+        }
+
     private val saveExtracted = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val source = selectedUri
         val nestedSource = currentArchiveFile
@@ -1218,6 +1336,41 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val chooseTextureReplace =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val index = pendingYtdReplaceIndex
+            if (uri != null && index >= 0 && !blockedByAutoRebuild()) {
+                applyTextureReplace(index, uri)
+            }
+        }
+
+    private val chooseTextureAdd =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null && !blockedByAutoRebuild()) {
+                promptAddTexture(uri)
+            }
+        }
+
+    private val saveTextureExtract =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+            val bytes = pendingYtdExtractBytes
+            pendingYtdExtractBytes = null
+            if (uri != null && bytes != null) {
+                worker.execute {
+                    try {
+                        val out = contentResolver.openOutputStream(uri, "wt")
+                            ?: throw IllegalStateException("File tujuan tidak dapat dibuat.")
+                        out.use { it.write(bytes) }
+                        runOnUiThread { toast("Tekstur diekstrak.") }
+                    } catch (e: Throwable) {
+                        runOnUiThread {
+                            toast(describeError("Ekstrak tekstur gagal", e))
+                        }
+                    }
+                }
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         installCrashHandler()
@@ -1233,6 +1386,13 @@ class MainActivity : ComponentActivity() {
                 ) {
                     if (blockedByAutoRebuild()) return
                     confirmCloseXmlEditor()
+                    return
+                }
+                if (::ytdContainer.isInitialized &&
+                    ytdContainer.visibility == View.VISIBLE
+                ) {
+                    if (blockedByAutoRebuild()) return
+                    confirmCloseYtdEditor()
                     return
                 }
                 if (blockedByAutoRebuild()) return
@@ -1314,13 +1474,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.6.5"
+            text = "0.6.6"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(196, 181, 253))
             background = roundedBg(Color.rgb(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.6.5"
+            contentDescription = "Versi 0.6.6"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
@@ -1574,6 +1734,72 @@ class MainActivity : ComponentActivity() {
         }, LinearLayout.LayoutParams(0, dp(52), 1f))
         editorContainer.addView(editorButtons)
 
+        // Editor isi .ytd (v15): daftar tekstur dengan pratinjau,
+        // ekstrak DDS/PNG, replace, dan tambah tekstur.
+        ytdContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(12))
+            setBackgroundColor(Color.rgb(17, 19, 24))
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+        }
+        val ytdHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        ytdHeader.addView(makeButton("← Batal", accent = false) {
+            confirmCloseYtdEditor()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply {
+            marginEnd = dp(10)
+        })
+        val ytdTitles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        ytdTitle = TrTextView(this).apply {
+            text = "Isi .ytd (tekstur)"
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        ytdPath = TrTextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.rgb(139, 148, 167))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+        }
+        ytdTitles.addView(ytdTitle)
+        ytdTitles.addView(ytdPath)
+        ytdHeader.addView(
+            ytdTitles,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        ytdHeader.addView(makeButton("Simpan", accent = true) {
+            saveYtdEditor()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply {
+            marginStart = dp(10)
+        })
+        ytdContainer.addView(ytdHeader)
+        ytdStatus = TrTextView(this).apply {
+            textSize = 12.5f
+            setTextColor(Color.rgb(154, 163, 178))
+            setPadding(0, dp(8), 0, 0)
+        }
+        ytdContainer.addView(ytdStatus)
+        ytdContainer.addView(makeButton("＋ Tambah tekstur", accent = true) {
+            if (!blockedByAutoRebuild()) chooseTextureAdd.launch(arrayOf("*/*"))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        ).apply { topMargin = dp(10) })
+        ytdListContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        ytdContainer.addView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(ytdListContainer)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
         // Overlay progres saat rebuild/simpan berjalan.
         progressText = TrTextView(this).apply {
             text = "Rebuild berjalan…"
@@ -1620,6 +1846,9 @@ class MainActivity : ComponentActivity() {
             addView(editorContainer, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             ))
+            addView(ytdContainer, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
             addView(progressOverlay, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             ))
@@ -1632,6 +1861,10 @@ class MainActivity : ComponentActivity() {
                 dp(16), dp(12) + insets.systemWindowInsetBottom
             )
             editorContainer.setPadding(
+                dp(16), dp(16) + insets.systemWindowInsetTop,
+                dp(16), dp(12) + insets.systemWindowInsetBottom
+            )
+            ytdContainer.setPadding(
                 dp(16), dp(16) + insets.systemWindowInsetTop,
                 dp(16), dp(12) + insets.systemWindowInsetBottom
             )
@@ -1654,7 +1887,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hasStagedChanges(): Boolean =
-        stagedReplacements.isNotEmpty() || stagedAdditions.isNotEmpty() || stagedDeletions.isNotEmpty()
+        stagedReplacements.isNotEmpty() || stagedAdditions.isNotEmpty() ||
+            stagedDeletions.isNotEmpty() || stagedNewFolders.isNotEmpty()
 
     private fun saveLabel(): String =
         if (currentArchiveFile != null) "SIMPAN KE ARSIP INDUK"
@@ -1761,6 +1995,9 @@ class MainActivity : ComponentActivity() {
         // Render ulang daftar/aksi agar contentDescription kartu ikut ganti.
         if (::entriesContainer.isInitialized) renderEntries()
         if (::actionContainer.isInitialized) renderActions()
+        if (::ytdContainer.isInitialized &&
+            ytdContainer.visibility == View.VISIBLE
+        ) renderYtdTextures()
         // Toast dalam bahasa tujuan, tanpa diterjemahkan ulang dan
         // tanpa antre di belakang toast bahasa sebelumnya.
         showToastRaw(
@@ -1936,6 +2173,8 @@ class MainActivity : ComponentActivity() {
         // Aksi sekunder sebagai chip; hanya yang relevan yang tampil.
         addAction("⇄ Replace / tambah banyak file", accent = true) { launchBatchFiles() }
         addAction("Tambah dengan nama lain") { launchAddFiles(rename = true) }
+        addAction("▣ Tambah folder dari penyimpanan", accent = true) { launchImportFolder() }
+        addAction("＋ Buat folder baru") { showAddFolderDialog() }
         if (archiveStack.isNotEmpty()) {
             addAction("← Arsip induk") { navigateToParent() }
         }
@@ -1949,6 +2188,7 @@ class MainActivity : ComponentActivity() {
                 stagedReplacements.clear()
                 stagedAdditions.clear()
                 stagedDeletions.clear()
+                stagedNewFolders.clear()
                 selectedEntry = null
                 refreshStatus()
                 renderEntries()
@@ -2005,6 +2245,81 @@ class MainActivity : ComponentActivity() {
         } else {
             chooseAdditions.launch(arrayOf("*/*"))
         }
+    }
+
+    /** Buat folder baru (boleh kosong) di folder arsip yang sedang dibuka. */
+    private fun showAddFolderDialog() {
+        if (blockedByAutoRebuild()) return
+        val parsed = archive ?: return toast("Buka arsip terlebih dahulu.")
+        val parentFolder = currentFolderPath
+        val input = TrEditText(this).apply {
+            hint = "Nama folder"
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(139, 148, 167))
+            background = roundedBg(Color.rgb(17, 19, 24), 12, Color.rgb(38, 44, 58))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            minHeight = dp(48)
+            contentDescription = "Nama folder"
+        }
+        darkAlertBuilder()
+            .setTitle("Buat folder baru")
+            .setMessage(
+                (if (parentFolder.isEmpty()) "folder utama arsip" else parentFolder) +
+                    "\nFolder baru dibuat di folder ini. Folder kosong tetap tersimpan saat perubahan disimpan."
+            )
+            .setView(input)
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("BUAT FOLDER") { _, _ ->
+                if (blockedByAutoRebuild()) return@setPositiveButton
+                val name = input.text.toString().trim()
+                val error = validateNewFolderName(parsed, parentFolder, name)
+                if (error != null) {
+                    toast(error)
+                    return@setPositiveButton
+                }
+                val path = if (parentFolder.isEmpty()) name else "$parentFolder/$name"
+                stagedNewFolders.add(path)
+                info.text = "Folder baru disiapkan: $path"
+                refreshStatus()
+                renderEntries()
+                renderActions()
+                if (autoRebuildEnabled) {
+                    maybeAutoSave()
+                } else {
+                    toast("Folder baru disiapkan: $path. Tekan " + saveLabel() + " untuk menerapkan.")
+                }
+            }
+            .create().showDark()
+    }
+
+    /** Null bila nama folder baru valid di [parentFolder]. */
+    private fun validateNewFolderName(
+        parsed: Rpf7Archive,
+        parentFolder: String,
+        name: String
+    ): String? {
+        if (name.isEmpty()) return "Nama folder tidak boleh kosong."
+        if (name == "." || name == ".." || name.endsWith(".") ||
+            name.any { it in "/\\:*?\"<>|" || it.code < 32 }
+        ) {
+            return "Nama folder tidak valid. Jangan gunakan / \\ : * ? \" < > | atau titik di akhir nama."
+        }
+        val path = if (parentFolder.isEmpty()) name else "$parentFolder/$name"
+        // Duplikat dengan entry asli yang tidak ditandai hapus,
+        // file BARU yang disiapkan, atau folder baru lain di folder ini.
+        val clashExisting = parsed.entries.any { entry ->
+            entry.index != 0 &&
+                entry.displayPath.equals(path, ignoreCase = true) &&
+                stagedDeletions.none { it.equals(entry.displayPath, ignoreCase = true) }
+        }
+        val clashStaged = stagedAdditions.keys.any { it.equals(path, ignoreCase = true) } ||
+            stagedNewFolders.any { it.equals(path, ignoreCase = true) }
+        if (clashExisting || clashStaged) {
+            return "Nama sudah dipakai file/folder lain di folder ini: $name"
+        }
+        return null
     }
 
     private data class AddCandidate(
@@ -2230,6 +2545,11 @@ class MainActivity : ComponentActivity() {
                 it.index != 0 && it.displayPath.equals(candidate.targetPath, ignoreCase = true)
             }
             if (existing != null && existing.kind == RpfEntryKind.DIRECTORY) {
+                rejected.add("${candidate.originalName} ditolak: ${candidate.targetPath} sudah ada sebagai folder.")
+                candidate.file.delete()
+                continue
+            }
+            if (stagedNewFolders.any { it.equals(candidate.targetPath, ignoreCase = true) }) {
                 rejected.add("${candidate.originalName} ditolak: ${candidate.targetPath} sudah ada sebagai folder.")
                 candidate.file.delete()
                 continue
@@ -2478,7 +2798,14 @@ class MainActivity : ComponentActivity() {
     private fun applyBatchPlan(plan: List<BatchPlanItem>, skipped: List<String>) {
         var replaced = 0
         var added = 0
+        var folderClashes = 0
         for (item in plan) {
+            // Nama file tidak boleh bentrok dengan folder baru staged.
+            if (stagedNewFolders.any { it.equals(item.targetPath, ignoreCase = true) }) {
+                item.file.delete()
+                folderClashes++
+                continue
+            }
             // Replace membatalkan tanda hapus pada path tujuan.
             val deletionKey = stagedDeletions.firstOrNull {
                 it.equals(item.targetPath, ignoreCase = true)
@@ -2503,7 +2830,420 @@ class MainActivity : ComponentActivity() {
         }
         val applied = replaced + added
         val summary = "Batch selesai: $replaced replace, $added ditambah, " +
-            "${skipped.size} dilewati." + when {
+            "${skipped.size + folderClashes} dilewati." + when {
+                applied == 0 -> ""
+                autoRebuildEnabled -> " Auto rebuild dimulai (satu kali untuk seluruh batch)…"
+                else -> " Tekan " + saveLabel() + " untuk menerapkan."
+            }
+        info.text = summary
+        toast(summary)
+        renderEntries()
+        renderActions()
+        refreshStatus()
+        if (applied > 0) maybeAutoSave()
+    }
+
+    // ---------- TAMBAH FOLDER DARI PENYIMPANAN ----------
+    // Pilih satu folder dari penyimpanan (mis. folder mod di dlcpacks
+    // yang berisi dlc.rpf), seluruh file + subfoldernya dimasukkan ke
+    // folder RPF yang sedang dibuka dengan struktur dipertahankan.
+    // Nama folder terpilih menjadi folder tujuan di dalam RPF.
+
+    private data class FolderImportItem(
+        val file: File,
+        val originalName: String,
+        val targetPath: String,
+        val isReplace: Boolean
+    )
+
+    private data class FolderImportPlan(
+        val rootName: String,
+        val destRoot: String,
+        // Folder tujuan yang belum ada di arsip (perlu dibuat, boleh kosong).
+        val foldersToCreate: List<String>,
+        val folderCount: Int,
+        val items: List<FolderImportItem>,
+        val skipped: List<String>,
+        val totalBytes: Long
+    )
+
+    private fun launchImportFolder() {
+        if (blockedByAutoRebuild()) return
+        if (archive == null) return toast("Buka arsip terlebih dahulu.")
+        pendingImportFolder = currentFolderPath
+        chooseFolderTree.launch(null)
+    }
+
+    private fun handlePickedFolderTree(treeUri: Uri, destFolder: String) {
+        val parsed = archive ?: return toast("Buka arsip terlebih dahulu.")
+        val existingByPath = parsed.entries.filter { it.index != 0 }
+            .associateBy { it.displayPath.lowercase(Locale.US) }
+        val stagedAdditionKeys = stagedAdditions.keys
+            .map { it.lowercase(Locale.US) }.toSet()
+        val stagedFolderKeys = stagedNewFolders
+            .map { it.lowercase(Locale.US) }.toSet()
+        info.text = "Menyiapkan folder dari penyimpanan…"
+        worker.execute {
+            val maxFiles = 2000
+            val maxBytes = 2_147_483_648L // 2 GiB total per impor folder
+            val maxDepth = 32
+            val itemsByKey = linkedMapOf<String, FolderImportItem>()
+            val foldersToCreate = linkedSetOf<String>()
+            val skipped = mutableListOf<String>()
+            var folderCount = 0
+            var fileCount = 0
+            var totalBytes = 0L
+            var rootName = ""
+            var destRoot = ""
+            var failure: String? = null
+            try {
+                val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+                val rootDocUri = DocumentsContract
+                    .buildDocumentUriUsingTree(treeUri, rootDocId)
+                var rootRawName = ""
+                contentResolver.query(
+                    rootDocUri,
+                    arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                    null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) rootRawName = cursor.getString(0) ?: ""
+                }
+                rootName = cleanFileName(rootRawName)
+                if (rootName.isBlank()) {
+                    failure = "Nama folder yang dipilih tidak valid."
+                } else {
+                    destRoot = automaticAddPath(destFolder, rootName)
+                    val existingRoot = existingByPath[destRoot.lowercase(Locale.US)]
+                    if ((existingRoot != null &&
+                            existingRoot.kind != RpfEntryKind.DIRECTORY) ||
+                        destRoot.lowercase(Locale.US) in stagedAdditionKeys
+                    ) {
+                        failure = "$destRoot sudah ada sebagai file, " +
+                            "folder tidak dapat ditambahkan di situ."
+                    }
+                }
+                if (failure == null) {
+                    // DFS iteratif: (documentId, path tujuan, kedalaman).
+                    val stack = ArrayDeque<Triple<String, String, Int>>()
+                    stack.addLast(Triple(rootDocId, destRoot, 0))
+                    while (stack.isNotEmpty() && failure == null) {
+                        val (docId, targetPath, depth) = stack.removeLast()
+                        folderCount++
+                        val existingDir = existingByPath[targetPath.lowercase(Locale.US)]
+                        val canonicalTarget = existingDir?.displayPath ?: targetPath
+                        if (existingDir == null &&
+                            targetPath.lowercase(Locale.US) !in stagedFolderKeys
+                        ) {
+                            foldersToCreate.add(targetPath)
+                        }
+                        val childrenUri = DocumentsContract
+                            .buildChildDocumentsUriUsingTree(treeUri, docId)
+                        data class Child(
+                            val id: String, val name: String,
+                            val mime: String, val size: Long
+                        )
+                        val children = mutableListOf<Child>()
+                        contentResolver.query(
+                            childrenUri,
+                            arrayOf(
+                                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                                DocumentsContract.Document.COLUMN_SIZE
+                            ),
+                            null, null, null
+                        )?.use { cursor ->
+                            while (cursor.moveToNext()) {
+                                children.add(
+                                    Child(
+                                        id = cursor.getString(0) ?: continue,
+                                        name = cursor.getString(1) ?: "",
+                                        mime = cursor.getString(2) ?: "",
+                                        size = if (cursor.isNull(3)) -1L
+                                            else cursor.getLong(3)
+                                    )
+                                )
+                            }
+                        } ?: throw IllegalStateException(
+                            "isi folder $canonicalTarget tidak dapat dibaca"
+                        )
+                        // Urut nama agar hasil deterministik; folder diproses
+                        // setelah file di level ini (stack LIFO dibalik).
+                        val sorted = children.sortedBy {
+                            it.name.lowercase(Locale.US)
+                        }
+                        for (child in sorted.reversed()) {
+                            if (failure != null) break
+                            val name = cleanFileName(child.name)
+                            if (name.isBlank()) {
+                                skipped.add("File tanpa nama dilewati.")
+                                continue
+                            }
+                            val childTarget = "$canonicalTarget/$name"
+                            val childKey = childTarget.lowercase(Locale.US)
+                            if (child.mime ==
+                                DocumentsContract.Document.MIME_TYPE_DIR
+                            ) {
+                                if (depth + 1 > maxDepth) {
+                                    skipped.add(
+                                        "Struktur folder terlalu dalam " +
+                                            "(lebih dari $maxDepth tingkat): $childTarget"
+                                    )
+                                    continue
+                                }
+                                val clash = existingByPath[childKey]
+                                if ((clash != null &&
+                                        clash.kind != RpfEntryKind.DIRECTORY) ||
+                                    childKey in stagedAdditionKeys
+                                ) {
+                                    skipped.add(
+                                        "$childTarget sudah ada sebagai file di dalam RPF."
+                                    )
+                                    continue
+                                }
+                                stack.addLast(Triple(child.id, childTarget, depth + 1))
+                            } else {
+                                fileCount++
+                                if (fileCount > maxFiles) {
+                                    failure = "Folder terlalu besar untuk " +
+                                        "ditambahkan sekaligus: lebih dari " +
+                                        "$maxFiles file. Batasnya $maxFiles " +
+                                        "file dan total ${formatSize(maxBytes)}. " +
+                                        "Tambahkan subfoldernya satu per satu."
+                                    break
+                                }
+                                val existing = existingByPath[childKey]
+                                if ((existing != null &&
+                                        existing.kind == RpfEntryKind.DIRECTORY) ||
+                                    childKey in stagedFolderKeys
+                                ) {
+                                    skipped.add(
+                                        "$name dilewati: $childTarget bentrok " +
+                                            "dengan folder di dalam RPF."
+                                    )
+                                    continue
+                                }
+                                if (existing != null && existing.encrypted) {
+                                    skipped.add(
+                                        "$name dilewati: ${existing.displayPath} " +
+                                            "terenkripsi, replace belum didukung."
+                                    )
+                                    continue
+                                }
+                                var staged: File? = null
+                                try {
+                                    val childUri = DocumentsContract
+                                        .buildDocumentUriUsingTree(treeUri, child.id)
+                                    staged = copyUriToCache(childUri, name)
+                                    totalBytes += staged.length()
+                                    if (totalBytes > maxBytes) {
+                                        failure = "Folder terlalu besar untuk " +
+                                            "ditambahkan sekaligus: total " +
+                                            "${formatSize(totalBytes)}. Batasnya " +
+                                            "$maxFiles file dan total " +
+                                            "${formatSize(maxBytes)}. Tambahkan " +
+                                            "subfoldernya satu per satu."
+                                        staged.delete()
+                                        break
+                                    }
+                                    val error = validateAddition(
+                                        staged, name, childTarget
+                                    )
+                                    if (error != null) {
+                                        skipped.add(error)
+                                        staged.delete()
+                                        continue
+                                    }
+                                    val canonical = existing?.displayPath
+                                        ?: childTarget
+                                    val key = canonical.lowercase(Locale.US)
+                                    val old = itemsByKey.remove(key)
+                                    if (old != null) {
+                                        old.file.delete()
+                                        skipped.add(
+                                            "$name dilewati: duplikat di dalam " +
+                                                "folder yang dipilih, yang " +
+                                                "terakhir yang dipakai."
+                                        )
+                                    }
+                                    itemsByKey[key] = FolderImportItem(
+                                        file = staged,
+                                        originalName = name,
+                                        targetPath = canonical,
+                                        isReplace = existing != null
+                                    )
+                                } catch (e: Throwable) {
+                                    staged?.delete()
+                                    skipped.add(
+                                        "$name dilewati: " +
+                                            (e.message ?: e.javaClass.simpleName)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (e: Throwable) {
+                failure = "Folder yang dipilih tidak dapat dibaca: " +
+                    (e.message ?: e.javaClass.simpleName)
+            }
+            val plan = FolderImportPlan(
+                rootName = rootName,
+                destRoot = destRoot,
+                foldersToCreate = foldersToCreate.toList(),
+                folderCount = folderCount,
+                items = itemsByKey.values.toList(),
+                skipped = skipped,
+                totalBytes = totalBytes
+            )
+            runOnUiThread {
+                when {
+                    failure != null -> {
+                        plan.items.forEach { it.file.delete() }
+                        info.text = failure
+                        toast(failure)
+                        refreshStatus()
+                        renderActions()
+                    }
+                    archive !== parsed -> {
+                        plan.items.forEach { it.file.delete() }
+                        toast("Arsip berubah saat file disiapkan. Batch dibatalkan.")
+                    }
+                    else -> showFolderImportConfirmDialog(parsed, plan)
+                }
+            }
+        }
+    }
+
+    private fun showFolderImportConfirmDialog(
+        parsed: Rpf7Archive,
+        plan: FolderImportPlan
+    ) {
+        val replaces = plan.items.count { it.isReplace }
+        val additions = plan.items.size - replaces
+        fun lines(items: List<String>, max: Int = 12): String {
+            if (items.isEmpty()) return "  (tidak ada)"
+            val shown = items.take(max).joinToString("\n") { "  • $it" }
+            return if (items.size > max) {
+                shown + "\n  …dan ${items.size - max} lainnya"
+            } else shown
+        }
+        val message = buildString {
+            append("Folder dipilih: ${plan.rootName}\n")
+            append("Tujuan di RPF: ${plan.destRoot}\n")
+            append(
+                "Isi folder: ${plan.folderCount} folder, " +
+                    "${plan.items.size} file, total ${formatSize(plan.totalBytes)}\n"
+            )
+            append(
+                "Replace $replaces file, tambah baru $additions file, " +
+                    "dilewati ${plan.skipped.size} item."
+            )
+            if (plan.skipped.isNotEmpty()) {
+                append("\n\nDilewati ${plan.skipped.size} file:\n")
+                append(lines(plan.skipped))
+            }
+            append(
+                if (autoRebuildEnabled) {
+                    "\n\nTekan TERAPKAN: seluruh folder disimpan dengan " +
+                        "SATU kali auto rebuild."
+                } else {
+                    "\n\nTekan TERAPKAN: seluruh folder disiapkan " +
+                        "(DIUBAH/BARU), lalu tekan " + saveLabel() + "."
+                }
+            )
+        }
+        val body = TrTextView(this).apply {
+            text = message
+            textSize = 14f
+            setTextColor(Color.rgb(242, 243, 247))
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        val builder = darkAlertBuilder()
+            .setTitle("Konfirmasi tambah folder")
+            .setView(ScrollView(this).apply { addView(body) })
+            .setOnCancelListener { plan.items.forEach { it.file.delete() } }
+        if (plan.items.isEmpty() && plan.foldersToCreate.isEmpty()) {
+            builder.setPositiveButton("TUTUP") { _, _ ->
+                plan.items.forEach { it.file.delete() }
+            }
+            info.text = "Tambah folder selesai: 0 folder dibuat, 0 file baru, " +
+                "0 replace, ${plan.skipped.size} dilewati."
+        } else {
+            builder.setNegativeButton("BATAL") { _, _ ->
+                plan.items.forEach { it.file.delete() }
+                info.text = "Tambah folder dibatalkan, tidak ada perubahan."
+                refreshStatus()
+                renderActions()
+            }
+            builder.setPositiveButton("TERAPKAN") { _, _ ->
+                if (blockedByAutoRebuild() || archive !== parsed) {
+                    plan.items.forEach { it.file.delete() }
+                    toast("Tambah folder dibatalkan.")
+                } else {
+                    applyFolderImportPlan(plan)
+                }
+            }
+        }
+        builder.create().showDark()
+    }
+
+    /**
+     * Terapkan impor folder sekaligus: folder baru (termasuk yang kosong)
+     * masuk stagedNewFolders, file masuk stagedAdditions/
+     * stagedReplacements, lalu SATU kali auto rebuild bila aktif.
+     */
+    private fun applyFolderImportPlan(plan: FolderImportPlan) {
+        // Impor membatalkan tanda hapus pada folder tujuan, folder/file
+        // di dalamnya, dan leluhurnya yang ikut dipakai lagi.
+        val touched = plan.foldersToCreate + plan.items.map { it.targetPath } +
+            listOf(plan.destRoot)
+        val deletionsToCancel = stagedDeletions.filter { deletion ->
+            touched.any { path ->
+                path.equals(deletion, ignoreCase = true) ||
+                    path.startsWith("$deletion/", ignoreCase = true)
+            }
+        }
+        stagedDeletions.removeAll(deletionsToCancel.toSet())
+
+        var foldersCreated = 0
+        for (folder in plan.foldersToCreate) {
+            if (stagedNewFolders.none { it.equals(folder, ignoreCase = true) }) {
+                stagedNewFolders.add(folder)
+                foldersCreated++
+            }
+        }
+        var replaced = 0
+        var added = 0
+        var folderClashes = 0
+        for (item in plan.items) {
+            if (stagedNewFolders.any { it.equals(item.targetPath, ignoreCase = true) }) {
+                item.file.delete()
+                folderClashes++
+                continue
+            }
+            val oldAdditionKey = stagedAdditions.keys.firstOrNull {
+                it.equals(item.targetPath, ignoreCase = true)
+            }
+            val oldReplacementKey = stagedReplacements.keys.firstOrNull {
+                it.equals(item.targetPath, ignoreCase = true)
+            }
+            if (oldAdditionKey != null) stagedAdditions.remove(oldAdditionKey)?.delete()
+            if (oldReplacementKey != null) {
+                stagedReplacements.remove(oldReplacementKey)?.delete()
+            }
+            if (item.isReplace) {
+                stagedReplacements[item.targetPath] = item.file
+                replaced++
+            } else {
+                stagedAdditions[item.targetPath] = item.file
+                added++
+            }
+        }
+        val applied = replaced + added + foldersCreated
+        val summary = "Tambah folder selesai: $foldersCreated folder dibuat, " +
+            "$added file baru, $replaced replace, " +
+            "${plan.skipped.size + folderClashes} dilewati." + when {
                 applied == 0 -> ""
                 autoRebuildEnabled -> " Auto rebuild dimulai (satu kali untuk seluruh batch)…"
                 else -> " Tekan " + saveLabel() + " untuk menerapkan."
@@ -2559,7 +3299,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private data class EntryRow(val entry: Rpf7Entry?, val stagedPath: String?)
+    private data class EntryRow(
+        val entry: Rpf7Entry?,
+        val stagedPath: String?,
+        val stagedFolder: Boolean = false
+    )
 
     private fun entryTypeLabel(name: String, kind: RpfEntryKind): String {
         if (kind == RpfEntryKind.DIRECTORY) return "Folder"
@@ -2646,7 +3390,11 @@ class MainActivity : ComponentActivity() {
         val stagedHere = stagedAdditions.keys
             .filter { it.substringBeforeLast('/', "") == currentFolderPath }
             .sorted()
+        val stagedFoldersHere = stagedNewFolders
+            .filter { it.substringBeforeLast('/', "") == currentFolderPath }
+            .sorted()
         val allRows = allInFolder.map { EntryRow(it, null) } +
+            stagedFoldersHere.map { EntryRow(null, it, stagedFolder = true) } +
             stagedHere.map { EntryRow(null, it) }
         val filtered = if (searchQuery.isEmpty()) allRows else allRows.filter { row ->
             val name = row.entry?.name ?: row.stagedPath!!.substringAfterLast('/')
@@ -2662,7 +3410,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 emptyState(
                     "▣", "Folder kosong",
-                    "Belum ada file di folder ini.\nTekan Tambah file untuk menambahkan .ydd/.ytd/.ymt/.yft."
+                    "Belum ada file di folder ini.\nTekan Tambah file atau Tambah folder untuk mengisi folder ini."
                 )
             }
             return
@@ -2695,18 +3443,22 @@ class MainActivity : ComponentActivity() {
     private fun makeEntryCard(row: EntryRow, parsed: Rpf7Archive): LinearLayout {
         val entry = row.entry
         val stagedPath = row.stagedPath
+        val isStagedFolder = row.stagedFolder
         val name = entry?.name ?: stagedPath!!.substringAfterLast('/')
         val kind = entry?.kind
-            ?: if (isResourceName(name)) RpfEntryKind.RESOURCE else RpfEntryKind.BINARY
+            ?: if (isStagedFolder) RpfEntryKind.DIRECTORY
+            else if (isResourceName(name)) RpfEntryKind.RESOURCE else RpfEntryKind.BINARY
         val displayPath = entry?.displayPath ?: stagedPath!!
         val deleted = entry != null && stagedDeletions.any {
             displayPath == it || displayPath.startsWith("$it/")
         }
         val replaced = entry != null && stagedReplacements.containsKey(displayPath)
-        val isNew = stagedPath != null
+        val isNew = stagedPath != null && !isStagedFolder
         val isRpf = kind == RpfEntryKind.BINARY &&
             name.lowercase(Locale.US).endsWith(".rpf")
         val isXml = kind == RpfEntryKind.BINARY && isXmlName(name)
+        val isYtd = name.lowercase(Locale.US).endsWith(".ytd") &&
+            (kind == RpfEntryKind.RESOURCE || isNew)
         val selected = entry != null && selectedEntry?.index == entry.index
 
         val card = LinearLayout(this).apply {
@@ -2722,9 +3474,11 @@ class MainActivity : ComponentActivity() {
             isFocusable = true
             alpha = if (deleted) 0.55f else 1f
             contentDescription = when {
+                isStagedFolder -> "Folder baru $name. Ketuk untuk membuka, tahan untuk menghapus folder baru."
                 kind == RpfEntryKind.DIRECTORY -> "Folder $name. Ketuk untuk membuka, tahan untuk menu."
                 isRpf -> "Arsip $name. Ketuk untuk membuka, tahan untuk menu."
                 isXml -> "$name. Ketuk untuk Edit XML, tahan untuk menu."
+                isYtd -> "$name. Ketuk untuk membuka isi tekstur, tahan untuk menu."
                 isNew -> "File baru $name"
                 else -> "$name. Ketuk untuk menu operasi."
             }
@@ -2758,8 +3512,10 @@ class MainActivity : ComponentActivity() {
                         it.displayPath.trim('/').substringBeforeLast('/', "") == childPath
                 } + stagedAdditions.keys.count {
                     it.substringBeforeLast('/', "") == childPath
+                } + stagedNewFolders.count {
+                    it.substringBeforeLast('/', "") == childPath
                 }
-                "Folder · $count item"
+                if (isStagedFolder) "Folder baru · $count item" else "Folder · $count item"
             }
             isNew -> entryTypeLabel(name, kind) + " · " +
                 formatSize(stagedAdditions[stagedPath]?.length() ?: 0L)
@@ -2779,9 +3535,9 @@ class MainActivity : ComponentActivity() {
 
         when {
             deleted -> card.addView(statusChip("DIHAPUS", Color.rgb(69, 10, 10), Color.rgb(252, 165, 165)))
-            isNew -> card.addView(statusChip("BARU", Color.rgb(20, 83, 45), Color.rgb(134, 239, 172)))
+            isNew || isStagedFolder -> card.addView(statusChip("BARU", Color.rgb(20, 83, 45), Color.rgb(134, 239, 172)))
             replaced -> card.addView(statusChip("DIUBAH", Color.rgb(69, 26, 3), Color.rgb(253, 186, 116)))
-            kind == RpfEntryKind.DIRECTORY || isRpf || isXml -> card.addView(TrTextView(this).apply {
+            kind == RpfEntryKind.DIRECTORY || isRpf || isXml || isYtd -> card.addView(TrTextView(this).apply {
                 text = "›"; textSize = 20f
                 setTextColor(Color.rgb(100, 116, 139))
                 gravity = Gravity.CENTER
@@ -2793,6 +3549,11 @@ class MainActivity : ComponentActivity() {
             if (blockedByAutoRebuild()) return@setOnClickListener
             when {
                 isNew && isXml -> openXmlEditor(null, displayPath)
+                isNew && isYtd -> openYtdEditor(null, displayPath)
+                isYtd && entry != null -> {
+                    selectedEntry = entry
+                    openYtdEditor(entry, null)
+                }
                 isXml && entry != null -> {
                     selectedEntry = entry
                     openXmlEditor(entry, null)
@@ -2827,7 +3588,9 @@ class MainActivity : ComponentActivity() {
         }
         card.setOnLongClickListener {
             if (blockedByAutoRebuild()) return@setOnLongClickListener true
-            if (entry != null) {
+            if (isStagedFolder) {
+                showStagedFolderOperations(displayPath)
+            } else if (entry != null) {
                 selectedEntry = entry
                 renderEntries()
                 renderActions()
@@ -2842,6 +3605,41 @@ class MainActivity : ComponentActivity() {
         return card
     }
 
+    /** Menu untuk folder baru yang masih disiapkan (belum tersimpan). */
+    private fun showStagedFolderOperations(path: String) {
+        if (blockedByAutoRebuild()) return
+        val name = path.substringAfterLast('/')
+        darkAlertBuilder()
+            .setTitle(name)
+            .setMessage(path)
+            .setNegativeButton("BATAL", null)
+            .setNeutralButton("＋ Tambah file") { _, _ ->
+                currentFolderPath = path
+                visibleEntryLimit = 200
+                clearSearch()
+                renderEntries()
+                renderActions()
+                launchAddFiles(rename = false)
+            }
+            .setPositiveButton("Hapus folder baru") { _, _ ->
+                if (blockedByAutoRebuild()) return@setPositiveButton
+                // Batalkan folder ini beserta folder/file baru di dalamnya.
+                stagedNewFolders.removeAll { it == path || it.startsWith("$path/") }
+                val removedFiles = stagedAdditions.keys
+                    .filter { it.startsWith("$path/") }
+                removedFiles.forEach { stagedAdditions.remove(it)?.delete() }
+                if (currentFolderPath == path || currentFolderPath.startsWith("$path/")) {
+                    currentFolderPath = path.substringBeforeLast('/', "")
+                }
+                info.text = "Folder baru dihapus: $path"
+                toast("Folder baru dihapus: $path")
+                refreshStatus()
+                renderEntries()
+                renderActions()
+            }
+            .create().showDark()
+    }
+
     private fun showEntryOperations(entry: Rpf7Entry) {
         if (blockedByAutoRebuild()) return
         data class MenuAction(val icon: String, val label: String, val danger: Boolean, val action: () -> Unit)
@@ -2852,6 +3650,11 @@ class MainActivity : ComponentActivity() {
         if (entry.kind == RpfEntryKind.BINARY && isXmlName(entry.name)) {
             options.add(MenuAction("</>", "Edit XML", false) {
                 openXmlEditor(entry, null)
+            })
+        }
+        if (entry.name.lowercase(Locale.US).endsWith(".ytd")) {
+            options.add(MenuAction("▦", "Buka isi .ytd (tekstur)", false) {
+                openYtdEditor(entry, null)
             })
         }
         if (entry.kind == RpfEntryKind.BINARY || entry.kind == RpfEntryKind.RESOURCE) {
@@ -2867,6 +3670,8 @@ class MainActivity : ComponentActivity() {
             })
         }
         options.add(MenuAction("＋", "Tambah file ke arsip", false) { launchAddFiles(rename = false) })
+        options.add(MenuAction("▣", "Tambah folder dari penyimpanan", false) { launchImportFolder() })
+        options.add(MenuAction("＋", "Buat folder baru", false) { showAddFolderDialog() })
         options.add(MenuAction("⇄", "Replace / tambah banyak file", false) { launchBatchFiles() })
         options.add(MenuAction("✎", "Tambah dengan nama lain", false) { launchAddFiles(rename = true) })
         if (hasStagedChanges()) {
@@ -2878,6 +3683,7 @@ class MainActivity : ComponentActivity() {
                 stagedReplacements.clear()
                 stagedAdditions.clear()
                 stagedDeletions.clear()
+                stagedNewFolders.clear()
                 selectedEntry = null
                 refreshStatus()
                 renderEntries()
@@ -2901,6 +3707,10 @@ class MainActivity : ComponentActivity() {
                         stagedDeletions.add(entry.displayPath)
                         stagedReplacements.remove(entry.displayPath)
                         stagedAdditions.remove(entry.displayPath)
+                        // Folder baru di dalam item yang dihapus ikut batal.
+                        stagedNewFolders.removeAll {
+                            it.startsWith(entry.displayPath + "/")
+                        }
                         refreshStatus()
                         renderEntries()
                         renderActions()
@@ -3300,6 +4110,501 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // ---------- EDITOR ISI .YTD (v15) ----------
+
+    private fun openYtdEditor(entry: Rpf7Entry?, stagedPath: String?) {
+        if (blockedByAutoRebuild()) return
+        val displayPath = entry?.displayPath ?: stagedPath ?: return
+        val name = entry?.name ?: displayPath.substringAfterLast('/')
+        if (entry != null && entry.encrypted) {
+            return toast("Entry terenkripsi belum didukung.")
+        }
+        if (stagedDeletions.any {
+                displayPath == it || displayPath.startsWith("$it/")
+            }
+        ) {
+            return toast(
+                "File ini ditandai untuk dihapus. Batalkan perubahan dulu untuk mengeditnya."
+            )
+        }
+        val stagedFile = if (stagedPath != null) {
+            stagedAdditions[stagedPath]
+        } else {
+            stagedReplacements[displayPath]
+        }
+        val nestedSource = currentArchiveFile
+        val topUri = selectedUri
+        val cap = 256L * 1024 * 1024
+        info.text = "Membuka isi .ytd: $displayPath…"
+        showProgress("Membuka $name…")
+        worker.execute {
+            var temp: File? = null
+            try {
+                val bytes = when {
+                    stagedFile != null && stagedFile.isFile -> {
+                        require(stagedFile.length() <= cap) {
+                            "File .ytd lebih dari 256 MB, terlalu besar untuk editor tekstur."
+                        }
+                        stagedFile.readBytes()
+                    }
+                    entry == null ->
+                        throw IllegalStateException("File staged tidak ditemukan.")
+                    entry.storedSize > cap ->
+                        throw IllegalArgumentException(
+                            "File .ytd lebih dari 256 MB, terlalu besar untuk editor tekstur."
+                        )
+                    else -> {
+                        temp = File(cacheDir, "ytd_open_${System.nanoTime()}.ytd")
+                        FileOutputStream(temp).use { out ->
+                            if (nestedSource != null) {
+                                ParcelFileDescriptor.open(
+                                    nestedSource, ParcelFileDescriptor.MODE_READ_ONLY
+                                ).use { pfd ->
+                                    Rpf7Archive.extractEntry(pfd, entry, out)
+                                }
+                            } else if (topUri != null) {
+                                (contentResolver.openFileDescriptor(topUri, "r")
+                                    ?: throw IllegalStateException(
+                                        "Sumber arsip tidak dapat dibuka."
+                                    )).use { pfd ->
+                                    Rpf7Archive.extractEntry(pfd, entry, out)
+                                }
+                            } else {
+                                throw IllegalStateException("Sumber arsip tidak tersedia.")
+                            }
+                        }
+                        temp.readBytes()
+                    }
+                }
+                val doc = YtdFile.parse(bytes)
+                runOnUiThread {
+                    hideProgress()
+                    ytdEntry = entry
+                    ytdStagedPath = stagedPath
+                    ytdDoc = doc
+                    ytdDirty = false
+                    ytdInPlaceIndex = -1
+                    ytdTitle.text = name
+                    ytdPath.text = displayPath
+                    ytdContainer.visibility = View.VISIBLE
+                    renderYtdTextures()
+                    info.text = "Mengedit isi .ytd: $displayPath"
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    val message = describeError("Tidak dapat membuka isi .ytd", e)
+                    info.text = message
+                    toast(message)
+                }
+            } finally {
+                temp?.delete()
+            }
+        }
+    }
+
+    private fun renderYtdTextures() {
+        val doc = ytdDoc ?: return
+        ytdStatus.text = if (Lang.en) {
+            "${doc.textures.size} texture(s)" +
+                if (ytdDirty) " · unsaved changes, press Save" else ""
+        } else {
+            "${doc.textures.size} tekstur" +
+                if (ytdDirty) " · ada perubahan belum disimpan, tekan Simpan" else ""
+        }
+        ytdListContainer.removeAllViews()
+        doc.textures.forEachIndexed { index, tex ->
+            ytdListContainer.addView(makeTextureCard(index, tex))
+        }
+        if (doc.textures.isEmpty()) {
+            ytdListContainer.addView(TrTextView(this).apply {
+                text = if (Lang.en) {
+                    "No textures yet. Press Add texture."
+                } else {
+                    "Belum ada tekstur. Tekan Tambah tekstur."
+                }
+                textSize = 13f
+                setTextColor(Color.rgb(139, 148, 167))
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(24), dp(12), dp(24))
+            })
+        }
+    }
+
+    private fun makeTextureCard(index: Int, tex: YtdTexture): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedBg(Color.rgb(26, 30, 40), 16, Color.rgb(38, 44, 58))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val thumb = ImageView(this).apply {
+            background = roundedBg(Color.rgb(13, 15, 20), 12, Color.rgb(38, 44, 58))
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = tex.name
+        }
+        val bitmap = try {
+            if (TexCodec.canDecode(tex.format)) {
+                var level = 0
+                while (level < tex.levels - 1 &&
+                    maxOf(tex.width, tex.height) / (1 shl level) > 192
+                ) level++
+                val (w, h, pixels) = TexCodec.decodeLevel(
+                    tex.format, tex.width, tex.height, tex.levels, tex.data, level
+                )
+                Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+            } else null
+        } catch (_: Throwable) {
+            null
+        }
+        if (bitmap != null) thumb.setImageBitmap(bitmap)
+        top.addView(thumb, LinearLayout.LayoutParams(dp(64), dp(64)).apply {
+            marginEnd = dp(11)
+        })
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(TrTextView(this).apply {
+            text = tex.name
+            textSize = 14.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        texts.addView(TrTextView(this).apply {
+            text = "${tex.width}×${tex.height} · ${tex.format.label} · " +
+                "${tex.levels} mip · ${formatSize(tex.data.size.toLong())}" +
+                if (bitmap == null) {
+                    " · " + Lang.tr("Pratinjau tidak tersedia untuk format ini.")
+                } else ""
+            textSize = 12f
+            setTextColor(Color.rgb(139, 148, 167))
+            maxLines = 2
+        })
+        top.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        card.addView(top)
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        buttons.addView(makeButton("⇩ Ekstrak DDS", accent = false) {
+            extractTexture(index, asPng = false)
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
+        buttons.addView(makeButton("⇩ Ekstrak PNG", accent = false) {
+            extractTexture(index, asPng = true)
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
+        buttons.addView(makeButton("⇄ Replace tekstur", accent = true) {
+            if (!blockedByAutoRebuild()) {
+                pendingYtdReplaceIndex = index
+                chooseTextureReplace.launch(arrayOf("*/*"))
+            }
+        }, LinearLayout.LayoutParams(0, dp(48), 1.2f))
+        card.addView(buttons)
+        card.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) }
+        return card
+    }
+
+    private fun extractTexture(index: Int, asPng: Boolean) {
+        val doc = ytdDoc ?: return
+        val tex = doc.textures.getOrNull(index) ?: return
+        showProgress("Membuka ${tex.name}…")
+        worker.execute {
+            try {
+                val bytes = if (asPng) {
+                    require(TexCodec.canDecode(tex.format)) {
+                        "Pratinjau tidak tersedia untuk format ini."
+                    }
+                    val pixels = TexCodec.decodeMip0(
+                        tex.format, tex.width, tex.height, tex.data
+                    )
+                    val bitmap = Bitmap.createBitmap(
+                        pixels, tex.width, tex.height, Bitmap.Config.ARGB_8888
+                    )
+                    val out = ByteArrayOutputStream()
+                    require(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                        "Gagal membuat PNG."
+                    }
+                    out.toByteArray()
+                } else {
+                    Dds.write(tex)
+                }
+                runOnUiThread {
+                    hideProgress()
+                    pendingYtdExtractBytes = bytes
+                    saveTextureExtract.launch(
+                        tex.name + if (asPng) ".png" else ".dds"
+                    )
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    toast(describeError("Ekstrak tekstur gagal", e))
+                }
+            }
+        }
+    }
+
+    /** Baca file pilihan (DDS atau gambar) menjadi data tekstur. */
+    private fun readTextureSource(
+        uri: Uri,
+        targetFormat: TexFormat?,
+        sameDims: Triple<Int, Int, Int>? = null
+    ): DdsTexture {
+        val bytes = (contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("File sumber tidak dapat dibuka.")).use {
+            readCapped(it, 256 * 1024 * 1024)
+        }
+        val isDds = bytes.size >= 4 &&
+            bytes[0] == 'D'.code.toByte() && bytes[1] == 'D'.code.toByte() &&
+            bytes[2] == 'S'.code.toByte() && bytes[3] == ' '.code.toByte()
+        if (isDds) return Dds.parse(bytes)
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: throw IllegalArgumentException(
+                "File ini bukan DDS atau gambar (PNG/JPG) yang valid."
+            )
+        require(bitmap.width in 1..16384 && bitmap.height in 1..16384) {
+            "Ukuran gambar tidak valid: ${bitmap.width}x${bitmap.height}."
+        }
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        val format = targetFormat ?: if (pixels.any { (it ushr 24) < 255 }) {
+            TexFormat.DXT5
+        } else {
+            TexFormat.DXT1
+        }
+        require(TexCodec.canEncode(format)) {
+            "Encode ke format ${format.label} belum didukung. " +
+                "Gunakan file DDS dengan format yang sama."
+        }
+        val levels = if (sameDims != null &&
+            bitmap.width == sameDims.first && bitmap.height == sameDims.second
+        ) sameDims.third else TexFormat.fullMipCount(bitmap.width, bitmap.height)
+        val data = TexCodec.encodeChain(format, bitmap.width, bitmap.height, levels, pixels)
+        return DdsTexture(format, bitmap.width, bitmap.height, 1, levels, data)
+    }
+
+    private fun applyTextureReplace(index: Int, uri: Uri) {
+        val doc = ytdDoc ?: return
+        val tex = doc.textures.getOrNull(index) ?: return
+        showProgress("Membuka ${tex.name}…")
+        worker.execute {
+            try {
+                val source = readTextureSource(uri, tex.format, Triple(tex.width, tex.height, tex.levels))
+                val data = source.data
+                val effectiveLevels = source.levels
+                runOnUiThread {
+                    hideProgress()
+                    val sameSize = source.width == tex.width &&
+                        source.height == tex.height &&
+                        source.format == tex.format &&
+                        effectiveLevels == tex.levels &&
+                        data.size == tex.data.size
+                    if (!ytdDirty && sameSize) ytdInPlaceIndex = index
+                    else ytdInPlaceIndex = -1
+                    tex.width = source.width
+                    tex.height = source.height
+                    tex.depth = source.depth
+                    if (source.format != tex.format) {
+                        tex.format = source.format
+                        tex.formatCode = source.format.code
+                    }
+                    tex.levels = effectiveLevels
+                    tex.data = data
+                    ytdDirty = true
+                    renderYtdTextures()
+                    toast("Tekstur diganti: ${tex.name}. Tekan Simpan untuk menerapkan.")
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    val message = describeError("Replace tekstur gagal", e)
+                    info.text = message
+                    toast(message)
+                }
+            }
+        }
+    }
+
+    private fun promptAddTexture(uri: Uri) {
+        val doc = ytdDoc ?: return
+        val suggested = queryName(uri).substringBeforeLast('.')
+            .lowercase(Locale.US)
+            .replace(Regex("[^a-z0-9_+-]"), "_")
+            .ifEmpty { "tekstur_baru" }
+        val input = TrEditText(this).apply {
+            setText(suggested)
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(139, 148, 167))
+            background = roundedBg(Color.rgb(13, 15, 20), 12, Color.rgb(38, 44, 58))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            contentDescription = "Nama tekstur baru"
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(4))
+            addView(input)
+        }
+        darkAlertBuilder()
+            .setTitle("Nama tekstur baru")
+            .setView(container)
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("TAMBAHKAN TEKSTUR") { _, _ ->
+                val name = input.text.toString().trim().lowercase(Locale.US)
+                if (!Regex("[a-z0-9_+-]+").matches(name)) {
+                    toast("Nama tekstur hanya boleh huruf kecil, angka, _, +, -.")
+                    return@setPositiveButton
+                }
+                applyTextureAdd(name, uri)
+            }
+            .create().showDark()
+    }
+
+    private fun applyTextureAdd(name: String, uri: Uri) {
+        val doc = ytdDoc ?: return
+        showProgress("Membuka $name…")
+        worker.execute {
+            try {
+                val source = readTextureSource(uri, null)
+                runOnUiThread {
+                    hideProgress()
+                    ytdInPlaceIndex = -1
+                    val existing = doc.textures.firstOrNull {
+                        it.name.equals(name, ignoreCase = true)
+                    }
+                    if (existing != null) {
+                        existing.width = source.width
+                        existing.height = source.height
+                        existing.depth = source.depth
+                        existing.format = source.format
+                        existing.formatCode = source.format.code
+                        existing.levels = source.levels
+                        existing.data = source.data
+                        toast("Tekstur dengan nama itu sudah ada, isinya diganti: $name.")
+                    } else {
+                        val template = doc.textures.firstOrNull()?.template?.copyOf()
+                            ?: YtdFile.defaultTextureTemplate()
+                        doc.textures.add(
+                            YtdTexture(
+                                name, source.width, source.height, source.depth,
+                                source.format, source.levels, source.data, template
+                            )
+                        )
+                        toast("Tekstur ditambahkan: $name. Tekan Simpan untuk menerapkan.")
+                    }
+                    ytdDirty = true
+                    renderYtdTextures()
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    val message = describeError("Tambah tekstur gagal", e)
+                    info.text = message
+                    toast(message)
+                }
+            }
+        }
+    }
+
+    private fun confirmCloseYtdEditor() {
+        if (blockedByAutoRebuild()) return
+        if (!ytdDirty) {
+            closeYtdEditor()
+            return
+        }
+        darkAlertBuilder()
+            .setTitle("Buang perubahan tekstur?")
+            .setMessage(
+                "Ada perubahan tekstur yang belum disimpan. " +
+                    "Buang perubahan itu dan kembali ke daftar file?"
+            )
+            .setNegativeButton("TETAP EDIT TEKSTUR", null)
+            .setPositiveButton("BUANG") { _, _ -> closeYtdEditor() }
+            .create().showDark()
+    }
+
+    private fun closeYtdEditor() {
+        ytdContainer.visibility = View.GONE
+        ytdEntry = null
+        ytdStagedPath = null
+        ytdDoc = null
+        ytdDirty = false
+        ytdInPlaceIndex = -1
+        renderEntries()
+        renderActions()
+    }
+
+    private fun saveYtdEditor() {
+        if (blockedByAutoRebuild()) return
+        val doc = ytdDoc ?: return
+        val entry = ytdEntry
+        val stagedPath = ytdStagedPath
+        val displayPath = entry?.displayPath ?: stagedPath ?: return
+        if (!ytdDirty) {
+            toast("Tidak ada perubahan tekstur.")
+            return
+        }
+        showProgress("Menyimpan perubahan…")
+        worker.execute {
+            try {
+                val bytes = if (ytdInPlaceIndex >= 0) {
+                    val tex = doc.textures[ytdInPlaceIndex]
+                    doc.buildInPlaceReplace(ytdInPlaceIndex, tex.data)
+                        ?: doc.build()
+                } else {
+                    doc.build()
+                }
+                // Verifikasi hasil tulis bisa dibaca ulang sebelum staged.
+                val reparsed = YtdFile.parse(bytes)
+                require(reparsed.textures.size == doc.textures.size) {
+                    "Verifikasi .ytd gagal: jumlah tekstur berubah."
+                }
+                val staged = File(
+                    cacheDir,
+                    "ytd_edit_${System.nanoTime()}_" +
+                        displayPath.substringAfterLast('/')
+                            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                )
+                staged.writeBytes(bytes)
+                runOnUiThread {
+                    hideProgress()
+                    if (stagedPath != null) {
+                        val old = stagedAdditions.put(stagedPath, staged)
+                        if (old != null && old != staged) old.delete()
+                    } else {
+                        val old = stagedReplacements.put(displayPath, staged)
+                        if (old != null && old != staged) old.delete()
+                    }
+                    stagedDeletions.remove(displayPath)
+                    closeYtdEditor()
+                    refreshStatus()
+                    if (autoRebuildEnabled) {
+                        info.text = "Edit .ytd diterima: $displayPath. Auto rebuild dimulai…"
+                        renderEntries()
+                        renderActions()
+                        maybeAutoSave()
+                    } else {
+                        toast(
+                            "Edit .ytd disiapkan: $displayPath. Tekan " + saveLabel() +
+                                " untuk menerapkan."
+                        )
+                    }
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    val message = describeError("Gagal menyiapkan file .ytd", e)
+                    info.text = message
+                    toast(message)
+                }
+            }
+        }
+    }
+
     private fun openNestedArchive(entry: Rpf7Entry) {
         if (blockedByAutoRebuild()) return
         if (entry.encrypted) return toast("File RPF ini terenkripsi dan belum dapat dibuka.")
@@ -3349,13 +4654,15 @@ class MainActivity : ComponentActivity() {
                             parentEntryPath = currentParentEntryPath,
                             stagedReplacements = LinkedHashMap(stagedReplacements),
                             stagedAdditions = LinkedHashMap(stagedAdditions),
-                            stagedDeletions = LinkedHashSet(stagedDeletions)
+                            stagedDeletions = LinkedHashSet(stagedDeletions),
+                            stagedNewFolders = LinkedHashSet(stagedNewFolders)
                         )
                     )
                     currentParentEntryPath = entry.displayPath
                     stagedReplacements = linkedMapOf()
                     stagedAdditions = linkedMapOf()
                     stagedDeletions = linkedSetOf()
+                    stagedNewFolders = linkedSetOf()
                     currentFolderPath = ""
                     visibleEntryLimit = 200
                     clearSearch()
@@ -3385,7 +4692,7 @@ class MainActivity : ComponentActivity() {
             darkAlertBuilder()
                 .setTitle("Perubahan di arsip ini belum disimpan")
                 .setMessage(
-                    "Ada ${stagedReplacements.size + stagedAdditions.size + stagedDeletions.size} " +
+                    "Ada ${stagedReplacements.size + stagedAdditions.size + stagedDeletions.size + stagedNewFolders.size} " +
                         "perubahan di arsip di dalam ini yang belum disimpan ke arsip induk. " +
                         "Simpan dulu, atau buang perubahan itu?"
                 )
@@ -3423,6 +4730,7 @@ class MainActivity : ComponentActivity() {
         stagedReplacements = LinkedHashMap(parent.stagedReplacements)
         stagedAdditions = LinkedHashMap(parent.stagedAdditions)
         stagedDeletions = LinkedHashSet(parent.stagedDeletions)
+        stagedNewFolders = LinkedHashSet(parent.stagedNewFolders)
         if (rebuiltNested != null && parentEntryPath != null) {
             val old = stagedReplacements.put(parentEntryPath, rebuiltNested)
             if (old != null && old != rebuiltNested) old.delete()
@@ -3453,6 +4761,7 @@ class MainActivity : ComponentActivity() {
         val replacementsSnapshot = LinkedHashMap(stagedReplacements)
         val additionsSnapshot = LinkedHashMap(stagedAdditions)
         val deletionsSnapshot = LinkedHashSet(stagedDeletions)
+        val newFoldersSnapshot = LinkedHashSet(stagedNewFolders)
         val nestedTitle = fileName.text.toString()
         info.text = "Me-rebuild $nestedTitle… Jangan tutup aplikasi."
         showProgress("Me-rebuild $nestedTitle…")
@@ -3470,7 +4779,8 @@ class MainActivity : ComponentActivity() {
                     output.use { dst ->
                         Rpf7Writer.rebuild(
                             src, parsed, dst,
-                            replacementsSnapshot, additionsSnapshot, deletionsSnapshot
+                            replacementsSnapshot, additionsSnapshot, deletionsSnapshot,
+                            newFoldersSnapshot
                         )
                     }
                 }
@@ -3552,6 +4862,7 @@ class MainActivity : ComponentActivity() {
         val replacementsSnapshot = LinkedHashMap(stagedReplacements)
         val additionsSnapshot = LinkedHashMap(stagedAdditions)
         val deletionsSnapshot = LinkedHashSet(stagedDeletions)
+        val newFoldersSnapshot = LinkedHashSet(stagedNewFolders)
         info.text = "Menyimpan perubahan ke arsip yang sama… Jangan tutup aplikasi."
         showProgress("Menyimpan perubahan…")
         worker.execute {
@@ -3563,7 +4874,7 @@ class MainActivity : ComponentActivity() {
                     ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE)
                 val result = input.use { src ->
                     output.use { dst ->
-                        Rpf7Writer.rebuild(src, parsed, dst, replacementsSnapshot, additionsSnapshot, deletionsSnapshot)
+                        Rpf7Writer.rebuild(src, parsed, dst, replacementsSnapshot, additionsSnapshot, deletionsSnapshot, newFoldersSnapshot)
                     }
                 }
                 contentResolver.openOutputStream(sourceUri, "wt")?.use { out ->
@@ -3581,6 +4892,7 @@ class MainActivity : ComponentActivity() {
                     stagedReplacements.clear()
                     stagedAdditions.clear()
                     stagedDeletions.clear()
+                    stagedNewFolders.clear()
                     if (reparsed != null) archive = reparsed
                     selectedEntry = null
                     currentFolderPath = ""
@@ -3614,7 +4926,7 @@ class MainActivity : ComponentActivity() {
                     ?: throw IllegalStateException("Tujuan tidak mendukung akses tulis acak.")
                 val result = input.use { src ->
                     output.use { dst ->
-                        Rpf7Writer.rebuild(src, parsed, dst, stagedReplacements, stagedAdditions, stagedDeletions)
+                        Rpf7Writer.rebuild(src, parsed, dst, stagedReplacements, stagedAdditions, stagedDeletions, LinkedHashSet(stagedNewFolders))
                     }
                 }
                 runOnUiThread {
@@ -3642,7 +4954,8 @@ class MainActivity : ComponentActivity() {
         hasStagedChanges() || archiveStack.any {
             it.stagedReplacements.isNotEmpty() ||
                 it.stagedAdditions.isNotEmpty() ||
-                it.stagedDeletions.isNotEmpty()
+                it.stagedDeletions.isNotEmpty() ||
+                it.stagedNewFolders.isNotEmpty()
         }
 
     private fun toggleAutoRebuild(checked: Boolean) {
@@ -3727,7 +5040,8 @@ class MainActivity : ComponentActivity() {
         val folderPath: String,
         val replacements: LinkedHashMap<String, File>,
         val additions: LinkedHashMap<String, File>,
-        val deletions: LinkedHashSet<String>
+        val deletions: LinkedHashSet<String>,
+        val newFolders: LinkedHashSet<String>
     )
 
     /**
@@ -3757,7 +5071,8 @@ class MainActivity : ComponentActivity() {
                     folderPath = level.folderPath,
                     replacements = LinkedHashMap(level.stagedReplacements),
                     additions = LinkedHashMap(level.stagedAdditions),
-                    deletions = LinkedHashSet(level.stagedDeletions)
+                    deletions = LinkedHashSet(level.stagedDeletions),
+                    newFolders = LinkedHashSet(level.stagedNewFolders)
                 )
             )
         }
@@ -3770,7 +5085,8 @@ class MainActivity : ComponentActivity() {
                 folderPath = currentFolderPath,
                 replacements = LinkedHashMap(stagedReplacements),
                 additions = LinkedHashMap(stagedAdditions),
-                deletions = LinkedHashSet(stagedDeletions)
+                deletions = LinkedHashSet(stagedDeletions),
+                newFolders = LinkedHashSet(stagedNewFolders)
             )
         )
         val topTitle = levels.first().title
@@ -3847,7 +5163,8 @@ class MainActivity : ComponentActivity() {
                         output.use { dst ->
                             Rpf7Writer.rebuild(
                                 src, level.archive, dst,
-                                replacements, additions, deletions
+                                replacements, additions, deletions,
+                                LinkedHashSet(level.newFolders)
                             )
                         }
                     }
@@ -3956,7 +5273,8 @@ class MainActivity : ComponentActivity() {
                             parentEntryPath = levels[index].parentEntryPath,
                             stagedReplacements = linkedMapOf(),
                             stagedAdditions = linkedMapOf(),
-                            stagedDeletions = linkedSetOf()
+                            stagedDeletions = linkedSetOf(),
+                            stagedNewFolders = linkedSetOf()
                         )
                     )
                 }
@@ -3984,6 +5302,7 @@ class MainActivity : ComponentActivity() {
                     stagedReplacements = linkedMapOf()
                     stagedAdditions = linkedMapOf()
                     stagedDeletions = linkedSetOf()
+                    stagedNewFolders = linkedSetOf()
                     selectedEntry = null
                     // Cache lama: ekstrak nested lama + file staged
                     // yang sudah tersimpan.
@@ -4037,8 +5356,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshStatus() {
-        val count = stagedReplacements.size + stagedAdditions.size + stagedDeletions.size
-        info.text = "${info.text.toString().substringBefore("\nPerubahan:").substringBefore("\nChanges:")}\nPerubahan: $count (replace ${stagedReplacements.size}, add ${stagedAdditions.size}, delete ${stagedDeletions.size})"
+        val count = stagedReplacements.size + stagedAdditions.size +
+            stagedDeletions.size + stagedNewFolders.size
+        info.text = "${info.text.toString().substringBefore("\nPerubahan:").substringBefore("\nChanges:")}\nPerubahan: $count (replace ${stagedReplacements.size}, add ${stagedAdditions.size}, delete ${stagedDeletions.size}, folder ${stagedNewFolders.size})"
     }
 
     private fun queryName(uri: Uri): String {

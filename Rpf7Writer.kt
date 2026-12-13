@@ -68,6 +68,7 @@ object Rpf7Writer {
      * replacements: path -> staged replacement file
      * additions: path -> staged new file
      * deletions: paths to remove
+     * newFolders: folder baru (boleh kosong) yang dibuat di arsip
      *
      * Destination must be an already-created seekable ParcelFileDescriptor opened "rw".
      */
@@ -77,7 +78,8 @@ object Rpf7Writer {
         destination: ParcelFileDescriptor,
         replacements: Map<String, File>,
         additions: Map<String, File>,
-        deletions: Set<String>
+        deletions: Set<String>,
+        newFolders: Set<String> = emptySet()
     ): Result {
         require(sourceArchive.encryptionTag == 0L || sourceArchive.encryptionTag == 0x4E45504FL) {
             "Writer hanya mendukung TOC NONE/OPEN."
@@ -156,6 +158,36 @@ object Rpf7Writer {
             val name = path.substringAfterLast('/')
             val parentNode = dirs[parent] ?: throw IllegalArgumentException("Parent folder hilang: $parent")
             parentNode.children.add(Node(name, path, false, entry, replacements[path]))
+        }
+
+        // Folder baru eksplisit (boleh kosong): dibuat sebagai directory
+        // entry walau belum ada file di dalamnya. Folder perantara yang
+        // belum ada ikut dibuat. Bentrok dengan file/folder yang sudah
+        // ada ditolak; path yang sama dengan folder yang ditandai hapus
+        // berarti folder itu dibuat ulang dalam keadaan kosong.
+        val seenNewFolders = mutableSetOf<String>()
+        for (path in newFolders) {
+            require(
+                path.isNotBlank() && !path.startsWith("/") && !path.endsWith("/") &&
+                    !path.contains('\\') &&
+                    path.split('/').none { it.isBlank() || it == "." || it == ".." }
+            ) {
+                "Path folder baru tidak valid: $path"
+            }
+            require(seenNewFolders.add(path.lowercase())) {
+                "Folder baru duplikat: $path"
+            }
+            require(deletions.none { path.startsWith("$it/") }) {
+                "Folder baru berada di dalam folder yang dihapus: $path"
+            }
+            val existing = sourceArchive.entries.firstOrNull {
+                it.index != 0 && it.displayPath.equals(path, ignoreCase = true)
+            }
+            require(existing == null || deletions.any { it.equals(path, ignoreCase = true) }) {
+                if (existing?.kind == RpfEntryKind.DIRECTORY) "Folder sudah ada: $path"
+                else "Nama folder bentrok dengan file yang sudah ada: $path"
+            }
+            ensureDir(path)
         }
 
         for ((path, file) in additions) {
