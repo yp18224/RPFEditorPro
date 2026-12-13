@@ -59,7 +59,8 @@ object Rpf7Writer {
         var resource: Boolean = original?.kind == RpfEntryKind.RESOURCE,
         var systemFlags: Long = original?.systemFlags ?: 0L,
         var graphicsFlags: Long = original?.graphicsFlags ?: 0L,
-        var encryptionType: Long = original?.encryptionType ?: 0L
+        var encryptionType: Long = original?.encryptionType ?: 0L,
+        val originalIndex: Int = original?.index ?: Int.MAX_VALUE
     )
 
     /**
@@ -224,18 +225,53 @@ object Rpf7Writer {
             parentNode.children.add(node)
         }
 
-        // Breadth-first flattening keeps every directory's direct children contiguous.
+        // v0.7.2: pertahankan urutan entry TOC persis seperti arsip
+        // sumber. Mengurut ulang anak folder (folder dulu, lalu nama)
+        // mengubah struktur yang diharapkan game untuk arsip tertentu
+        // (kasus ped_sp_overlay_txds.rpf: replace satu file dengan
+        // isinya sendiri membuat semua tato hilang). Tanpa tambah/
+        // hapus/folder baru, urutan flat = urutan entry asli.
         val flat = mutableListOf<Node>()
-        val queue = ArrayDeque<Node>()
-        flat.add(root)
-        queue.add(root)
-        while (queue.isNotEmpty()) {
-            val dir = queue.removeFirst()
-            dir.children.sortWith(compareBy<Node>({ !it.directory }, { it.name.lowercase() }))
-            dir.firstChild = flat.size
-            dir.childCount = dir.children.size
-            flat.addAll(dir.children)
-            dir.children.filter { it.directory }.forEach(queue::addLast)
+        if (additions.isEmpty() && deletions.isEmpty() && newFolders.isEmpty()) {
+            val byPath = HashMap<String, Node>()
+            fun collect(node: Node) {
+                byPath[node.path] = node
+                node.children.forEach(::collect)
+            }
+            collect(root)
+            for (entry in sourceArchive.entries) {
+                val node = byPath[entry.displayPath] ?: continue
+                if (node !in flat) flat.add(node)
+            }
+            if (root !in flat) flat.add(0, root)
+            // firstChild/childCount dari posisi anak di flat asli.
+            for (node in flat) {
+                if (!node.directory) continue
+                if (node.children.isEmpty()) {
+                    node.firstChild = 0
+                    node.childCount = 0
+                } else {
+                    node.firstChild = flat.indexOf(node.children.first())
+                    node.childCount = node.children.size
+                }
+            }
+        } else {
+            // Breadth-first flattening keeps every directory's direct
+            // children contiguous; anak lama urutan aslinya, anak baru
+            // sesudahnya menurut nama.
+            val queue = ArrayDeque<Node>()
+            flat.add(root)
+            queue.add(root)
+            while (queue.isNotEmpty()) {
+                val dir = queue.removeFirst()
+                dir.children.sortWith(
+                    compareBy<Node>({ it.originalIndex }, { it.name.lowercase() })
+                )
+                dir.firstChild = flat.size
+                dir.childCount = dir.children.size
+                flat.addAll(dir.children)
+                dir.children.filter { it.directory }.forEach(queue::addLast)
+            }
         }
         require(flat.size <= 1_000_000) { "Jumlah entry melewati batas aman." }
 
@@ -259,6 +295,12 @@ object Rpf7Writer {
             return offset
         }
         internName("")
+        // v0.7.2: nama lama di-intern menurut urutan offset aslinya
+        // agar tabel nama hasil rebuild sama seperti sumber.
+        val existingNames = flat.mapNotNull { node ->
+            node.original?.let { if (it.nameOffset >= 0L) it.nameOffset to node.name else null }
+        }.distinctBy { it.second }.sortedBy { it.first }
+        for ((_, name) in existingNames) if (name.isNotEmpty()) internName(name)
         val uniqueFileNames = flat.filter { !it.directory }.map { it.name }.distinct()
         for (name in uniqueFileNames) {
             require(name.isNotEmpty()) { "Nama entry kosong." }
@@ -279,6 +321,9 @@ object Rpf7Writer {
         for (node in flat) {
             node.nameOffset = nameOffsets.getValue(node.name)
         }
+        // v0.7.2: tabel nama asli RAGE ter-padding ke kelipatan 16
+        // byte (fixture ped_sp_overlay_txds.rpf: 1675 -> 1680).
+        while (names.size() % 16 != 0) names.write(0)
         val nameBytes = names.toByteArray()
         require(nameBytes.size <= 0x0FFFFFFF) { "Tabel nama terlalu besar." }
 
@@ -314,7 +359,16 @@ object Rpf7Writer {
           node.storedSize = replacement.length()
           node.rawSize = 0L
           copyResourceAt(replacement, outFd, cursor)
-      } else if (replacement.length() > MAX_U24) {
+      } else if (replacement.length() > MAX_U24 ||
+          node.name.endsWith(".rpf", ignoreCase = true) ||
+          (old != null && old.storedSize == 0L)) {
+          // v0.7.2: arsip nested (.rpf) dan entry binary yang aslinya
+          // tersimpan raw tidak boleh di-deflate saat rebuild induk.
+          // Arsip nested kecil (<16MB, mis. ped_sp_overlay_txds.rpf
+          // 1,9MB) sebelumnya ter-deflate dan game tidak bisa
+          // membacanya sebagai arsip streaming: semua tato hilang
+          // walau isi tidak berubah. Arsip nested besar lolos hanya
+          // karena cabang >MAX_U24 ini.
           // Pengganti binary besar (mis. nested RPF hasil rebuild >16MB,
           // termasuk arsip induk >400MB): hasil deflate tidak akan muat
           // di field compressed-size 24-bit, jadi jangan deflate seluruh

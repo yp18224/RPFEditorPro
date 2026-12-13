@@ -192,6 +192,12 @@ internal object Rsc7 {
     // Page packing: ukuran page = base * mult, base = 0x200 << shift,
     // mult di [256,128,64,32,16,8,4,2,1] dengan jumlah page per mult
     // dibatasi lebar field flags. Blok tidak melintasi batas page.
+    // Page terkecil yang dipakai game adalah 8 KiB (fixture
+    // ped_sp_overlay_txds.rpf: system selalu satu page 8 KiB,
+    // graphics 8/32/64/128 KiB). Page 512 B-4 KiB membuat game
+    // crash "PageMap overflow (pm=0+0 < map=1+1)" walau rumus
+    // ukuran segment dari flags benar, jadi page di bawah 8 KiB
+    // tidak pernah dibuat.
     // Page diurutkan terbesar dulu di dalam segment (seperti urutan
     // yang diturunkan game dari flags), jadi blok root harus berada
     // di page terbesar agar tetap di offset 0.
@@ -227,11 +233,13 @@ internal object Rsc7 {
         val pages = mutableListOf<Page>()
         fun smallestMultIndex(need: Int): Int {
             for (i in mults.indices.reversed()) {
+                if (basePage * mults[i] < 8192) continue
                 if (basePage * mults[i] >= need) return i
             }
             return -1
         }
         fun newPage(multIndex: Int): Page? {
+            if (basePage * mults[multIndex] < 8192) return null
             if (counts[multIndex] >= caps[multIndex]) return null
             val page = Page(mults[multIndex], basePage * mults[multIndex])
             counts[multIndex]++
@@ -489,15 +497,25 @@ internal class YtdTexture(
     var format: TexFormat,
     var levels: Int,
     var data: ByteArray,
-    val template: ByteArray, // struct grcTexture 144 byte asli/default
-    var formatCode: Int = format.code // kode format persis di file asli
+    // Struct grcTexture asli/default. Ukurannya TIDAK selalu 144:
+    // port Android GTA V memakai struct 176 byte (fixture
+    // ped_sp_overlay_txds.rpf: dict 64 + struct 176, hash di 240).
+    // Memotongnya ke 144 dan memakai template PC (vtable/stride
+    // PC) membuat game crash PageMap overflow walau flags benar.
+    var template: ByteArray,
+    var formatCode: Int = format.code, // kode format persis di file asli
+    // Stride persis dari file asli (0 = hitung dari format).
+    // ASTC 6x6 358px asli stride-nya 160, bukan 960 hasil rumus
+    // blok, jadi stride asli wajib dipertahankan bila dimensi
+    // dan format tidak berubah.
+    var stride: Int = 0
 ) {
     val hash: Int get() = joaatHash(name)
 }
 
 internal class YtdFile(
     val version: Int,
-    private val dictTemplate: ByteArray,
+    var dictTemplate: ByteArray,
     val textures: MutableList<YtdTexture>,
     private val originalSystem: ByteArray,
     private val originalGraphics: ByteArray,
@@ -527,7 +545,7 @@ internal class YtdFile(
         val nameBlockIndex = IntArray(count)
         sorted.forEachIndexed { i, tex ->
             structBlockIndex[i] = sysBlocks.size
-            sysBlocks.add(tex.template.copyOf(144))
+            sysBlocks.add(tex.template.copyOf(tex.template.size))
             nameBlockIndex[i] = sysBlocks.size
             sysBlocks.add(tex.name.toByteArray(Charsets.UTF_8) + byteArrayOf(0))
         }
@@ -564,7 +582,8 @@ internal class YtdFile(
             sw.u16(off + 0x50, tex.width)
             sw.u16(off + 0x52, tex.height)
             sw.u16(off + 0x54, tex.depth)
-            val stride = tex.format.stride(tex.width)
+            val stride = if (tex.stride > 0) tex.stride
+                else tex.format.stride(tex.width)
             require(stride <= 0xFFFF) {
                 "Tekstur '${tex.name}' terlalu lebar untuk stride .ytd."
             }
@@ -588,6 +607,34 @@ internal class YtdFile(
         if (offset + newData.size > originalGraphics.size) return null
         val graphics = originalGraphics.copyOf()
         newData.copyInto(graphics, offset)
+        val payload = originalSystem + graphics
+        val compressed = Rsc7.deflateRaw(payload)
+        val out = ByteArray(16 + compressed.size)
+        val w = BinWriter(out)
+        w.u32(0, Rsc7.MAGIC)
+        w.u32(4, version)
+        w.u32(8, originalSystemFlags)
+        w.u32(12, originalGraphicsFlags)
+        compressed.copyInto(out, 16)
+        return out
+    }
+
+    /**
+     * Ganti data beberapa tekstur di tempat: system segment dan
+     * flags asli dipertahankan byte demi byte, hanya data tekstur
+     * di graphics segment yang ditimpa. Ini jalur konversi paling
+     * aman bila tekstur hasil konversi seukuran aslinya.
+     */
+    fun buildInPlaceReplaceAll(replacements: Map<Int, ByteArray>): ByteArray? {
+        if (replacements.isEmpty()) return null
+        val graphics = originalGraphics.copyOf()
+        for ((index, newData) in replacements) {
+            if (index !in textures.indices) return null
+            val offset = originalDataOffsets.getOrNull(index) ?: return null
+            if (offset < 0 || newData.size != textures[index].data.size) return null
+            if (offset + newData.size > graphics.size) return null
+            newData.copyInto(graphics, offset)
+        }
         val payload = originalSystem + graphics
         val compressed = Rsc7.deflateRaw(payload)
         val out = ByteArray(16 + compressed.size)
@@ -647,12 +694,31 @@ internal class YtdFile(
                 require(ptrOff + textureCount * 8 <= system.size) {
                     "Daftar tekstur melewati system segment."
                 }
+                val structOffsets = IntArray(textureCount) { i ->
+                    systemOffset(r.u64(ptrOff + i * 8), "tekstur $i")
+                }
+                val nameOffsets = IntArray(textureCount) { i ->
+                    systemOffset(r.u64(structOffsets[i] + 0x28), "nama tekstur $i")
+                }
+                // Ukuran struct = jarak ke blok dikenal berikutnya
+                // (hash/pointer/struct lain/nama). Port Android:
+                // 176 byte; PC: 144 byte. Di luar rentang wajar
+                // pakai 144 seperti sebelumnya.
+                fun templateSize(structOff: Int): Int {
+                    val known = mutableListOf(hashOff, ptrOff)
+                    known.addAll(structOffsets.toList())
+                    known.addAll(nameOffsets.toList())
+                    val next = known.filter { it > structOff }.minOrNull()
+                        ?: return 144
+                    val size = next - structOff
+                    return if (size in 144..512) size else 144
+                }
                 for (i in 0 until textureCount) {
-                    val structOff = systemOffset(r.u64(ptrOff + i * 8), "tekstur $i")
+                    val structOff = structOffsets[i]
                     require(structOff + 144 <= system.size) {
                         "Struct tekstur $i melewati system segment."
                     }
-                    val nameOff = systemOffset(r.u64(structOff + 0x28), "nama tekstur $i")
+                    val nameOff = nameOffsets[i]
                     val name = r.cString(nameOff, system.size)
                     val width = r.u16(structOff + 0x50)
                     val height = r.u16(structOff + 0x52)
@@ -681,8 +747,12 @@ internal class YtdFile(
                             graphics.copyOfRange(
                                 dataOffset.toInt(), (dataOffset + dataSize).toInt()
                             ),
-                            system.copyOfRange(structOff, structOff + 144),
-                            formatCode
+                            system.copyOfRange(
+                                structOff,
+                                minOf(system.size, structOff + templateSize(structOff))
+                            ),
+                            formatCode,
+                            r.u16(structOff + 0x56)
                         )
                     )
                 }
@@ -898,7 +968,8 @@ internal object TexCodec {
         format != TexFormat.G16R16 && format != TexFormat.A16B16G16R16 &&
         format != TexFormat.L16
 
-    fun canEncode(format: TexFormat): Boolean = canDecode(format)
+    fun canEncode(format: TexFormat): Boolean =
+        canDecode(format) || format in TexFormat.ASTC_FORMATS
 
     private fun expand565(v: Int): IntArray {
         val r5 = (v ushr 11) and 0x1F
@@ -1172,9 +1243,58 @@ internal object TexCodec {
         return out
     }
 
+    /** Resize bilinear premultiplied-alpha ke dimensi target. */
+    fun resize(
+        pixels: IntArray, width: Int, height: Int,
+        newWidth: Int, newHeight: Int
+    ): IntArray {
+        if (width == newWidth && height == newHeight) return pixels
+        val out = IntArray(newWidth * newHeight)
+        for (y in 0 until newHeight) {
+            val fy = if (newHeight == 1) 0.0
+                else y.toDouble() * (height - 1) / (newHeight - 1)
+            val y0 = fy.toInt().coerceIn(0, height - 1)
+            val y1 = min(height - 1, y0 + 1)
+            val ty = fy - y0
+            for (x in 0 until newWidth) {
+                val fx = if (newWidth == 1) 0.0
+                    else x.toDouble() * (width - 1) / (newWidth - 1)
+                val x0 = fx.toInt().coerceIn(0, width - 1)
+                val x1 = min(width - 1, x0 + 1)
+                val tx = fx - x0
+                var pa = 0.0; var pr = 0.0; var pg = 0.0; var pb = 0.0
+                val corners = arrayOf(
+                    Triple(x0, y0, (1 - tx) * (1 - ty)),
+                    Triple(x1, y0, tx * (1 - ty)),
+                    Triple(x0, y1, (1 - tx) * ty),
+                    Triple(x1, y1, tx * ty)
+                )
+                for ((sx, sy, wgt) in corners) {
+                    val p = pixels[sy * width + sx]
+                    val a = (p ushr 24).toDouble()
+                    pa += a * wgt
+                    pr += ((p ushr 16) and 0xFF) * a / 255.0 * wgt
+                    pg += ((p ushr 8) and 0xFF) * a / 255.0 * wgt
+                    pb += (p and 0xFF) * a / 255.0 * wgt
+                }
+                val aOut = pa.coerceIn(0.0, 255.0)
+                fun unpremul(v: Double): Int =
+                    if (aOut < 0.5) 0
+                    else (v * 255.0 / aOut).toInt().coerceIn(0, 255)
+                out[y * newWidth + x] = argb(
+                    aOut.toInt(), unpremul(pr), unpremul(pg), unpremul(pb)
+                )
+            }
+        }
+        return out
+    }
+
     private fun encodeLevel(
         format: TexFormat, width: Int, height: Int, pixels: IntArray
     ): ByteArray {
+        if (format in TexFormat.ASTC_FORMATS) {
+            return Astc.encodeLevel(format, width, height, pixels)
+        }
         if (!format.isBlock) {
             val out = ByteArray(format.levelSize(width, height).toInt())
             val w = BinWriter(out)
@@ -1383,5 +1503,1162 @@ internal object TexCodec {
             bits = bits or (best.toLong() shl (3 * i))
         }
         for (i in 0 until 6) w.u8(off + 2 + i, (bits ushr (8 * i)).toInt())
+    }
+}
+
+// ---------- ASTC encoder/decoder LDR (v0.7.0) ----------
+// Encoder partisi tunggal: endpoint RGB/RGBA direct (CEM 8/12),
+// grid bobot variabel, ISE trit/quint/bit sesuai spesifikasi Khronos.
+// Kandidat layout (grid x range bobot) dievaluasi per blok dengan
+// endpoint PCA + least-squares dan dipilih MSE terkecil.
+
+internal object Astc {
+    internal class Range(val trits: Boolean, val quints: Boolean, val bits: Int) {
+        val levels: Int = (when {
+            trits -> 3
+            quints -> 5
+            else -> 1
+        }) shl bits
+    }
+
+    private fun b(bits: Int) = Range(false, false, bits)
+    private fun t(bits: Int) = Range(true, false, bits)
+    private fun q(bits: Int) = Range(false, true, bits)
+
+    // Indeks range: max 1,2,3,4,5,7,9,11,15,19,23,31,39,47,63,79,
+    // 95,127,159,191,255.
+    internal val RANGES = listOf(
+        b(1), t(0), b(2), q(0), t(1), b(3), q(1), t(2), b(4), q(2),
+        t(3), b(5), q(3), t(4), b(6), q(4), t(5), b(7), q(5), t(6), b(8)
+    )
+
+    internal fun iseBits(range: Range, count: Int): Int {
+        var total = count * range.bits
+        if (range.trits) total += (8 * count + 4) / 5
+        if (range.quints) total += (7 * count + 2) / 3
+        return total
+    }
+
+    private fun bit(v: Int, i: Int): Int = (v ushr i) and 1
+
+    internal fun decodeTrits(t: Int): IntArray {
+        val c: Int; val t4: Int; val t3: Int
+        if ((t ushr 2) and 7 == 7) {
+            c = (((t ushr 5) and 7) shl 2) or (t and 3); t4 = 2; t3 = 2
+        } else {
+            c = t and 0x1F
+            if ((t ushr 5) and 3 == 3) { t4 = 2; t3 = bit(t, 7) }
+            else { t4 = bit(t, 7); t3 = (t ushr 5) and 3 }
+        }
+        val t2: Int; val t1: Int; val t0: Int
+        when {
+            c and 3 == 3 -> {
+                t2 = 2; t1 = bit(c, 4)
+                t0 = (bit(c, 3) shl 1) or (bit(c, 2) and bit(c, 3).inv() and 1)
+            }
+            (c ushr 2) and 3 == 3 -> { t2 = 2; t1 = 2; t0 = c and 3 }
+            else -> {
+                t2 = bit(c, 4); t1 = (c ushr 2) and 3
+                t0 = (bit(c, 1) shl 1) or (bit(c, 0) and bit(c, 1).inv() and 1)
+            }
+        }
+        return intArrayOf(t0, t1, t2, t3, t4)
+    }
+
+    internal fun decodeQuints(qv: Int): IntArray {
+        val q0: Int; val q1: Int; val q2: Int
+        if ((qv ushr 1) and 3 == 3 && (qv ushr 5) and 3 == 0) {
+            q2 = (bit(qv, 0) shl 2) or
+                ((bit(qv, 4) and bit(qv, 0).inv() and 1) shl 1) or
+                (bit(qv, 3) and bit(qv, 0).inv() and 1)
+            q1 = 4; q0 = 4
+        } else {
+            val c: Int
+            if ((qv ushr 1) and 3 == 3) {
+                q2 = 4
+                c = (((qv ushr 3) and 3) shl 3) or
+                    (((qv ushr 5).inv() and 3) shl 1) or bit(qv, 0)
+            } else {
+                q2 = (qv ushr 5) and 3; c = qv and 0x1F
+            }
+            if (c and 7 == 5) { q1 = 4; q0 = (c ushr 3) and 3 }
+            else { q1 = (c ushr 3) and 3; q0 = c and 7 }
+        }
+        return intArrayOf(q0, q1, q2)
+    }
+
+    private fun replicate(v: Int, from: Int, to: Int): Int {
+        if (from == 0) return 0
+        var out = 0; var have = 0
+        while (have < to) { out = (out shl from) or v; have += from }
+        return out ushr (have - to)
+    }
+
+    internal fun unquantizeColor(range: Range, tq: Int, m: Int): Int {
+        if (!range.trits && !range.quints) return replicate(m, range.bits, 8)
+        val a = if (m and 1 == 1) 0x1FF else 0
+        val (bb, cc) = when {
+            range.trits && range.bits == 1 -> 0 to 204
+            range.trits && range.bits == 2 -> {
+                val x = bit(m, 1)
+                ((x shl 8) or (x shl 4) or (x shl 2) or (x shl 1)) to 93
+            }
+            range.trits && range.bits == 3 -> {
+                val cb = bit(m, 2); val xb = bit(m, 1)
+                ((cb shl 8) or (xb shl 7) or (cb shl 3) or (xb shl 2) or
+                    (cb shl 1) or xb) to 44
+            }
+            range.trits && range.bits == 4 -> {
+                val x = (m ushr 1) and 7; ((x shl 6) or x) to 22
+            }
+            range.trits && range.bits == 5 -> {
+                val x = (m ushr 1) and 0xF; ((x shl 5) or (x ushr 2)) to 11
+            }
+            range.trits && range.bits == 6 -> {
+                val x = (m ushr 1) and 0x1F; ((x shl 4) or (x ushr 4)) to 5
+            }
+            !range.trits && range.bits == 1 -> 0 to 113
+            !range.trits && range.bits == 2 -> {
+                val x = bit(m, 1)
+                ((x shl 8) or (x shl 3) or (x shl 2)) to 54
+            }
+            !range.trits && range.bits == 3 -> {
+                val x = (m ushr 1) and 3
+                ((x shl 7) or (x shl 1) or (x ushr 1)) to 26
+            }
+            !range.trits && range.bits == 4 -> {
+                val x = (m ushr 1) and 7; ((x shl 6) or (x ushr 1)) to 13
+            }
+            else -> {
+                val x = (m ushr 1) and 0xF; ((x shl 5) or (x ushr 3)) to 6
+            }
+        }
+        val v = (tq * cc + bb) xor a
+        return (a and 0x80) or (v ushr 2)
+    }
+
+    internal fun unquantizeWeight(range: Range, tq: Int, m: Int): Int {
+        val v = when {
+            !range.trits && !range.quints -> replicate(m, range.bits, 6)
+            range.bits == 0 -> if (range.trits) {
+                intArrayOf(0, 32, 63)[tq]
+            } else {
+                intArrayOf(0, 16, 32, 47, 63)[tq]
+            }
+            else -> {
+                val a = if (m and 1 == 1) 0x7F else 0
+                val (bb, cc) = when {
+                    range.trits && range.bits == 1 -> 0 to 50
+                    range.trits && range.bits == 2 -> {
+                        val x = bit(m, 1)
+                        ((x shl 6) or (x shl 2) or x) to 23
+                    }
+                    range.trits -> {
+                        val x = (m ushr 1) and 3; ((x shl 5) or x) to 11
+                    }
+                    range.bits == 1 -> 0 to 28
+                    else -> {
+                        val x = bit(m, 1); ((x shl 6) or (x shl 1)) to 13
+                    }
+                }
+                val x = (tq * cc + bb) xor a
+                (a and 0x20) or (x ushr 2)
+            }
+        }
+        return if (v > 32) v + 1 else v
+    }
+
+    private val colorTables: Array<IntArray> = Array(RANGES.size) { idx ->
+        val r = RANGES[idx]
+        IntArray(r.levels) { k ->
+            unquantizeColor(r, if (r.trits || r.quints) k ushr r.bits else 0,
+                k and ((1 shl r.bits) - 1))
+        }
+    }
+    private val weightTables: Array<IntArray> = Array(RANGES.size) { idx ->
+        val r = RANGES[idx]
+        IntArray(r.levels) { k ->
+            unquantizeWeight(r, if (r.trits || r.quints) k ushr r.bits else 0,
+                k and ((1 shl r.bits) - 1))
+        }
+    }
+
+    private fun quantizeNearest(table: IntArray, value: Double): Int {
+        var best = 0; var bestDist = Double.MAX_VALUE
+        for (k in table.indices) {
+            val d = kotlin.math.abs(table[k] - value)
+            if (d < bestDist) { bestDist = d; best = k }
+        }
+        return best
+    }
+
+    private val tritPack: Map<Int, Int> by lazy {
+        val map = mutableMapOf<Int, Int>()
+        for (cand in 0..255) {
+            val dec = decodeTrits(cand)
+            var key = 0
+            for (k in 4 downTo 0) key = key * 3 + dec[k]
+            if (key !in map) map[key] = cand
+        }
+        map
+    }
+    private val quintPack: Map<Int, Int> by lazy {
+        val map = mutableMapOf<Int, Int>()
+        for (cand in 0..127) {
+            val dec = decodeQuints(cand)
+            var key = 0
+            for (k in 2 downTo 0) key = key * 5 + dec[k]
+            if (key !in map) map[key] = cand
+        }
+        map
+    }
+
+    /** Pack nilai ISE (0..levels-1) menjadi stream bit LSB-first. */
+    internal fun packIse(range: Range, values: IntArray): BooleanArray {
+        val total = iseBits(range, values.size)
+        val bits = BooleanArray(total)
+        var pos = 0
+        fun put(value: Int, count: Int) {
+            for (i in 0 until count) {
+                if (pos < total) bits[pos] = bit(value, i) == 1
+                pos++
+            }
+        }
+        val mask = (1 shl range.bits) - 1
+        if (range.trits) {
+            var i = 0
+            while (i < values.size) {
+                val group = IntArray(5)
+                for (k in 0 until 5) {
+                    group[k] = if (i + k < values.size) values[i + k] ushr range.bits else 0
+                }
+                // Cari byte T yang decode-nya cocok; bit T di luar
+                // stream terpotong dibaca decoder sebagai 0.
+                val groupStart = pos
+                var packed = -1
+                var key = 0
+                for (k in 4 downTo 0) key = key * 3 + group[k]
+                val fast = tritPack[key]
+                val candidates = if (fast != null) {
+                    listOf(fast) + (0..255).filter { it != fast }
+                } else (0..255).toList()
+                for (cand in candidates) {
+                    val dec = decodeTrits(cand)
+                    if (!dec.contentEquals(group)) continue
+                    // Posisi bit T dalam stream grup ini.
+                    val tPos = intArrayOf(
+                        groupStart + range.bits, groupStart + range.bits + 1,
+                        groupStart + 2 * range.bits + 2,
+                        groupStart + 2 * range.bits + 3,
+                        groupStart + 3 * range.bits + 4,
+                        groupStart + 4 * range.bits + 5,
+                        groupStart + 4 * range.bits + 6,
+                        groupStart + 5 * range.bits + 7
+                    )
+                    var ok = true
+                    for (tb in 0 until 8) {
+                        if (tPos[tb] >= total && bit(cand, tb) == 1) { ok = false; break }
+                    }
+                    if (ok) { packed = cand; break }
+                }
+                require(packed >= 0) { "Packing trit ASTC gagal." }
+                for (k in 0 until 5) {
+                    put(if (i + k < values.size) values[i + k] and mask else 0, range.bits)
+                    when (k) {
+                        0 -> put(packed and 3, 2)
+                        1 -> put((packed ushr 2) and 3, 2)
+                        2 -> put((packed ushr 4) and 1, 1)
+                        3 -> put((packed ushr 5) and 3, 2)
+                        4 -> put((packed ushr 7) and 1, 1)
+                    }
+                }
+                i += 5
+            }
+        } else if (range.quints) {
+            var i = 0
+            while (i < values.size) {
+                val group = IntArray(3)
+                for (k in 0 until 3) {
+                    group[k] = if (i + k < values.size) values[i + k] ushr range.bits else 0
+                }
+                val groupStart = pos
+                var packed = -1
+                var key = 0
+                for (k in 2 downTo 0) key = key * 5 + group[k]
+                val fast = quintPack[key]
+                val candidates = if (fast != null) {
+                    listOf(fast) + (0..127).filter { it != fast }
+                } else (0..127).toList()
+                for (cand in candidates) {
+                    val dec = decodeQuints(cand)
+                    if (!dec.contentEquals(group)) continue
+                    val qPos = intArrayOf(
+                        groupStart + range.bits, groupStart + range.bits + 1,
+                        groupStart + range.bits + 2,
+                        groupStart + 2 * range.bits + 3,
+                        groupStart + 2 * range.bits + 4,
+                        groupStart + 3 * range.bits + 5,
+                        groupStart + 3 * range.bits + 6
+                    )
+                    var ok = true
+                    for (qb in 0 until 7) {
+                        if (qPos[qb] >= total && bit(cand, qb) == 1) { ok = false; break }
+                    }
+                    if (ok) { packed = cand; break }
+                }
+                require(packed >= 0) { "Packing quint ASTC gagal." }
+                for (k in 0 until 3) {
+                    put(if (i + k < values.size) values[i + k] and mask else 0, range.bits)
+                    when (k) {
+                        0 -> put(packed and 7, 3)
+                        1 -> put((packed ushr 3) and 3, 2)
+                        2 -> put((packed ushr 5) and 3, 2)
+                    }
+                }
+                i += 3
+            }
+        } else {
+            for (v in values) put(v, range.bits)
+        }
+        return bits
+    }
+
+    internal fun unpackIse(
+        range: Range, count: Int, readBit: (Int) -> Int
+    ): IntArray {
+        val total = iseBits(range, count)
+        var pos = 0
+        fun read(n: Int): Int {
+            var v = 0
+            for (i in 0 until n) {
+                if (pos < total && readBit(pos) == 1) v = v or (1 shl i)
+                pos++
+            }
+            return v
+        }
+        val out = IntArray(count)
+        if (range.trits) {
+            var i = 0
+            while (i < count) {
+                val m = IntArray(5); var t = 0
+                m[0] = read(range.bits); t = t or read(2)
+                m[1] = read(range.bits); t = t or (read(2) shl 2)
+                m[2] = read(range.bits); t = t or (read(1) shl 4)
+                m[3] = read(range.bits); t = t or (read(2) shl 5)
+                m[4] = read(range.bits); t = t or (read(1) shl 7)
+                val tr = decodeTrits(t)
+                for (k in 0 until 5) {
+                    if (i + k < count) out[i + k] = (tr[k] shl range.bits) or m[k]
+                }
+                i += 5
+            }
+        } else if (range.quints) {
+            var i = 0
+            while (i < count) {
+                val m = IntArray(3); var qv = 0
+                m[0] = read(range.bits); qv = qv or read(3)
+                m[1] = read(range.bits); qv = qv or (read(2) shl 3)
+                m[2] = read(range.bits); qv = qv or (read(2) shl 5)
+                val qu = decodeQuints(qv)
+                for (k in 0 until 3) {
+                    if (i + k < count) out[i + k] = (qu[k] shl range.bits) or m[k]
+                }
+                i += 3
+            }
+        } else {
+            for (i in 0 until count) out[i] = read(range.bits)
+        }
+        return out
+    }
+
+    /** Decode block mode: (gridW, gridH, dual, weightRangeIndex) / null. */
+    internal fun decodeBlockMode(mode: Int): IntArray? {
+        var base = (mode ushr 4) and 1
+        var high = (mode ushr 9) and 1
+        var dual = (mode ushr 10) and 1
+        val a = (mode ushr 5) and 3
+        val w: Int; val h: Int
+        if (mode and 3 != 0) {
+            base = base or ((mode and 3) shl 1)
+            val bb = (mode ushr 7) and 3
+            when ((mode ushr 2) and 3) {
+                0 -> { w = bb + 4; h = a + 2 }
+                1 -> { w = bb + 8; h = a + 2 }
+                2 -> { w = a + 2; h = bb + 8 }
+                else -> {
+                    val b1 = bb and 1
+                    if (mode and 0x100 != 0) { w = b1 + 2; h = a + 2 }
+                    else { w = a + 2; h = b1 + 6 }
+                }
+            }
+        } else {
+            base = base or (((mode ushr 2) and 3) shl 1)
+            if ((mode ushr 2) and 3 == 0) return null
+            val bb = (mode ushr 9) and 3
+            when ((mode ushr 7) and 3) {
+                0 -> { w = 12; h = a + 2 }
+                1 -> { w = a + 2; h = 12 }
+                2 -> { w = a + 6; h = bb + 6; dual = 0; high = 0 }
+                else -> when ((mode ushr 5) and 3) {
+                    0 -> { w = 6; h = 10 }
+                    1 -> { w = 10; h = 6 }
+                    else -> return null
+                }
+            }
+        }
+        val range = base - 2 + 6 * high
+        if (range !in 0..11) return null
+        return intArrayOf(w, h, dual, range)
+    }
+
+    private fun encodeBlockMode(gw: Int, gh: Int, wrange: Int): Int {
+        for (mode in 0..2047) {
+            if (mode and 0x1FF == 0x1FC) continue
+            val dec = decodeBlockMode(mode) ?: continue
+            if (dec[0] == gw && dec[1] == gh && dec[2] == 0 && dec[3] == wrange) {
+                return mode
+            }
+        }
+        throw IllegalArgumentException(
+            "Grid bobot ASTC ${gw}x$gh range $wrange tidak bisa di-encode."
+        )
+    }
+
+    private class Layout(
+        val gw: Int, val gh: Int, val wrange: Int, val crange: Int,
+        val mode: Int
+    )
+
+    private val layoutCache = mutableMapOf<Triple<Int, Int, Int>, List<Layout>>()
+
+    private fun layouts(bw: Int, bh: Int, ncolour: Int): List<Layout> {
+        layoutCache[Triple(bw, bh, ncolour)]?.let { return it }
+        val result = computeLayouts(bw, bh, ncolour)
+        layoutCache[Triple(bw, bh, ncolour)] = result
+        return result
+    }
+
+    private fun computeLayouts(bw: Int, bh: Int, ncolour: Int): List<Layout> {
+        val grids = linkedSetOf<Pair<Int, Int>>()
+        grids.add(min(bw, 6) to min(bh, 6))
+        grids.add(min(bw, 5) to min(bh, 5))
+        grids.add(min(bw, 4) to min(bh, 4))
+        grids.add(min(bw, 3) to min(bh, 3))
+        if (bw <= 8 && bh <= 8) grids.add(bw to bh)
+        val out = mutableListOf<Layout>()
+        for ((gw, gh) in grids) {
+            if (gw < 2 || gh < 2) continue
+            for (wrange in 0..11) {
+                val wbits = iseBits(RANGES[wrange], gw * gh)
+                if (wbits !in 24..96) continue
+                val avail = 111 - wbits
+                var crange = -1
+                for (r in 20 downTo 4) {
+                    if (iseBits(RANGES[r], ncolour) <= avail) { crange = r; break }
+                }
+                if (crange < 0) continue
+                // Saring kandidat: utamakan keseimbangan bobot/endpoint.
+                val clevels = RANGES[crange].levels
+                val wlevels = RANGES[wrange].levels
+                val keep = (gw == min(bw, 6) && gh == min(bh, 6) &&
+                    wlevels in intArrayOf(4, 6, 8)) ||
+                    (gw <= 4 && gh <= 4 && wlevels in intArrayOf(8, 12, 16, 24)) ||
+                    (gw == 3 && gh == 3 && wlevels in intArrayOf(16, 32)) ||
+                    (gw == 5 && gh == 5 && wlevels in intArrayOf(4, 8)) ||
+                    (gw == bw && gh == bh && wlevels in intArrayOf(2, 4)) ||
+                    clevels >= 80
+                if (!keep) continue
+                val mode = try {
+                    encodeBlockMode(gw, gh, wrange)
+                } catch (_: Throwable) {
+                    continue
+                }
+                out.add(Layout(gw, gh, wrange, crange, mode))
+            }
+        }
+        require(out.isNotEmpty()) { "Tidak ada layout ASTC untuk blok ${bw}x$bh." }
+        return out
+    }
+
+    // Koefisien infill per texel: 4 indeks grid + 4 bobot (jumlah 16).
+    private val infillCache =
+        mutableMapOf<List<Int>, Pair<Array<IntArray>, Array<IntArray>>>()
+
+    private fun infillCoeffs(
+        layout: Layout, bw: Int, bh: Int
+    ): Pair<Array<IntArray>, Array<IntArray>> {
+        val key = listOf(layout.gw, layout.gh, bw, bh)
+        infillCache[key]?.let { return it }
+        val ds = (1024 + bw / 2) / (bw - 1)
+        val dt = (1024 + bh / 2) / (bh - 1)
+        val indices = Array(bw * bh) { IntArray(4) }
+        val weights = Array(bw * bh) { IntArray(4) }
+        for (y in 0 until bh) {
+            for (x in 0 until bw) {
+                val gs = (ds * x * (layout.gw - 1) + 32) ushr 6
+                val gt = (dt * y * (layout.gh - 1) + 32) ushr 6
+                val js = gs ushr 4; val fs = gs and 0xF
+                val jt = gt ushr 4; val ft = gt and 0xF
+                fun idx(gx: Int, gy: Int): Int =
+                    if (gx >= layout.gw || gy >= layout.gh) -1
+                    else gy * layout.gw + gx
+                val w11 = (fs * ft + 8) ushr 4
+                val i = y * bw + x
+                indices[i] = intArrayOf(
+                    idx(js, jt), idx(js + 1, jt), idx(js, jt + 1), idx(js + 1, jt + 1)
+                )
+                weights[i] = intArrayOf(
+                    16 - fs - ft + w11, fs - w11, ft - w11, w11
+                )
+            }
+        }
+        val result = indices to weights
+        infillCache[key] = result
+        return result
+    }
+
+    private fun infillWeights(
+        layout: Layout, bw: Int, bh: Int, gridValues: IntArray
+    ): IntArray {
+        val table = weightTables[layout.wrange]
+        val (indices, weights) = infillCoeffs(layout, bw, bh)
+        val out = IntArray(bw * bh)
+        for (i in out.indices) {
+            var sum = 8
+            for (k in 0 until 4) {
+                val gi = indices[i][k]
+                if (gi >= 0) sum += table[gridValues[gi]] * weights[i][k]
+            }
+            out[i] = sum ushr 4
+        }
+        return out
+    }
+
+    private class Candidate(
+        val layout: Layout,
+        val cem: Int,
+        val endpointValues: IntArray, // nilai ISE endpoint
+        val gridValues: IntArray,
+        val error: Double
+    )
+
+    private fun fitCandidate(
+        layout: Layout, bw: Int, bh: Int,
+        rgba: Array<DoubleArray>, valid: BooleanArray, cem: Int,
+        quick: Boolean = false
+    ): Candidate {
+        val n = bw * bh
+        val channels = if (cem == 8) 3 else 4
+        // PCA 4 kanal atas texel valid.
+        val mean = DoubleArray(4)
+        var count = 0
+        for (i in 0 until n) if (valid[i]) {
+            count++
+            for (c in 0 until 4) mean[c] += rgba[i][c]
+        }
+        for (c in 0 until 4) mean[c] /= max(1, count)
+        val cov = Array(4) { DoubleArray(4) }
+        for (i in 0 until n) if (valid[i]) {
+            for (a in 0 until 4) for (bb in 0 until 4) {
+                cov[a][bb] += (rgba[i][a] - mean[a]) * (rgba[i][bb] - mean[bb])
+            }
+        }
+        var axis = DoubleArray(4) { if (it == 3) 0.0 else 1.0 }
+        // Mulai dari kanal varians terbesar.
+        var bestVar = -1.0
+        for (c in 0 until 4) if (cov[c][c] > bestVar) {
+            bestVar = cov[c][c]
+            axis = DoubleArray(4) { if (it == c) 1.0 else 0.0 }
+        }
+        repeat(24) {
+            val next = DoubleArray(4)
+            for (a in 0 until 4) for (bb in 0 until 4) next[a] += cov[a][bb] * axis[bb]
+            var norm = 0.0
+            for (a in 0 until 4) norm += next[a] * next[a]
+            norm = sqrt(norm)
+            if (norm < 1e-9) return@repeat
+            for (a in 0 until 4) axis[a] = next[a] / norm
+        }
+        var tMin = Double.MAX_VALUE; var tMax = -Double.MAX_VALUE
+        val proj = DoubleArray(n)
+        for (i in 0 until n) {
+            var t = 0.0
+            for (c in 0 until 4) t += (rgba[i][c] - mean[c]) * axis[c]
+            proj[i] = t
+            if (valid[i]) { tMin = min(tMin, t); tMax = max(tMax, t) }
+        }
+        if (tMax - tMin < 1e-6) { tMin -= 0.5; tMax += 0.5 }
+        var e0 = DoubleArray(4) { (mean[it] + axis[it] * tMin).coerceIn(0.0, 255.0) }
+        var e1 = DoubleArray(4) { (mean[it] + axis[it] * tMax).coerceIn(0.0, 255.0) }
+        // Urutan endpoint: jumlah RGB e1 >= e0 agar tidak blue-contract.
+        if (e1[0] + e1[1] + e1[2] < e0[0] + e0[1] + e0[2]) {
+            val tmp = e0; e0 = e1; e1 = tmp
+            val tt = tMin; tMin = tMax; tMax = tt
+            for (c in 0 until 4) axis[c] = -axis[c]
+            for (i in 0 until n) proj[i] = -proj[i]
+        }
+        val ideal = DoubleArray(n) {
+            ((proj[it] - tMin) / (tMax - tMin)).coerceIn(0.0, 1.0)
+        }
+        // Inisialisasi grid dari sampling bilinear bobot ideal.
+        val grid = IntArray(layout.gw * layout.gh)
+        val wtable = weightTables[layout.wrange]
+        for (gy in 0 until layout.gh) {
+            for (gx in 0 until layout.gw) {
+                val fx = if (layout.gw == 1) 0.0
+                    else gx.toDouble() * (bw - 1) / (layout.gw - 1)
+                val fy = if (layout.gh == 1) 0.0
+                    else gy.toDouble() * (bh - 1) / (layout.gh - 1)
+                val x0 = fx.toInt().coerceIn(0, bw - 1)
+                val y0 = fy.toInt().coerceIn(0, bh - 1)
+                val x1 = min(bw - 1, x0 + 1); val y1 = min(bh - 1, y0 + 1)
+                val tx = fx - x0; val ty = fy - y0
+                val v = (ideal[y0 * bw + x0] * (1 - tx) * (1 - ty) +
+                    ideal[y0 * bw + x1] * tx * (1 - ty) +
+                    ideal[y1 * bw + x0] * (1 - tx) * ty +
+                    ideal[y1 * bw + x1] * tx * ty) * 64.0
+                grid[gy * layout.gw + gx] = quantizeNearest(wtable, v)
+            }
+        }
+
+        fun quantizeEndpoints(a: DoubleArray, bb: DoubleArray): Pair<IntArray, Array<DoubleArray>> {
+            val table = colorTables[layout.crange]
+            val values = IntArray(channels * 2)
+            val qa = DoubleArray(4); val qb = DoubleArray(4)
+            for (c in 0 until channels) {
+                values[c * 2] = quantizeNearest(table, a[c])
+                values[c * 2 + 1] = quantizeNearest(table, bb[c])
+                qa[c] = table[values[c * 2]].toDouble()
+                qb[c] = table[values[c * 2 + 1]].toDouble()
+            }
+            if (channels == 3) { qa[3] = 255.0; qb[3] = 255.0 }
+            return values to arrayOf(qa, qb)
+        }
+
+        fun errorOf(qa: DoubleArray, qb: DoubleArray, gridValues: IntArray): Double {
+            val eff = infillWeights(layout, bw, bh, gridValues)
+            var err = 0.0
+            for (i in 0 until n) if (valid[i]) {
+                val w = eff[i] / 64.0
+                val alphaW = 0.25 + 0.75 * rgba[i][3] / 255.0
+                for (c in 0 until 3) {
+                    val d = rgba[i][c] - (qa[c] * (1 - w) + qb[c] * w)
+                    err += d * d * alphaW
+                }
+                val da = rgba[i][3] - (qa[3] * (1 - w) + qb[3] * w)
+                err += da * da
+            }
+            return err
+        }
+
+        fun refineEndpoints(gridValues: IntArray): Pair<DoubleArray, DoubleArray> {
+            val eff = infillWeights(layout, bw, bh, gridValues)
+            val na = DoubleArray(4); val nb = DoubleArray(4)
+            for (c in 0 until 4) {
+                var s00 = 0.0; var s01 = 0.0; var s11 = 0.0
+                var sy0 = 0.0; var sy1 = 0.0
+                for (i in 0 until n) if (valid[i]) {
+                    val w = eff[i] / 64.0
+                    val u = 1 - w
+                    s00 += u * u; s01 += u * w; s11 += w * w
+                    sy0 += u * rgba[i][c]; sy1 += w * rgba[i][c]
+                }
+                val det = s00 * s11 - s01 * s01
+                if (kotlin.math.abs(det) < 1e-9) {
+                    na[c] = mean[c]; nb[c] = mean[c]
+                } else {
+                    na[c] = ((sy0 * s11 - sy1 * s01) / det).coerceIn(0.0, 255.0)
+                    nb[c] = ((s00 * sy1 - s01 * sy0) / det).coerceIn(0.0, 255.0)
+                }
+            }
+            if (channels == 3) { na[3] = 255.0; nb[3] = 255.0 }
+            return na to nb
+        }
+
+        var (endpointValues, qEnds) = quantizeEndpoints(e0, e1)
+        var bestError = errorOf(qEnds[0], qEnds[1], grid)
+        if (quick) {
+            return Candidate(layout, cem, endpointValues, grid, bestError)
+        }
+        // Endpoint LS -> kuantisasi -> optimasi grid, lalu endpoint
+        // LS sekali lagi tanpa mengulang coordinate descent.
+        for (round in 0 until 2) {
+            val (ra, rb) = refineEndpoints(grid)
+            // Jaga urutan jumlah RGB setelah refine.
+            val (qa0, qb0) = if (rb[0] + rb[1] + rb[2] >= ra[0] + ra[1] + ra[2]) {
+                ra to rb
+            } else {
+                // Balik grid bobot agar makna interpolasi sama.
+                val levels = RANGES[layout.wrange].levels
+                for (i in grid.indices) grid[i] = levels - 1 - grid[i]
+                rb to ra
+            }
+            val (values, ends) = quantizeEndpoints(qa0, qb0)
+            endpointValues = values; qEnds = ends
+            bestError = errorOf(qEnds[0], qEnds[1], grid)
+            if (round == 1) break
+            // Coordinate descent bobot grid.
+            val levels = RANGES[layout.wrange].levels
+            for (gi in grid.indices) {
+                val current = grid[gi]
+                var bestValue = current
+                val tries = if (levels <= 16) {
+                    (0 until levels).toList()
+                } else {
+                    listOf(current - 2, current - 1, current + 1, current + 2)
+                        .filter { it in 0 until levels }
+                }
+                for (trial in tries) {
+                    if (trial == current) continue
+                    grid[gi] = trial
+                    val err = errorOf(qEnds[0], qEnds[1], grid)
+                    if (err < bestError - 1e-9) {
+                        bestError = err; bestValue = trial
+                    }
+                }
+                grid[gi] = bestValue
+            }
+        }
+        return Candidate(layout, cem, endpointValues, grid, bestError)
+    }
+
+    private fun setBit(out: ByteArray, pos: Int, value: Int) {
+        if (value == 1) {
+            out[pos / 8] = (out[pos / 8].toInt() or (1 shl (pos % 8))).toByte()
+        }
+    }
+
+    private fun setBits(out: ByteArray, start: Int, value: Int, count: Int) {
+        for (i in 0 until count) setBit(out, start + i, bit(value, i))
+    }
+
+    /** Encode satu blok ASTC dari piksel ARGB bw*bh (valid = dalam gambar). */
+    fun encodeBlock(
+        format: TexFormat, pixels: IntArray, valid: BooleanArray
+    ): ByteArray {
+        val bw = format.blockWidth; val bh = format.blockHeight
+        require(pixels.size == bw * bh && valid.size == bw * bh)
+        val rgba = Array(bw * bh) { i ->
+            val p = pixels[i]
+            doubleArrayOf(
+                ((p ushr 16) and 0xFF).toDouble(),
+                ((p ushr 8) and 0xFF).toDouble(),
+                (p and 0xFF).toDouble(),
+                (p ushr 24).toDouble()
+            )
+        }
+        // Blok konstan: void-extent.
+        var constant = true
+        var first = -1
+        for (i in pixels.indices) if (valid[i]) {
+            if (first < 0) first = pixels[i]
+            else if (pixels[i] != first) { constant = false; break }
+        }
+        val out = ByteArray(16)
+        if (constant && first >= 0) {
+            setBits(out, 0, 0x1FC, 9)
+            setBit(out, 9, 0)
+            setBits(out, 10, 3, 2)
+            for (pos in 12 until 64) setBit(out, pos, 1)
+            val channels = intArrayOf(
+                (first ushr 16) and 0xFF, (first ushr 8) and 0xFF,
+                first and 0xFF, first ushr 24
+            )
+            for (c in 0 until 4) {
+                setBits(out, 64 + c * 16, channels[c] * 257, 16)
+            }
+            return out
+        }
+        val opaque = (0 until bw * bh).all { !valid[it] || rgba[it][3] >= 255.0 }
+        val cem = if (opaque) 8 else 12
+        val ncolour = if (cem == 8) 6 else 8
+        // Dua tahap: nilai semua layout secara cepat (PCA saja),
+        // lalu fit penuh 3 layout terbaik.
+        val layoutList = layouts(bw, bh, ncolour)
+        val ranked = layoutList
+            .map { fitCandidate(it, bw, bh, rgba, valid, cem, quick = true) }
+            .sortedBy { it.error }
+            .take(3)
+        var best: Candidate? = null
+        for (quickCand in ranked) {
+            val cand = fitCandidate(quickCand.layout, bw, bh, rgba, valid, cem)
+            if (best == null || cand.error < best.error) best = cand
+        }
+        val cand = best!!
+        setBits(out, 0, cand.layout.mode, 11)
+        setBits(out, 11, 0, 2) // satu partisi
+        setBits(out, 13, cem, 4)
+        val endpointBits = packIse(RANGES[cand.layout.crange], cand.endpointValues)
+        for (i in endpointBits.indices) {
+            if (endpointBits[i]) setBit(out, 17 + i, 1)
+        }
+        val weightBits = packIse(RANGES[cand.layout.wrange], cand.gridValues)
+        for (i in weightBits.indices) {
+            if (weightBits[i]) setBit(out, 127 - i, 1)
+        }
+        return out
+    }
+
+    /** Encode satu level mip ASTC dari piksel ARGB. */
+    fun encodeLevel(
+        format: TexFormat, width: Int, height: Int, pixels: IntArray
+    ): ByteArray {
+        val bw = format.blockWidth; val bh = format.blockHeight
+        val blocksX = (width + bw - 1) / bw
+        val blocksY = (height + bh - 1) / bh
+        val out = ByteArray(blocksX * blocksY * 16)
+        for (by in 0 until blocksY) {
+            for (bx in 0 until blocksX) {
+                val blockPixels = IntArray(bw * bh)
+                val valid = BooleanArray(bw * bh)
+                for (y in 0 until bh) {
+                    for (x in 0 until bw) {
+                        val sx = bx * bw + x; val sy = by * bh + y
+                        val cx = min(width - 1, sx); val cy = min(height - 1, sy)
+                        blockPixels[y * bw + x] = pixels[cy * width + cx]
+                        valid[y * bw + x] = sx < width && sy < height
+                    }
+                }
+                encodeBlock(format, blockPixels, valid)
+                    .copyInto(out, (by * blocksX + bx) * 16)
+            }
+        }
+        return out
+    }
+
+    private fun getBit(data: ByteArray, pos: Int): Int =
+        (data[pos / 8].toInt() ushr (pos % 8)) and 1
+
+    private fun getBits(data: ByteArray, start: Int, count: Int): Int {
+        var v = 0
+        for (i in 0 until count) v = v or (getBit(data, start + i) shl i)
+        return v
+    }
+
+    /**
+     * Decode blok partisi tunggal LDR (CEM 8/12 dan void-extent),
+     * cukup untuk memvalidasi hasil encoder sendiri.
+     */
+    fun decodeBlock(format: TexFormat, data: ByteArray, offset: Int): IntArray {
+        val bw = format.blockWidth; val bh = format.blockHeight
+        val block = data.copyOfRange(offset, offset + 16)
+        val mode = getBits(block, 0, 11)
+        if (mode and 0x1FF == 0x1FC) {
+            val channels = IntArray(4) { getBits(block, 64 + it * 16, 16) ushr 8 }
+            val pixel = (channels[3] shl 24) or (channels[0] shl 16) or
+                (channels[1] shl 8) or channels[2]
+            return IntArray(bw * bh) { pixel }
+        }
+        val dec = decodeBlockMode(mode)
+            ?: throw IllegalArgumentException("Block mode ASTC tidak valid: $mode")
+        val (gw, gh, dual, wrange) = dec
+        require(dual == 0 && gw <= bw && gh <= bh) {
+            "Blok ASTC dual-plane/grid terlalu besar belum didukung decoder ini."
+        }
+        require(getBits(block, 11, 2) == 0) {
+            "Blok ASTC multi-partisi belum didukung decoder ini."
+        }
+        val cem = getBits(block, 13, 4)
+        require(cem == 8 || cem == 12) {
+            "CEM ASTC $cem belum didukung decoder ini."
+        }
+        val ncolour = if (cem == 8) 6 else 8
+        val wbits = iseBits(RANGES[wrange], gw * gh)
+        val avail = 111 - wbits
+        var crange = -1
+        for (r in 20 downTo 4) {
+            if (iseBits(RANGES[r], ncolour) <= avail) { crange = r; break }
+        }
+        require(crange >= 0) { "Range endpoint ASTC tidak ditemukan." }
+        val colourValues = unpackIse(RANGES[crange], ncolour) { pos ->
+            getBit(block, 17 + pos)
+        }
+        val table = colorTables[crange]
+        val v = IntArray(ncolour) { table[colourValues[it]] }
+        val e0: IntArray; val e1: IntArray
+        if (v[1] + v[3] + v[5] >= v[0] + v[2] + v[4]) {
+            e0 = intArrayOf(v[0], v[2], v[4], if (cem == 12) v[6] else 255)
+            e1 = intArrayOf(v[1], v[3], v[5], if (cem == 12) v[7] else 255)
+        } else {
+            fun contract(r: Int, g: Int, bb: Int, a: Int) =
+                intArrayOf((r + bb) / 2, (g + bb) / 2, bb, a)
+            e0 = contract(v[1], v[3], v[5], if (cem == 12) v[7] else 255)
+            e1 = contract(v[0], v[2], v[4], if (cem == 12) v[6] else 255)
+        }
+        val gridValues = unpackIse(RANGES[wrange], gw * gh) { pos ->
+            getBit(block, 127 - pos)
+        }
+        val layout = Layout(gw, gh, wrange, crange, mode)
+        val eff = infillWeights(layout, bw, bh, gridValues)
+        return IntArray(bw * bh) { i ->
+            val w = eff[i]
+            fun interp(c: Int): Int {
+                val a = e0[c] * 257; val bb = e1[c] * 257
+                val value = (a * (64 - w) + bb * w + 32) ushr 6
+                return ((value * 255 + 32767) / 65535).coerceIn(0, 255)
+            }
+            (interp(3) shl 24) or (interp(0) shl 16) or
+                (interp(1) shl 8) or interp(2)
+        }
+    }
+
+    /** Decode mip0 ASTC hasil encoder sendiri. */
+    fun decodeLevel(
+        format: TexFormat, width: Int, height: Int, data: ByteArray
+    ): IntArray {
+        val bw = format.blockWidth; val bh = format.blockHeight
+        val blocksX = (width + bw - 1) / bw
+        val blocksY = (height + bh - 1) / bh
+        val out = IntArray(width * height)
+        for (by in 0 until blocksY) {
+            for (bx in 0 until blocksX) {
+                val decoded = decodeBlock(format, data, (by * blocksX + bx) * 16)
+                for (y in 0 until bh) {
+                    for (x in 0 until bw) {
+                        val sx = bx * bw + x; val sy = by * bh + y
+                        if (sx < width && sy < height) {
+                            out[sy * width + sx] = decoded[y * bw + x]
+                        }
+                    }
+                }
+            }
+        }
+        return out
+    }
+}
+
+
+// ---------- Konversi .ytd PC -> Android (v0.7.0) ----------
+// Mod PC memakai tekstur DXT/ATI; port Android GTA V memakai ASTC.
+// .ytd PC yang di-replace utuh ke arsip Android tidak terbaca game
+// (tato hilang / crash), dan hasil konversi A8R8G8B8 v0.6.9 juga
+// tidak tampil untuk dictionary overlay tato. Karena itu tekstur PC
+// sekarang di-encode menjadi ASTC asli dengan block size, dimensi,
+// dan jumlah mip yang sama dengan file asli bila asli ASTC. Bila
+// file di arsip sudah terlanjur DXT/A8R8G8B8 dari replace versi
+// lama, target ASTC 6x6 dengan dimensi file masuk.
+
+internal object YtdConvert {
+    class Result(
+        val bytes: ByteArray,
+        val convertedTextures: Int,
+        val targetFormats: List<String>
+    )
+
+    /** Format blok khas Android (ASTC/ETC/EAC/ATC), bukan BC7 (PC). */
+    fun isAndroidOpaque(format: TexFormat): Boolean =
+        format.opaqueBlock && format != TexFormat.BC7
+
+    fun isAstc(format: TexFormat): Boolean = format in TexFormat.ASTC_FORMATS
+
+    /** Format blok PC yang bisa di-decode ke RGBA. */
+    fun isPcDecodable(format: TexFormat): Boolean =
+        format == TexFormat.DXT1 || format == TexFormat.DXT3 ||
+            format == TexFormat.DXT5 || format == TexFormat.ATI1 ||
+            format == TexFormat.ATI2
+
+    fun needsConversion(incoming: YtdFile, original: YtdFile): Boolean =
+        // .ytd masuk berformat PC selalu dikonversi, apa pun format
+        // yang sedang ada di arsip (kasus sp_fr_tat_000.ytd).
+        incoming.textures.any { isPcDecodable(it.format) && it.depth == 1 }
+
+    /**
+     * Konversi .ytd masuk bila perlu. Mengembalikan null bila tidak
+     * perlu konversi (tidak ada format PC). Tekstur yang namanya
+     * cocok dengan asli ASTC menjadi ASTC block size sama, dimensi
+     * dan mip sama dengan asli (resize bilinear bila berbeda).
+     */
+    fun convertIfNeeded(incomingBytes: ByteArray, originalBytes: ByteArray): Result? {
+        val incoming = YtdFile.parse(incomingBytes)
+        val original = YtdFile.parse(originalBytes)
+        if (!needsConversion(incoming, original)) return null
+        val originalByName = original.textures.associateBy {
+            it.name.lowercase(Locale.US)
+        }
+        var converted = 0
+        val targetFormats = mutableListOf<String>()
+        // Hasil konversi per indeks tekstur asli, untuk jalur
+        // in-place yang mempertahankan system segment asli persis.
+        val inPlace = mutableMapOf<Int, ByteArray>()
+        var inPlacePossible = incoming.textures.size == original.textures.size
+        for (tex in incoming.textures) {
+            if (!isPcDecodable(tex.format) || tex.depth != 1) continue
+            val decoded = TexCodec.decodeMip0(tex.format, tex.width, tex.height, tex.data)
+            val hasAlpha = decoded.any { (it ushr 24) < 255 }
+            val matched = originalByName[tex.name.lowercase(Locale.US)]
+            val target: TexFormat
+            val targetWidth: Int
+            val targetHeight: Int
+            val targetLevels: Int
+            when {
+                matched != null && isAstc(matched.format) -> {
+                    target = matched.format
+                    targetWidth = matched.width
+                    targetHeight = matched.height
+                    targetLevels = matched.levels
+                }
+                matched != null && matched.format == TexFormat.A8B8G8R8 -> {
+                    target = TexFormat.A8B8G8R8
+                    targetWidth = tex.width; targetHeight = tex.height
+                    targetLevels = tex.levels
+                }
+                matched != null && matched.format == TexFormat.X8R8G8B8 && !hasAlpha -> {
+                    target = TexFormat.X8R8G8B8
+                    targetWidth = tex.width; targetHeight = tex.height
+                    targetLevels = tex.levels
+                }
+                matched != null && isAndroidOpaque(matched.format) -> {
+                    // ETC/ATC/EAC: belum ada encoder-nya, pertahankan
+                    // perilaku lama A8R8G8B8.
+                    target = TexFormat.A8R8G8B8
+                    targetWidth = tex.width; targetHeight = tex.height
+                    targetLevels = tex.levels
+                }
+                else -> {
+                    // Asli sudah terlanjur DXT/A8R8G8B8 dari replace
+                    // lama, atau tidak ada padanan nama: ASTC 6x6
+                    // (block size yang dipakai port Android GTA V).
+                    target = TexFormat.ASTC_6x6
+                    targetWidth = tex.width; targetHeight = tex.height
+                    targetLevels = tex.levels
+                }
+            }
+            val pixels = TexCodec.resize(
+                decoded, tex.width, tex.height, targetWidth, targetHeight
+            )
+            val data = TexCodec.encodeChain(
+                target, targetWidth, targetHeight, targetLevels, pixels
+            )
+            require(
+                data.size.toLong() ==
+                    target.chainSize(targetWidth, targetHeight, targetLevels)
+            ) {
+                "Konversi tekstur '${tex.name}' menghasilkan ukuran tidak valid."
+            }
+            tex.format = target
+            tex.formatCode = target.code
+            tex.width = targetWidth
+            tex.height = targetHeight
+            tex.levels = targetLevels
+            tex.data = data
+            if (matched != null) {
+                // Warisi struct + stride asli Android, jangan pakai
+                // template PC masuk (vtable/stride PC dan struct
+                // 144 vs 176 membuat game crash PageMap overflow).
+                tex.template = matched.template.copyOf()
+                tex.stride = if (target == matched.format &&
+                    targetWidth == matched.width &&
+                    targetHeight == matched.height
+                ) matched.stride else 0
+                val matchedIndex = original.textures.indexOf(matched)
+                if (target == matched.format &&
+                    targetWidth == matched.width &&
+                    targetHeight == matched.height &&
+                    targetLevels == matched.levels &&
+                    data.size == matched.data.size
+                ) {
+                    inPlace[matchedIndex] = data
+                } else {
+                    inPlacePossible = false
+                }
+            } else {
+                inPlacePossible = false
+            }
+            converted++
+            if (target.label !in targetFormats) targetFormats.add(target.label)
+        }
+        if (converted == 0) return null
+        // Tekstur masuk yang tidak dikonversi harus identik dengan
+        // padanan aslinya agar jalur in-place sah.
+        if (inPlacePossible) {
+            for (tex in incoming.textures) {
+                val matched = originalByName[tex.name.lowercase(Locale.US)]
+                // Tekstur terkonversi sudah tercatat di inPlace.
+                if (matched != null &&
+                    original.textures.indexOf(matched) in inPlace
+                ) continue
+                if (matched == null || matched.format != tex.format ||
+                    matched.width != tex.width || matched.height != tex.height ||
+                    matched.levels != tex.levels ||
+                    !matched.data.contentEquals(tex.data)
+                ) {
+                    inPlacePossible = false
+                    break
+                }
+            }
+        }
+        // Jalur paling aman: system segment, flags, layout, dan
+        // tekstur lain asli dipertahankan byte demi byte; hanya
+        // data tekstur terkonversi yang ditimpa di graphics.
+        val inPlaceBytes = if (inPlacePossible && inPlace.isNotEmpty()) {
+            original.buildInPlaceReplaceAll(inPlace)
+        } else null
+        if (inPlaceBytes != null) {
+            val reparsedInPlace = YtdFile.parse(inPlaceBytes)
+            require(reparsedInPlace.textures.size == original.textures.size) {
+                "Verifikasi konversi .ytd gagal: jumlah tekstur berubah."
+            }
+            return Result(inPlaceBytes, converted, targetFormats)
+        }
+        // Fallback rewrite: dictionary template asli dipakai agar
+        // header dictionary Android tidak diganti versi PC.
+        incoming.dictTemplate = original.dictTemplate.copyOf()
+        val bytes = incoming.build()
+        // Verifikasi hasil bisa di-parse ulang dan tidak ada sisa DXT/ATI.
+        val reparsed = YtdFile.parse(bytes)
+        require(reparsed.textures.size == incoming.textures.size) {
+            "Verifikasi konversi .ytd gagal: jumlah tekstur berubah."
+        }
+        val before = incoming.textures.associateBy { it.name.lowercase(Locale.US) }
+        for (tex in reparsed.textures) {
+            val old = before[tex.name.lowercase(Locale.US)]
+            require(old != null && old.width == tex.width &&
+                old.height == tex.height && old.levels == tex.levels &&
+                old.format == tex.format) {
+                "Verifikasi konversi .ytd gagal: tekstur '${tex.name}' berubah."
+            }
+            require(!isPcDecodable(tex.format) || tex.depth != 1) {
+                "Verifikasi konversi .ytd gagal: tekstur '${tex.name}' masih format PC."
+            }
+        }
+        return Result(bytes, converted, targetFormats)
+    }
+
+    /**
+     * Konversi satu tekstur sumber PC (DDS DXT/ATI dari editor)
+     * menjadi ASTC [target] (block size sama dengan tekstur asli).
+     * Dimensi/mip sumber dipertahankan kecuali [sameDims] diberikan.
+     */
+    fun convertTextureToAstc(
+        source: DdsTexture,
+        target: TexFormat = TexFormat.ASTC_6x6,
+        sameDims: Triple<Int, Int, Int>? = null
+    ): DdsTexture? {
+        if (!isPcDecodable(source.format) || source.depth != 1) return null
+        require(isAstc(target)) { "Target konversi bukan ASTC: ${target.label}" }
+        val decoded = TexCodec.decodeMip0(
+            source.format, source.width, source.height, source.data
+        )
+        val width = sameDims?.first ?: source.width
+        val height = sameDims?.second ?: source.height
+        val levels = sameDims?.third ?: source.levels
+        val pixels = TexCodec.resize(decoded, source.width, source.height, width, height)
+        val data = TexCodec.encodeChain(target, width, height, levels, pixels)
+        return DdsTexture(target, width, height, source.depth, levels, data)
+    }
+
+    /** Jalur lama untuk dictionary ETC/ATC tanpa encoder. */
+    fun convertTextureToAndroid(source: DdsTexture): DdsTexture? {
+        if (!isPcDecodable(source.format) || source.depth != 1) return null
+        val pixels = TexCodec.decodeMip0(
+            source.format, source.width, source.height, source.data
+        )
+        val data = TexCodec.encodeChain(
+            TexFormat.A8R8G8B8, source.width, source.height, source.levels, pixels
+        )
+        return DdsTexture(
+            TexFormat.A8R8G8B8, source.width, source.height,
+            source.depth, source.levels, data
+        )
     }
 }
