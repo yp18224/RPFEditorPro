@@ -39,11 +39,11 @@ langsung dari HP, tanpa PC.
   di cache, bukan dianggap berhasil
 - Alignment posisi file streaming seperti video loading `bik_1`
   dipertahankan seperti aslinya saat rebuild
-- Konversi `.ytd` PC ke Android khusus mod tato: file tato PC
-  berformat DXT tidak tampil dan bisa membuat game crash di Android,
-  jadi saat replace aplikasi mengonversinya ke ASTC mengikuti
-  keterangan file aslinya. Kendaraan dan pakaian tidak dikonversi,
-  karena berjalan apa adanya dan resolusinya tetap tajam
+- Konversi PC ke Android untuk mod yang tidak terpasang benar, tidak
+  tampil, atau crash di Android: tekstur DXT `.ytd` dikonversi ke
+  ASTC dan model `.ydd` PC disesuaikan keterangan datanya mengikuti
+  pola Android dan file asli yang digantikan. Teruji untuk mod
+  pakaian dan rambut, tampil sesuai tanpa crash saat ganti pemain
 - Indikator loading saat menyiapkan file, lengkap dengan progres
   jumlah file yang sedang diproses
 - Perbaikan rebuild arsip nested kecil agar tetap terbaca game
@@ -53,11 +53,22 @@ langsung dari HP, tanpa PC.
 - File `.meta` bisa dibuka, diedit, ditambah, dan di-replace; `.meta`
   biner PSO ditolak editor teks dengan pesan jelas, tetapi tetap bisa
   di-replace dari penyimpanan
-- Saklar konversi `.ytd` PC ke Android bisa dipilih nyala/mati dan
-  pilihannya tersimpan
+- Panduan ON/OFF konversi `.ytd` dan `.ydd`: Import file mod tanpa
+  aktifkan konversi. Jika mod gagal memuat/crash/terpotong gunakan
+  file backup rpf yang belum di mod kemudian import mod dan
+  aktifkan konversi ytd dan yddnya. Pilihan konversi `.ydd` dan
+  `.ytd` terpisah, keduanya OFF saat aplikasi dibuka; Auto rebuild
+  langsung ON. Baca kesimpulan pratinjau sebelum replace
+- Layar awal bersih fokus ke isi file; Auto rebuild dan pilihan
+  konversi ON/OFF ada di Menu pilihan
+- Tema gelap dan tema terang, tombol pengubah tema di pojok kanan
+  atas, pilihan tersimpan
+- Cache file sementara dibersihkan otomatis agar penyimpanan tidak
+  membengkak; ukuran cache dan tombol Bersihkan cache di Menu
+  pilihan
 - Pratinjau sebelum replace tunggal dan batch: perbandingan format
   file masuk dan tujuan, dengan kesimpulan harus dikonversi atau
-  tidak perlu konversi, plus saklar konversi langsung di dialognya
+  tidak perlu konversi, plus pilihan konversi ON/OFF langsung di dialognya
 
 ## Cara pakai
 
@@ -87,8 +98,14 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.7.10 — konversi PC ke Android kini khusus mod tato; kendaraan dan
-pakaian dipasang apa adanya agar tetap tajam. Pratinjau replace dan
-saklar konversi membantu memilih file yang harus dikonversi.
+v0.7.28 — konversi model `.ydd` dan tekstur `.ytd` PC ke Android
+dengan pilihan ON/OFF terpisah yang OFF saat aplikasi dibuka, Auto
+rebuild langsung ON, Menu pilihan, tema gelap/terang, dan cache
+otomatis bersih.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.10
+Panduan ON/OFF konversi `.ytd` dan `.ydd`: Import file mod tanpa
+aktifkan konversi. Jika mod gagal memuat/crash/terpotong gunakan
+file backup rpf yang belum di mod kemudian import mod dan aktifkan
+konversi ytd dan yddnya.
+
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.28
