@@ -2462,10 +2462,15 @@ internal object YtdConvert {
             format == TexFormat.DXT5 || format == TexFormat.ATI1 ||
             format == TexFormat.ATI2
 
+    /** DXT1 berjalan apa adanya di Android port (bukti mod pakaian
+     *  Yudha), jadi tidak dikonversi. Yang wajib dikonversi hanya
+     *  DXT3/DXT5/ATI1/ATI2. */
+    fun needsConvertFormat(format: TexFormat): Boolean =
+        format == TexFormat.DXT3 || format == TexFormat.DXT5 ||
+            format == TexFormat.ATI1 || format == TexFormat.ATI2
+
     fun needsConversion(incoming: YtdFile, original: YtdFile): Boolean =
-        // .ytd masuk berformat PC selalu dikonversi, apa pun format
-        // yang sedang ada di arsip (kasus sp_fr_tat_000.ytd).
-        incoming.textures.any { isPcDecodable(it.format) && it.depth == 1 }
+        incoming.textures.any { needsConvertFormat(it.format) && it.depth == 1 }
 
     /**
      * Konversi .ytd masuk bila perlu. Mengembalikan null bila tidak
@@ -2487,10 +2492,19 @@ internal object YtdConvert {
         val inPlace = mutableMapOf<Int, ByteArray>()
         var inPlacePossible = incoming.textures.size == original.textures.size
         for (tex in incoming.textures) {
-            if (!isPcDecodable(tex.format) || tex.depth != 1) continue
+            if (!needsConvertFormat(tex.format) || tex.depth != 1) continue
             val decoded = TexCodec.decodeMip0(tex.format, tex.width, tex.height, tex.data)
             val hasAlpha = decoded.any { (it ushr 24) < 255 }
-            val matched = originalByName[tex.name.lowercase(Locale.US)]
+            var matched = originalByName[tex.name.lowercase(Locale.US)]
+            if (matched == null && incoming.textures.size == 1 &&
+                original.textures.size == 1
+            ) {
+                // Nama tekstur dalam beda dari nama file (kasus
+                // uppr_diff_012_a_uni berisi jbib_diff_006_a_uni):
+                // cocokkan satu-satunya tekstur, warisi nama asli.
+                matched = original.textures[0]
+                tex.name = matched.name
+            }
             val target: TexFormat
             val targetWidth: Int
             val targetHeight: Int
@@ -2577,7 +2591,16 @@ internal object YtdConvert {
         // padanan aslinya agar jalur in-place sah.
         if (inPlacePossible) {
             for (tex in incoming.textures) {
-                val matched = originalByName[tex.name.lowercase(Locale.US)]
+                var matched = originalByName[tex.name.lowercase(Locale.US)]
+            if (matched == null && incoming.textures.size == 1 &&
+                original.textures.size == 1
+            ) {
+                // Nama tekstur dalam beda dari nama file (kasus
+                // uppr_diff_012_a_uni berisi jbib_diff_006_a_uni):
+                // cocokkan satu-satunya tekstur, warisi nama asli.
+                matched = original.textures[0]
+                tex.name = matched.name
+            }
                 // Tekstur terkonversi sudah tercatat di inPlace.
                 if (matched != null &&
                     original.textures.indexOf(matched) in inPlace
@@ -2622,7 +2645,7 @@ internal object YtdConvert {
                 old.format == tex.format) {
                 "Verifikasi konversi .ytd gagal: tekstur '${tex.name}' berubah."
             }
-            require(!isPcDecodable(tex.format) || tex.depth != 1) {
+            require(!needsConvertFormat(tex.format) || tex.depth != 1) {
                 "Verifikasi konversi .ytd gagal: tekstur '${tex.name}' masih format PC."
             }
         }
@@ -2668,17 +2691,40 @@ internal object YtdConvert {
     }
 }
 
-// ---------- Klasifikasi pratinjau replace (v0.7.8) ----------
+// ---------- Klasifikasi pratinjau replace (v0.7.8, tato v0.7.10) ----------
 // Murni logika format agar bisa diuji sintetis di JVM. Kebutuhan
 // konversi ditentukan format file masuk; saklar konversi TIDAK
 // mengubah kebutuhan itu, hanya membedakan peringatan tampilannya.
 
 internal enum class PreviewVerdict {
-    MUST_CONVERT,          // PC, saklar nyala: akan dikonversi
-    MUST_CONVERT_SWITCH_OFF, // PC, saklar mati: tetap HARUS, beri peringatan
-    CANNOT_CONVERT,        // BC7 / depth>1 / >256MB / tidak terbaca
+    MUST_CONVERT,          // tato PC, saklar nyala: akan dikonversi
+    MUST_CONVERT_SWITCH_OFF, // tato PC, saklar mati: tetap HARUS, beri peringatan
+    CANNOT_CONVERT,        // tato BC7 / depth>1 / >256MB / tidak terbaca
     ALREADY_ANDROID,       // sudah format Android
+    DXT1_OK,               // DXT1 berjalan apa adanya, tidak dikonversi
+    NON_TATTOO_OK,         // bukan tato (kendaraan/pakaian/dll): apa adanya
     NOT_YTD                // bukan .ytd
+}
+
+/**
+ * Deteksi file tato (v0.7.10, keputusan Yudha): hanya mod tato yang
+ * wajib dikonversi PC->Android. Kendaraan jenis apa pun dan pakaian
+ * berjalan apa adanya walaupun DXT5/DXT1 di Android port-nya, dan
+ * hasil konversi kendaraan/pakaian malah tidak berjalan.
+ * Tato dikenali dari arsip ped_sp_overlay_txds atau token nama
+ * "tat"/"tattoo" (sp_fr_tat_000, sp_mi_tat_018, *_tat_*).
+ */
+internal object TattooDetect {
+    fun isTattooName(raw: String?): Boolean {
+        if (raw.isNullOrBlank()) return false
+        val lower = raw.lowercase(Locale.US)
+        if (lower.contains("ped_sp_overlay_txds")) return true
+        val tokens = lower.split(Regex("[^a-z0-9]+"))
+        return tokens.any { it == "tat" || it == "tattoo" || it == "tattoos" }
+    }
+
+    fun isTattoo(vararg names: String?): Boolean =
+        names.any { isTattooName(it) }
 }
 
 internal object YtdPreviewClassify {
@@ -2688,23 +2734,42 @@ internal object YtdPreviewClassify {
         isYtd: Boolean,
         fileBytes: Long,
         textures: List<YtdTexture>?, // null = tidak dapat dibaca
-        switchOn: Boolean
+        switchOn: Boolean,
+        isTattoo: Boolean = false,
+        hasOriginalTarget: Boolean = true
     ): PreviewVerdict {
         if (!isYtd) return PreviewVerdict.NOT_YTD
-        if (fileBytes > MAX_PREVIEW_BYTES || textures == null) {
+        if (textures == null) return PreviewVerdict.CANNOT_CONVERT
+        val hasPc = textures.any {
+            YtdConvert.needsConvertFormat(it.format) && it.depth == 1
+        }
+        val hasDxt1 = textures.any { it.format == TexFormat.DXT1 }
+        if (!isTattoo) {
+            // Kendaraan/pakaian/lainnya: tidak dikonversi otomatis
+            // walau DXT5/DXT1/BC7; dipasang apa adanya.
+            return when {
+                hasPc || textures.any { it.format == TexFormat.BC7 } ->
+                    PreviewVerdict.NON_TATTOO_OK
+                hasDxt1 -> PreviewVerdict.DXT1_OK
+                else -> PreviewVerdict.ALREADY_ANDROID
+            }
+        }
+        if (fileBytes > MAX_PREVIEW_BYTES) {
             return PreviewVerdict.CANNOT_CONVERT
         }
         val cannot = textures.any {
             it.format == TexFormat.BC7 ||
-                (YtdConvert.isPcDecodable(it.format) && it.depth != 1)
+                (YtdConvert.needsConvertFormat(it.format) && it.depth != 1)
         }
         if (cannot) return PreviewVerdict.CANNOT_CONVERT
-        val hasPc = textures.any {
-            YtdConvert.isPcDecodable(it.format) && it.depth == 1
-        }
         return when {
+            // Tato baru tanpa file asli tujuan: tidak ada metadata
+            // Android yang bisa diwarisi, jadi belum bisa dikonversi
+            // dengan aman; replace file tato yang sudah ada.
+            hasPc && !hasOriginalTarget -> PreviewVerdict.CANNOT_CONVERT
             hasPc && switchOn -> PreviewVerdict.MUST_CONVERT
             hasPc -> PreviewVerdict.MUST_CONVERT_SWITCH_OFF
+            hasDxt1 -> PreviewVerdict.DXT1_OK
             else -> PreviewVerdict.ALREADY_ANDROID
         }
     }
