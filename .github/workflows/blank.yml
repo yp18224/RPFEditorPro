@@ -23,7 +23,7 @@ jobs:
           test -f RPFEditorPro/app/build.gradle.kts
           test -f RPFEditorPro/settings.gradle.kts
 
-      - name: Apply latest v0.7.10 source
+      - name: Apply latest v0.7.28 source
         run: |
           # Sumber v8 di root repo adalah sumber kebenaran: salin kelima file
           # ke proyek hasil ekstrak zip, plus resource ikon Kubus resource.
@@ -55,15 +55,22 @@ jobs:
           test -f RPFEditorPro/app/src/main/res/drawable/ic_launcher_foreground.xml
           test -f RPFEditorPro/app/src/main/res/values/ic_launcher_background.xml
 
-      - name: Set app version to 0.7.10 (versionCode 35)
+      - name: Copy Ydd.kt to extracted project
+        run: |
+          if [ -f Ydd.kt ]; then
+            cp Ydd.kt RPFEditorPro/app/src/main/java/com/example/rpfeditor/Ydd.kt
+            test -f RPFEditorPro/app/src/main/java/com/example/rpfeditor/Ydd.kt
+          fi
+
+      - name: Set app version to 0.7.28 (versionCode 53)
         run: |
           # app/build.gradle.kts di dalam zip masih versi lama; naikkan di
           # file hasil ekstrak. grep sesudahnya membuat langkah ini gagal
           # dengan jelas bila pola versi tidak ditemukan.
-          sed -i -E 's/versionCode = [0-9]+/versionCode = 35/' RPFEditorPro/app/build.gradle.kts
-          sed -i -E 's/versionName = "[^"]*"/versionName = "0.7.10"/' RPFEditorPro/app/build.gradle.kts
-          grep -q 'versionCode = 35' RPFEditorPro/app/build.gradle.kts
-          grep -q 'versionName = "0.7.10"' RPFEditorPro/app/build.gradle.kts
+          sed -i -E 's/versionCode = [0-9]+/versionCode = 53/' RPFEditorPro/app/build.gradle.kts
+          sed -i -E 's/versionName = "[^"]*"/versionName = "0.7.28"/' RPFEditorPro/app/build.gradle.kts
+          grep -q 'versionCode = 53' RPFEditorPro/app/build.gradle.kts
+          grep -q 'versionName = "0.7.28"' RPFEditorPro/app/build.gradle.kts
 
       - name: Align Java and Kotlin JVM targets
         run: |
