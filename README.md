@@ -39,9 +39,11 @@ langsung dari HP, tanpa PC.
   di cache, bukan dianggap berhasil
 - Alignment posisi file streaming seperti video loading `bik_1`
   dipertahankan seperti aslinya saat rebuild
-- Konversi otomatis `.ytd` PC (format DXT) ke ASTC Android saat
-  replace, jadi mod PC seperti tato Franklin bisa langsung dipakai di
-  GTA V versi Android
+- Konversi `.ytd` PC ke Android khusus mod tato: file tato PC
+  berformat DXT tidak tampil dan bisa membuat game crash di Android,
+  jadi saat replace aplikasi mengonversinya ke ASTC mengikuti
+  keterangan file aslinya. Kendaraan dan pakaian tidak dikonversi,
+  karena berjalan apa adanya dan resolusinya tetap tajam
 - Indikator loading saat menyiapkan file, lengkap dengan progres
   jumlah file yang sedang diproses
 - Perbaikan rebuild arsip nested kecil agar tetap terbaca game
@@ -85,8 +87,8 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.7.8 — saklar konversi PC ke Android yang bisa dipilih, pratinjau
-sebelum replace tunggal dan batch dengan kesimpulan harus/tidak perlu
-konversi, dan saklar konversi langsung di dialog pratinjau.
+v0.7.10 — konversi PC ke Android kini khusus mod tato; kendaraan dan
+pakaian dipasang apa adanya agar tetap tajam. Pratinjau replace dan
+saklar konversi membantu memilih file yang harus dikonversi.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.8
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.10
