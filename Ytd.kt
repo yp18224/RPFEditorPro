@@ -173,7 +173,7 @@ internal object Rsc7 {
     }
 
     fun deflateRaw(data: ByteArray): ByteArray {
-        val deflater = Deflater(Deflater.DEFAULT_COMPRESSION, true)
+        val deflater = Deflater(Deflater.BEST_COMPRESSION, true)
         return try {
             deflater.setInput(data)
             deflater.finish()
@@ -1939,16 +1939,20 @@ internal object Astc {
     }
 
     private fun computeLayouts(bw: Int, bh: Int, ncolour: Int): List<Layout> {
+        // Hanya grid besar seperti encoder asli game; grid kecil
+        // 3x3/4x4 range tinggi tidak dipakai encoder asli dan
+        // dicurigai memicu crash driver saat semua tekstur dimuat.
         val grids = linkedSetOf<Pair<Int, Int>>()
         grids.add(min(bw, 6) to min(bh, 6))
         grids.add(min(bw, 5) to min(bh, 5))
-        grids.add(min(bw, 4) to min(bh, 4))
-        grids.add(min(bw, 3) to min(bh, 3))
-        if (bw <= 8 && bh <= 8) grids.add(bw to bh)
+        grids.add(min(bw, 6) to min(bh, 5))
+        grids.add(min(bw, 5) to min(bh, 6))
+        grids.add(min(bw, 4) to min(bh, 6))
+        grids.add(min(bw, 6) to min(bh, 4))
         val out = mutableListOf<Layout>()
         for ((gw, gh) in grids) {
             if (gw < 2 || gh < 2) continue
-            for (wrange in 0..11) {
+            for (wrange in 0..5) {
                 val wbits = iseBits(RANGES[wrange], gw * gh)
                 if (wbits !in 24..96) continue
                 val avail = 111 - wbits
@@ -1960,13 +1964,7 @@ internal object Astc {
                 // Saring kandidat: utamakan keseimbangan bobot/endpoint.
                 val clevels = RANGES[crange].levels
                 val wlevels = RANGES[wrange].levels
-                val keep = (gw == min(bw, 6) && gh == min(bh, 6) &&
-                    wlevels in intArrayOf(4, 6, 8)) ||
-                    (gw <= 4 && gh <= 4 && wlevels in intArrayOf(8, 12, 16, 24)) ||
-                    (gw == 3 && gh == 3 && wlevels in intArrayOf(16, 32)) ||
-                    (gw == 5 && gh == 5 && wlevels in intArrayOf(4, 8)) ||
-                    (gw == bw && gh == bh && wlevels in intArrayOf(2, 4)) ||
-                    clevels >= 80
+                val keep = wlevels in intArrayOf(2, 3, 4, 6, 8)
                 if (!keep) continue
                 val mode = try {
                     encodeBlockMode(gw, gh, wrange)
@@ -2254,8 +2252,15 @@ internal object Astc {
             if (first < 0) first = pixels[i]
             else if (pixels[i] != first) { constant = false; break }
         }
+        // Blok transparan penuh: void-extent transparan seperti
+        // encoder asli, apa pun RGB di bawah alpha 0. Ini juga
+        // membuat hasil deflate jauh lebih kecil.
+        val allTransparent = (0 until bw * bh).all {
+            !valid[it] || rgba[it][3] <= 0.0
+        }
+        if (allTransparent) first = 0
         val out = ByteArray(16)
-        if (constant && first >= 0) {
+        if ((constant || allTransparent) && first >= 0) {
             setBits(out, 0, 0x1FC, 9)
             setBit(out, 9, 0)
             setBits(out, 10, 3, 2)

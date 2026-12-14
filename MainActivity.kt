@@ -134,7 +134,7 @@ internal object Lang {
         "Isi file XML" to "XML file contents",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.4" to "Version 0.7.4",
+        "Versi 0.7.6" to "Version 0.7.6",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -158,7 +158,7 @@ internal object Lang {
         "Simpan ke arsip induk?" to "Save to parent archive?",
         "Timpa arsip RPF asli?" to "Overwrite the original RPF archive?",
         "Path tujuan di dalam RPF" to "Destination path inside the RPF",
-        "Tambah file .ydd/.ytd/.ymt/.yft" to "Add .ydd/.ytd/.ymt/.yft files",
+        "Tambah file .ydd/.ytd/.ymt/.yft/.meta/.xml" to "Add .ydd/.ytd/.ymt/.yft/.meta/.xml files",
         "Konfirmasi batch file" to "Confirm file batch",
         "Batch dibatalkan, tidak ada perubahan." to "Batch cancelled, no changes made.",
         "Batch dibatalkan." to "Batch cancelled.",
@@ -366,8 +366,8 @@ internal object Lang {
         "” di folder ini. Coba kata kunci lain." to
             "” in this folder. Try another keyword.",
         "Belum ada file di folder ini." to "There are no files in this folder yet.",
-        "Tekan Tambah file untuk menambahkan .ydd/.ytd/.ymt/.yft." to
-            "Press Add file to add .ydd/.ytd/.ymt/.yft files.",
+        "Tekan Tambah file untuk menambahkan .ydd/.ytd/.ymt/.yft/.meta/.xml." to
+            "Press Add file to add .ydd/.ytd/.ymt/.yft/.meta/.xml files.",
         "Tampilkan lagi (sisa " to "Show more (remaining ",
         "Menampilkan semua " to "Showing all ",
         " entry di folder ini." to " entries in this folder.",
@@ -1521,13 +1521,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.4"
+            text = "0.7.6"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(196, 181, 253))
             background = roundedBg(Color.rgb(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.7.4"
+            contentDescription = "Versi 0.7.6"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
@@ -2688,7 +2688,7 @@ class MainActivity : ComponentActivity() {
             setSelection(text.length)
         }
         darkAlertBuilder()
-            .setTitle("Tambah file .ydd/.ytd/.ymt/.yft")
+            .setTitle("Tambah file .ydd/.ytd/.ymt/.yft/.meta/.xml")
             .setMessage(
                 "File: ${candidate.originalName}\n" +
                     "Path tujuan di dalam RPF sudah terisi otomatis dari folder yang sedang dibuka. " +
@@ -4190,9 +4190,7 @@ class MainActivity : ComponentActivity() {
                 val decoded = decodeXmlBytes(bytes)
                 if (!isProbablyXmlText(decoded.text)) {
                     throw IllegalStateException(
-                        "File ini bukan XML teks (kemungkinan binary PSO), " +
-                            "belum bisa diedit di sini. Gunakan Ekstrak lalu " +
-                            "Ganti / Replace bila perlu."
+                        "File ini bukan XML teks (kemungkinan binary PSO), belum bisa diedit di sini. Gunakan Ekstrak lalu Ganti / Replace bila perlu."
                     )
                 }
                 val originalError = validateXmlWithPullParser(decoded.text)
