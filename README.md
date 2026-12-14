@@ -46,6 +46,11 @@ langsung dari HP, tanpa PC.
   jumlah file yang sedang diproses
 - Perbaikan rebuild arsip nested kecil agar tetap terbaca game
 - Perbaikan crash PageMap overflow pada file hasil konversi
+- Perbaikan crash saat ganti karakter setelah memasang banyak tato PC
+- Hapus folder di dalam RPF, termasuk isinya, dengan rebuild otomatis
+- File `.meta` bisa dibuka, diedit, ditambah, dan di-replace; `.meta`
+  biner PSO ditolak editor teks dengan pesan jelas, tetapi tetap bisa
+  di-replace dari penyimpanan
 
 ## Cara pakai
 
@@ -75,9 +80,8 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.7.4 — konversi otomatis `.ytd` PC (DXT) ke ASTC Android saat
-replace sehingga mod PC seperti tato Franklin bisa dipakai, indikator
-loading penyiapan file dengan progres jumlah file, perbaikan rebuild
-arsip nested kecil, dan perbaikan crash PageMap overflow.
+v0.7.6 — perbaikan crash saat ganti karakter setelah memasang 40 file
+tato mod PC, perbaikan hapus folder di dalam RPF, dan dukungan
+buka/edit/add/replace file `.meta`.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.4
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.6
