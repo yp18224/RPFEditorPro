@@ -2667,3 +2667,50 @@ internal object YtdConvert {
         )
     }
 }
+
+// ---------- Klasifikasi pratinjau replace (v0.7.8) ----------
+// Murni logika format agar bisa diuji sintetis di JVM. Kebutuhan
+// konversi ditentukan format file masuk; saklar konversi TIDAK
+// mengubah kebutuhan itu, hanya membedakan peringatan tampilannya.
+
+internal enum class PreviewVerdict {
+    MUST_CONVERT,          // PC, saklar nyala: akan dikonversi
+    MUST_CONVERT_SWITCH_OFF, // PC, saklar mati: tetap HARUS, beri peringatan
+    CANNOT_CONVERT,        // BC7 / depth>1 / >256MB / tidak terbaca
+    ALREADY_ANDROID,       // sudah format Android
+    NOT_YTD                // bukan .ytd
+}
+
+internal object YtdPreviewClassify {
+    const val MAX_PREVIEW_BYTES = 256L * 1024 * 1024
+
+    fun classify(
+        isYtd: Boolean,
+        fileBytes: Long,
+        textures: List<YtdTexture>?, // null = tidak dapat dibaca
+        switchOn: Boolean
+    ): PreviewVerdict {
+        if (!isYtd) return PreviewVerdict.NOT_YTD
+        if (fileBytes > MAX_PREVIEW_BYTES || textures == null) {
+            return PreviewVerdict.CANNOT_CONVERT
+        }
+        val cannot = textures.any {
+            it.format == TexFormat.BC7 ||
+                (YtdConvert.isPcDecodable(it.format) && it.depth != 1)
+        }
+        if (cannot) return PreviewVerdict.CANNOT_CONVERT
+        val hasPc = textures.any {
+            YtdConvert.isPcDecodable(it.format) && it.depth == 1
+        }
+        return when {
+            hasPc && switchOn -> PreviewVerdict.MUST_CONVERT
+            hasPc -> PreviewVerdict.MUST_CONVERT_SWITCH_OFF
+            else -> PreviewVerdict.ALREADY_ANDROID
+        }
+    }
+
+    fun needsConversion(verdict: PreviewVerdict): Boolean =
+        verdict == PreviewVerdict.MUST_CONVERT ||
+            verdict == PreviewVerdict.MUST_CONVERT_SWITCH_OFF ||
+            verdict == PreviewVerdict.CANNOT_CONVERT
+}
