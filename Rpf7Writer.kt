@@ -245,13 +245,25 @@ object Rpf7Writer {
             }
             if (root !in flat) flat.add(0, root)
             // firstChild/childCount dari posisi anak di flat asli.
+            // v0.7.6: anak di pohon rekonstruksi tidak berurutan TOC
+            // (folder dibuat sebelum file), jadi children.first()
+            // bukan anak berindeks terkecil. Memakai posisinya membuat
+            // rentang child bergeser dan tumpang tindih dengan rentang
+            // folder lain -> parse hasil rebuild gagal "Struktur
+            // direktori berulang atau siklik" (kasus hapus folder di
+            // arsip nested: rebuild induk replace-saja ikut gagal).
+            // Pakai indeks terkecil anak; anak asli memang kontigu
+            // menurut format RPF7.
+            val flatIndex = java.util.IdentityHashMap<Node, Int>()
+            flat.forEachIndexed { index, node -> flatIndex[node] = index }
             for (node in flat) {
                 if (!node.directory) continue
                 if (node.children.isEmpty()) {
                     node.firstChild = 0
                     node.childCount = 0
                 } else {
-                    node.firstChild = flat.indexOf(node.children.first())
+                    node.children.sortBy { it.originalIndex }
+                    node.firstChild = node.children.minOf { flatIndex.getValue(it) }
                     node.childCount = node.children.size
                 }
             }
