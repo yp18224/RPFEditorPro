@@ -117,6 +117,14 @@ internal object Rsc7 {
         return base * units
     }
 
+    /** Jumlah page segment dari flags RSC7. */
+    fun pageCount(flags: Int): Int =
+        ((flags ushr 27) and 1) + ((flags ushr 26) and 1) +
+            ((flags ushr 25) and 1) + ((flags ushr 24) and 1) +
+            ((flags ushr 17) and 0x7F) + ((flags ushr 11) and 0x3F) +
+            ((flags ushr 7) and 0xF) + ((flags ushr 5) and 0x3) +
+            ((flags ushr 4) and 1)
+
     fun parse(bytes: ByteArray): Parts {
         require(bytes.size >= 16) { "File resource terlalu kecil." }
         val r = BinReader(bytes)
@@ -375,6 +383,10 @@ internal class TexFormat(
 ) {
     val isBlock: Boolean get() = blockBytes > 0
 
+    // ASTC sRGB ("AS55") maupun unorm/normal ("AN55", dipakai
+    // tekstur normal tertanam .ydd Android asli).
+    val isAstc: Boolean get() = label.startsWith("ASTC")
+
     fun levelSize(width: Int, height: Int): Long =
         if (isBlock) {
             ((width + blockWidth - 1) / blockWidth).toLong() *
@@ -470,7 +482,27 @@ internal class TexFormat(
         fun fromCode(code: Int): TexFormat? = when (code) {
             // Kode lama/DXGI yang pernah ditulis versi sebelumnya.
             98, 99, fourCc("BC7\u0000") -> BC7
-            else -> byCode[code]
+            else -> byCode[code] ?: astcFromCode(code)
+        }
+
+        // FourCC ASTC generik "AS"/"AN" + digit blok (10=':', 12='<'),
+        // mis. AN55 = ASTC 5x5 unorm untuk normal map Android.
+        private fun astcFromCode(code: Int): TexFormat? {
+            val c0 = (code and 0xFF).toChar()
+            val c1 = ((code ushr 8) and 0xFF).toChar()
+            if (c0 != 'A' || (c1 != 'S' && c1 != 'N')) return null
+            fun dim(c: Char): Int? = when (c) {
+                in '4'..'9' -> c - '0'
+                ':' -> 10
+                '<' -> 12
+                else -> null
+            }
+            val w = dim(((code ushr 16) and 0xFF).toChar()) ?: return null
+            val h = dim(((code ushr 24) and 0xFF).toChar()) ?: return null
+            if (w !in 4..12 || h !in 4..12) return null
+            return TexFormat(
+                code, "ASTC ${w}x$h", 16, 0, w, h, opaqueBlock = true
+            )
         }
 
         fun fullMipCount(width: Int, height: Int): Int {
@@ -549,6 +581,12 @@ internal class YtdFile(
             nameBlockIndex[i] = sysBlocks.size
             sysBlocks.add(tex.name.toByteArray(Charsets.UTF_8) + byteArrayOf(0))
         }
+        // Blok PagesInfo (dict+0x08): byte +8/+9 = jumlah page
+        // system/graphics. Rewrite lama tidak membangunnya, pointer
+        // warisan template menunjuk struct tekstur dan page-count
+        // terbaca sampah (rambut v0.7.25 diffuse).
+        val pagesInfoIndex = sysBlocks.size
+        sysBlocks.add(ByteArray(16))
         val gfxBlocks = sorted.map { it.data }
         val sys = Rsc7.packSection(sysBlocks, rootFirst = true)
         val gfx = if (gfxBlocks.isEmpty() || gfxBlocks.all { it.isEmpty() }) {
@@ -572,6 +610,10 @@ internal class YtdFile(
         )
         sw.u16(dictOff + 0x38, count)
         sw.u16(dictOff + 0x3A, count)
+        val pagesInfoOff = sys.offsets[pagesInfoIndex]
+        sw.u64(dictOff + 0x08, Rsc7.SYSTEM_BASE + pagesInfoOff)
+        sw.u8(pagesInfoOff + 8, Rsc7.pageCount(sys.flagsNoVersion))
+        sw.u8(pagesInfoOff + 9, Rsc7.pageCount(gfx.flagsNoVersion))
         sorted.forEachIndexed { i, tex ->
             sw.u64(
                 sys.offsets[2] + i * 8,
@@ -625,8 +667,40 @@ internal class YtdFile(
      * di graphics segment yang ditimpa. Ini jalur konversi paling
      * aman bila tekstur hasil konversi seukuran aslinya.
      */
-    fun buildInPlaceReplaceAll(replacements: Map<Int, ByteArray>): ByteArray? {
+    fun buildInPlaceReplaceAll(
+        replacements: Map<Int, ByteArray>,
+        renames: Map<Int, String> = emptyMap()
+    ): ByteArray? {
         if (replacements.isEmpty()) return null
+        val system = originalSystem.copyOf()
+        // Ganti nama tekstur sama-panjang di tempat + hash-nya
+        // (diffuse rambut hair_diff_003 -> hair_diff_004 yang
+        // dirujuk shader model), system lain byte demi byte asli.
+        if (renames.isNotEmpty()) {
+            val r = BinReader(system)
+            val w = BinWriter(system)
+            val hashOff = (r.u64(0x20) - Rsc7.SYSTEM_BASE).toInt()
+            val ptrOff = (r.u64(0x30) - Rsc7.SYSTEM_BASE).toInt()
+            if (hashOff !in 0 until system.size ||
+                ptrOff !in 0 until system.size
+            ) return null
+            for ((index, newName) in renames) {
+                if (index !in textures.indices) return null
+                if (newName.length != textures[index].name.length) return null
+                val structOff = (r.u64(ptrOff + index * 8) -
+                    Rsc7.SYSTEM_BASE).toInt()
+                if (structOff !in 0 until system.size - 0x30) return null
+                val nameOff = (r.u64(structOff + 0x28) -
+                    Rsc7.SYSTEM_BASE).toInt()
+                if (nameOff !in 0 until system.size - newName.length) {
+                    return null
+                }
+                newName.toByteArray(Charsets.UTF_8)
+                    .copyInto(system, nameOff)
+                if (hashOff + index * 4 + 4 > system.size) return null
+                w.u32(hashOff + index * 4, joaatHash(newName))
+            }
+        }
         val graphics = originalGraphics.copyOf()
         for ((index, newData) in replacements) {
             if (index !in textures.indices) return null
@@ -635,7 +709,7 @@ internal class YtdFile(
             if (offset + newData.size > graphics.size) return null
             newData.copyInto(graphics, offset)
         }
-        val payload = originalSystem + graphics
+        val payload = system + graphics
         val compressed = Rsc7.deflateRaw(payload)
         val out = ByteArray(16 + compressed.size)
         val w = BinWriter(out)
@@ -969,7 +1043,7 @@ internal object TexCodec {
         format != TexFormat.L16
 
     fun canEncode(format: TexFormat): Boolean =
-        canDecode(format) || format in TexFormat.ASTC_FORMATS
+        canDecode(format) || format.isAstc
 
     private fun expand565(v: Int): IntArray {
         val r5 = (v ushr 11) and 0x1F
@@ -1292,7 +1366,7 @@ internal object TexCodec {
     private fun encodeLevel(
         format: TexFormat, width: Int, height: Int, pixels: IntArray
     ): ByteArray {
-        if (format in TexFormat.ASTC_FORMATS) {
+        if (format.isAstc) {
             return Astc.encodeLevel(format, width, height, pixels)
         }
         if (!format.isBlock) {
@@ -2454,7 +2528,7 @@ internal object YtdConvert {
     fun isAndroidOpaque(format: TexFormat): Boolean =
         format.opaqueBlock && format != TexFormat.BC7
 
-    fun isAstc(format: TexFormat): Boolean = format in TexFormat.ASTC_FORMATS
+    fun isAstc(format: TexFormat): Boolean = format.isAstc
 
     /** Format blok PC yang bisa di-decode ke RGBA. */
     fun isPcDecodable(format: TexFormat): Boolean =
@@ -2462,15 +2536,31 @@ internal object YtdConvert {
             format == TexFormat.DXT5 || format == TexFormat.ATI1 ||
             format == TexFormat.ATI2
 
-    /** DXT1 berjalan apa adanya di Android port (bukti mod pakaian
-     *  Yudha), jadi tidak dikonversi. Yang wajib dikonversi hanya
-     *  DXT3/DXT5/ATI1/ATI2. */
+    /** v0.7.11: semua format PC DXT1/DXT3/DXT5/ATI1/ATI2
+     *  dikonversi bila saklar konversi menyala, tanpa pengecualian
+     *  pakaian/kendaraan/tato (keputusan Yudha). */
     fun needsConvertFormat(format: TexFormat): Boolean =
-        format == TexFormat.DXT3 || format == TexFormat.DXT5 ||
-            format == TexFormat.ATI1 || format == TexFormat.ATI2
+        format == TexFormat.DXT1 || format == TexFormat.DXT3 ||
+            format == TexFormat.DXT5 || format == TexFormat.ATI1 ||
+            format == TexFormat.ATI2
+
+    // Tekstur A8R8G8B8 bisa berformat "Android" tetapi struct-nya
+    // PC (vtable grcTexture PC 0xb6f0ee97): mod rambut
+    // hair_diff_004_a_uni 512x512 A8R8G8B8 struct PC, pratinjau
+    // lama bilang tidak perlu konversi dan rambut hasil konversi
+    // .ydd tampil botak. Struct PC seperti itu harus dikonversi
+    // mengikuti template asli, nama tekstur masuk dipertahankan
+    // karena shader model merujuk nama itu (hair_diff_004).
+    fun isPcStructTexture(tex: YtdTexture): Boolean =
+        tex.template.size >= 8 &&
+            BinReader(tex.template).u64(0) == 0xb6f0ee97L
+
+    fun needsConvertTexture(tex: YtdTexture): Boolean =
+        tex.depth == 1 && (needsConvertFormat(tex.format) ||
+            (tex.format == TexFormat.A8R8G8B8 && isPcStructTexture(tex)))
 
     fun needsConversion(incoming: YtdFile, original: YtdFile): Boolean =
-        incoming.textures.any { needsConvertFormat(it.format) && it.depth == 1 }
+        incoming.textures.any { needsConvertTexture(it) }
 
     /**
      * Konversi .ytd masuk bila perlu. Mengembalikan null bila tidak
@@ -2490,9 +2580,12 @@ internal object YtdConvert {
         // Hasil konversi per indeks tekstur asli, untuk jalur
         // in-place yang mempertahankan system segment asli persis.
         val inPlace = mutableMapOf<Int, ByteArray>()
+        val inPlaceRenames = mutableMapOf<Int, String>()
         var inPlacePossible = incoming.textures.size == original.textures.size
         for (tex in incoming.textures) {
-            if (!needsConvertFormat(tex.format) || tex.depth != 1) continue
+            if (!needsConvertTexture(tex)) continue
+            val preserveName = tex.format == TexFormat.A8R8G8B8 &&
+                isPcStructTexture(tex)
             val decoded = TexCodec.decodeMip0(tex.format, tex.width, tex.height, tex.data)
             val hasAlpha = decoded.any { (it ushr 24) < 255 }
             var matched = originalByName[tex.name.lowercase(Locale.US)]
@@ -2502,8 +2595,20 @@ internal object YtdConvert {
                 // Nama tekstur dalam beda dari nama file (kasus
                 // uppr_diff_012_a_uni berisi jbib_diff_006_a_uni):
                 // cocokkan satu-satunya tekstur, warisi nama asli.
+                // Kecuali A8 struct PC: shader model merujuk nama
+                // masuk (hair_diff_004), jadi nama dipertahankan
+                // dan jalur in-place (nama asli) tidak dipakai.
                 matched = original.textures[0]
-                tex.name = matched.name
+                if (preserveName) {
+                    // Nama sama panjang bisa diganti di tempat
+                    // (hair_diff_004 vs hair_diff_003); beda panjang
+                    // jatuh ke rewrite dengan PagesInfo yang benar.
+                    if (tex.name.length != matched.name.length) {
+                        inPlacePossible = false
+                    }
+                } else {
+                    tex.name = matched.name
+                }
             }
             val target: TexFormat
             val targetWidth: Int
@@ -2574,9 +2679,14 @@ internal object YtdConvert {
                     targetWidth == matched.width &&
                     targetHeight == matched.height &&
                     targetLevels == matched.levels &&
-                    data.size == matched.data.size
+                    data.size == matched.data.size &&
+                    (!preserveName ||
+                        tex.name.length == matched.name.length)
                 ) {
                     inPlace[matchedIndex] = data
+                    if (preserveName && tex.name != matched.name) {
+                        inPlaceRenames[matchedIndex] = tex.name
+                    }
                 } else {
                     inPlacePossible = false
                 }
@@ -2619,7 +2729,7 @@ internal object YtdConvert {
         // tekstur lain asli dipertahankan byte demi byte; hanya
         // data tekstur terkonversi yang ditimpa di graphics.
         val inPlaceBytes = if (inPlacePossible && inPlace.isNotEmpty()) {
-            original.buildInPlaceReplaceAll(inPlace)
+            original.buildInPlaceReplaceAll(inPlace, inPlaceRenames)
         } else null
         if (inPlaceBytes != null) {
             val reparsedInPlace = YtdFile.parse(inPlaceBytes)
@@ -2691,40 +2801,19 @@ internal object YtdConvert {
     }
 }
 
-// ---------- Klasifikasi pratinjau replace (v0.7.8, tato v0.7.10) ----------
+// ---------- Klasifikasi pratinjau replace (v0.7.11) ----------
 // Murni logika format agar bisa diuji sintetis di JVM. Kebutuhan
 // konversi ditentukan format file masuk; saklar konversi TIDAK
 // mengubah kebutuhan itu, hanya membedakan peringatan tampilannya.
+// v0.7.11: tidak ada pengecualian pakaian/kendaraan/DXT1; semua
+// .ytd PC DXT1/DXT3/DXT5/ATI berkesimpulan HARUS dikonversi.
 
 internal enum class PreviewVerdict {
-    MUST_CONVERT,          // tato PC, saklar nyala: akan dikonversi
-    MUST_CONVERT_SWITCH_OFF, // tato PC, saklar mati: tetap HARUS, beri peringatan
-    CANNOT_CONVERT,        // tato BC7 / depth>1 / >256MB / tidak terbaca
+    MUST_CONVERT,          // .ytd PC, saklar nyala: akan dikonversi
+    MUST_CONVERT_SWITCH_OFF, // .ytd PC, saklar mati: tetap HARUS, beri peringatan
+    CANNOT_CONVERT,        // BC7 / depth>1 / >256MB / tidak terbaca / tanpa target asli
     ALREADY_ANDROID,       // sudah format Android
-    DXT1_OK,               // DXT1 berjalan apa adanya, tidak dikonversi
-    NON_TATTOO_OK,         // bukan tato (kendaraan/pakaian/dll): apa adanya
     NOT_YTD                // bukan .ytd
-}
-
-/**
- * Deteksi file tato (v0.7.10, keputusan Yudha): hanya mod tato yang
- * wajib dikonversi PC->Android. Kendaraan jenis apa pun dan pakaian
- * berjalan apa adanya walaupun DXT5/DXT1 di Android port-nya, dan
- * hasil konversi kendaraan/pakaian malah tidak berjalan.
- * Tato dikenali dari arsip ped_sp_overlay_txds atau token nama
- * "tat"/"tattoo" (sp_fr_tat_000, sp_mi_tat_018, *_tat_*).
- */
-internal object TattooDetect {
-    fun isTattooName(raw: String?): Boolean {
-        if (raw.isNullOrBlank()) return false
-        val lower = raw.lowercase(Locale.US)
-        if (lower.contains("ped_sp_overlay_txds")) return true
-        val tokens = lower.split(Regex("[^a-z0-9]+"))
-        return tokens.any { it == "tat" || it == "tattoo" || it == "tattoos" }
-    }
-
-    fun isTattoo(vararg names: String?): Boolean =
-        names.any { isTattooName(it) }
 }
 
 internal object YtdPreviewClassify {
@@ -2735,41 +2824,26 @@ internal object YtdPreviewClassify {
         fileBytes: Long,
         textures: List<YtdTexture>?, // null = tidak dapat dibaca
         switchOn: Boolean,
-        isTattoo: Boolean = false,
         hasOriginalTarget: Boolean = true
     ): PreviewVerdict {
         if (!isYtd) return PreviewVerdict.NOT_YTD
         if (textures == null) return PreviewVerdict.CANNOT_CONVERT
-        val hasPc = textures.any {
-            YtdConvert.needsConvertFormat(it.format) && it.depth == 1
-        }
-        val hasDxt1 = textures.any { it.format == TexFormat.DXT1 }
-        if (!isTattoo) {
-            // Kendaraan/pakaian/lainnya: tidak dikonversi otomatis
-            // walau DXT5/DXT1/BC7; dipasang apa adanya.
-            return when {
-                hasPc || textures.any { it.format == TexFormat.BC7 } ->
-                    PreviewVerdict.NON_TATTOO_OK
-                hasDxt1 -> PreviewVerdict.DXT1_OK
-                else -> PreviewVerdict.ALREADY_ANDROID
-            }
-        }
         if (fileBytes > MAX_PREVIEW_BYTES) {
             return PreviewVerdict.CANNOT_CONVERT
         }
+        val hasPc = textures.any { YtdConvert.needsConvertTexture(it) }
         val cannot = textures.any {
             it.format == TexFormat.BC7 ||
                 (YtdConvert.needsConvertFormat(it.format) && it.depth != 1)
         }
         if (cannot) return PreviewVerdict.CANNOT_CONVERT
         return when {
-            // Tato baru tanpa file asli tujuan: tidak ada metadata
+            // File baru tanpa file asli tujuan: tidak ada metadata
             // Android yang bisa diwarisi, jadi belum bisa dikonversi
-            // dengan aman; replace file tato yang sudah ada.
+            // dengan aman; replace file yang sudah ada.
             hasPc && !hasOriginalTarget -> PreviewVerdict.CANNOT_CONVERT
             hasPc && switchOn -> PreviewVerdict.MUST_CONVERT
             hasPc -> PreviewVerdict.MUST_CONVERT_SWITCH_OFF
-            hasDxt1 -> PreviewVerdict.DXT1_OK
             else -> PreviewVerdict.ALREADY_ANDROID
         }
     }
