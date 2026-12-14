@@ -51,6 +51,11 @@ langsung dari HP, tanpa PC.
 - File `.meta` bisa dibuka, diedit, ditambah, dan di-replace; `.meta`
   biner PSO ditolak editor teks dengan pesan jelas, tetapi tetap bisa
   di-replace dari penyimpanan
+- Saklar konversi `.ytd` PC ke Android bisa dipilih nyala/mati dan
+  pilihannya tersimpan
+- Pratinjau sebelum replace tunggal dan batch: perbandingan format
+  file masuk dan tujuan, dengan kesimpulan harus dikonversi atau
+  tidak perlu konversi, plus saklar konversi langsung di dialognya
 
 ## Cara pakai
 
@@ -80,8 +85,8 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.7.6 — perbaikan crash saat ganti karakter setelah memasang 40 file
-tato mod PC, perbaikan hapus folder di dalam RPF, dan dukungan
-buka/edit/add/replace file `.meta`.
+v0.7.8 — saklar konversi PC ke Android yang bisa dipilih, pratinjau
+sebelum replace tunggal dan batch dengan kesimpulan harus/tidak perlu
+konversi, dan saklar konversi langsung di dialog pratinjau.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.6
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.8
