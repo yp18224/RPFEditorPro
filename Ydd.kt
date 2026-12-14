@@ -1,0 +1,3180 @@
+package com.example.rpfeditor
+
+import java.util.Locale
+
+// ===== Konversi model .ydd PC -> Android (v0.7.28) =====
+// v0.7.28: rencana pengecilan hasil yang disetujui Yudha sesudah
+// rambut tetap botak di v0.7.27 (system hasil 16 page vs asli
+// 2 page). Triangle geometry duplikasi vertex tinggi diurutkan
+// BFS agar chunk tidak menduplikasi vertex bersama (rambut
+// 9 chunk/30.503 vertex -> 4 chunk/11.672 vertex), lalu rentang
+// nol kelipatan 256 KiB di tengah system segment dipotong dan
+// ekor struktur digeser dengan pointer diperbarui. Satu
+// perubahan: ukuran hasil; isi triangle/tekstur/shader sama.
+// Bukti perangkat: uppr_012_u.ydd bergaya Android aman, lowr/feet PC
+// crash ganti karakter, dan hasil konversi v0.7.12-v0.7.16 tetap
+// crash walau struktur sudah Android. Analisis biner v0.7.16 vs
+// file Android asli + uppr menunjuk skala geometry PC (vertex
+// 17.424, index 65.532, data vertex 0,75-1,25 MB; contoh aman
+// maks vertex 3.637/index 16.362/data 262 KB), shader-index feet
+// geometry ke-3 sampah 07..cdcd, shader+0x16 feet 432 vs template
+// 448, urutan slot blend PC (terbesar slot0; Android selalu slot2),
+// dan graphics segment raksasa berekor kosong (feet 4 MB padahal
+// terpakai 138 KB). v0.7.17: feet aman tapi stretched, lowr FC
+// PageMap overflow pm=1+1 < map=1+2 karena PagesInfo di dalam
+// file (root+0x08, byte+8/+9) tidak diperbarui mengikuti layout
+// graphics baru. v0.7.18 menulis ulang PagesInfo dari layout
+// final dan memverifikasinya; selain itu:
+//   - Area shader-index model dinolkan (byte PC tidak disalin),
+//     index tiap geometry hasil 0. Bila template shader dipakai,
+//     shader+0x14/+0x16 disalin dari template.
+//   - Graphics segment disusutkan ke kebutuhan tekstur terpakai
+//     dengan layout page template Android bila muat (feet 256 KiB
+//     satu page, lowr 512+256 KiB), tekstur tidak melintasi page,
+//     urutan penempatan mengikuti template.
+//   - Blend vertex stride-72 layout dikenal dipermutasi ke
+//     peringkat Android (slot2 terbesar, slot1 kedua, slot0
+//     ketiga, slot3 keempat; index bobot-nol = 0, jumlah 255).
+//   - Qword sentinel 0xcdcd... di luar data vertex/index hasil
+//     dinolkan; isi blok model/geometry/array-parameter lama
+//     dinolkan seluruhnya, bukan hanya vtable.
+//   - Geometry besar dipecah per triangle: tiap geometry hasil
+//     vertex <= 3.600 dan index <= 16.384, index di-remap, vertex
+//     diduplikasi seperlunya. Geometry/VB/IB baru per chunk
+//     mengikuti struct asli; bounds keseluruhan + per-chunk
+//     dihitung dari posisi vertex (w = min.x/max.x). Data chunk
+//     ditulis first-fit memakai alokasi vertex/index lama + slack
+//     ekor (align 16) tanpa memperbesar system segment asli;
+//     tidak muat = tolak dwibahasa. Layout vertex tidak dikenal
+//     pada geometry besar juga ditolak dwibahasa.
+//   - Layout model/geometry/shader/tekstur template v0.7.16
+//     dipertahankan: model header 0x30 + shader-index gc*8 +
+//     array geometry + bounds (1 bila gc=1, gc+1 bila gc>1),
+//     geometry 0xa0 + bone id inline, parameter shader dan
+//     tekstur tertanam mengikuti template Android asli tujuan,
+//     delta bounds drawable + akhiran ".#dd" template.
+//   - Hasil diverifikasi: parse ulang Android, tiap geometry
+//     dalam batas, shader-index nol, tanpa 0xcdcd di luar data,
+//     blend slot2 terbesar, page map valid, idempoten.
+// v0.7.19: tidak FC lagi, tetapi feet tampil segitiga raksasa
+// memanjang saat ganti tampilan sepatu. Data segitiga/blend/
+// posisi hasil terbukti identik PC, jadi tersangka tersisa
+// layout segment: system feet warisan PC 2 page x 2 MiB,
+// sedangkan semua contoh Android aman (feet/lowr/uppr asli)
+// page system-nya maks 256 KiB. v0.7.20 me-repack deklarasi
+// page system menjadi page <= 256 KiB (offset tidak berubah),
+// alokasi data chunk dan blok struct baru tidak melintasi
+// batas 256 KiB, PagesInfo mengikuti jumlah page baru. Bila
+// data hidup lama melintasi batas itu atau alokasi tidak
+// muat, layout page asli dipertahankan apa adanya.
+
+internal object YddConvert {
+    // Vtable PC -> Android (dari fixture uppr + asli lowr/feet).
+    private val VTABLE_MAP = mapOf(
+        0x02caef8eL to 0x140571578L, // dictionary
+        0xb8aaf60dL to 0x140571168L, // drawable
+        0x8bdef787L to 0x14060ea98L, // model
+        0xefe7d461L to 0x140616798L, // geometry
+        0xb6f0ee97L to 0x140617568L, // tekstur tertanam
+        0x939cc343L to 0x1406117f0L, // shader group
+        0x1200585fL to 0x140611ca0L, // skeleton
+        0x34e6bdbcL to 0x14061b3f8L, // vertex buffer
+        0xe745d530L to 0x14061b158L, // index buffer
+        0x650890b2L to 0x140577598L, // texture dictionary
+        0x096fba15L to 0x1406187f8L  // placeholder tekstur shader
+    )
+    private const val PC_DICT_VTABLE = 0x02caef8eL
+    private const val ANDROID_DICT_VTABLE = 0x140571578L
+    private const val PC_MODEL_VTABLE = 0x8bdef787L
+    private const val PC_GEOMETRY_VTABLE = 0xefe7d461L
+    private const val PC_VERTEX_BUFFER_VTABLE = 0x34e6bdbcL
+    private const val PC_SHADER_GROUP_VTABLE = 0x939cc343L
+    private const val PC_TEXTURE_VTABLE = 0xb6f0ee97L
+    private const val PC_PLACEHOLDER_VTABLE = 0x096fba15L
+
+    // Varian shader PC -> Android yang dikenal dari template asli
+    // (hash shader group + hash nama shader): feet PC memakai
+    // shader tanpa ENVEFF, Android memakai varian dengan ENVEFF.
+    private val SHADER_VARIANT_MAP = mapOf(
+        0x34d90761L to (0xdb41829eL to 0xa0cafedfL)
+    )
+
+    private fun reject(id: String, en: String): Nothing =
+        throw IllegalArgumentException("$id / $en")
+
+    class Info(val isPc: Boolean, val drawableCount: Int, val modelCount: Int)
+
+    private fun sysPtr(reader: BinReader, off: Int, sysSize: Int): Int {
+        val v = reader.u64(off)
+        require(v >= Rsc7.SYSTEM_BASE && v < Rsc7.SYSTEM_BASE + sysSize) {
+            "Pointer .ydd di luar system segment (offset $off)."
+        }
+        return (v - Rsc7.SYSTEM_BASE).toInt()
+    }
+
+    private fun optSysPtr(reader: BinReader, off: Int, sysSize: Int): Int? {
+        val v = reader.u64(off)
+        if (v == 0L) return null
+        require(v >= Rsc7.SYSTEM_BASE && v < Rsc7.SYSTEM_BASE + sysSize) {
+            "Pointer .ydd di luar system segment (offset $off)."
+        }
+        return (v - Rsc7.SYSTEM_BASE).toInt()
+    }
+
+    private class ModelRef(
+        val offset: Int,
+        val geometryOffsets: List<Int>,
+        val drawableOffset: Int,
+        val boundsOffset: Int,
+        val shaderIndexOffset: Int
+    )
+
+    private class EmbeddedTex(
+        val offset: Int,
+        val name: String,
+        val formatCode: Int,
+        val width: Int,
+        val height: Int,
+        val stride: Int,
+        val levels: Int,
+        val dataOffset: Int
+    )
+
+    private class ShaderRef(
+        val groupOffset: Int,
+        val shaderOffset: Int,
+        val types: List<Long>,
+        val values: List<Long>
+    )
+
+    private class Parsed(
+        val parts: Rsc7.Parts,
+        val isPc: Boolean,
+        val drawableCount: Int,
+        val drawableOffsets: List<Int>,
+        val models: List<ModelRef>,
+        val embeddedTextures: List<EmbeddedTex>,
+        val shaders: List<ShaderRef>
+    )
+
+    private fun parse(bytes: ByteArray): Parsed {
+        val parts = Rsc7.parse(bytes)
+        require(parts.version == 165) {
+            "Versi resource .ydd ${parts.version} belum didukung konversi (hanya 165)."
+        }
+        val sys = parts.system
+        require(sys.size >= 64) { "System segment .ydd terlalu kecil." }
+        val r = BinReader(sys)
+        val dictVtable = r.u64(0)
+        val isPc = when (dictVtable) {
+            PC_DICT_VTABLE -> true
+            ANDROID_DICT_VTABLE -> false
+            else -> throw IllegalArgumentException(
+                "Struktur .ydd tidak dikenal (vtable dictionary " +
+                    "0x${dictVtable.toString(16)}), konversi ditolak."
+            )
+        }
+        val arrayOff = sysPtr(r, 0x30, sys.size)
+        val count = r.u16(0x38)
+        require(count in 1..256) { "Jumlah drawable .ydd tidak masuk akal: $count." }
+        val models = mutableListOf<ModelRef>()
+        val drawableOffsets = mutableListOf<Int>()
+        val shaders = mutableListOf<ShaderRef>()
+        for (i in 0 until count) {
+            val drawableOff = sysPtr(r, arrayOff + i * 8, sys.size)
+            drawableOffsets.add(drawableOff)
+            require(drawableOff + 0xd0 <= sys.size) { "Drawable .ydd terpotong." }
+            // Shader group di drawable+0x10, shader inline di +0x50
+            // dari group, array parameter ditunjuk shader+0x00.
+            optSysPtr(r, drawableOff + 0x10, sys.size)?.let { sgOff ->
+                if (sgOff + 0x60 <= sys.size) {
+                    optSysPtr(r, sgOff + 0x40, sys.size)?.let { shaderOff ->
+                        if (shaderOff + 0x30 <= sys.size) {
+                            val paramCount = r.u8(shaderOff + 0x10)
+                            val paramArray = optSysPtr(r, shaderOff, sys.size)
+                            if (paramCount in 1..64 && paramArray != null &&
+                                paramArray + paramCount * 0x10 <= sys.size
+                            ) {
+                                shaders.add(
+                                    ShaderRef(
+                                        sgOff, shaderOff,
+                                        (0 until paramCount).map {
+                                            r.u64(paramArray + it * 0x10)
+                                        },
+                                        (0 until paramCount).map {
+                                            r.u64(paramArray + it * 0x10 + 8)
+                                        }
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            for (lod in 0 until 4) {
+                val lodArray = optSysPtr(r, drawableOff + 0x50 + lod * 8, sys.size)
+                    ?: continue
+                val dataOff = sysPtr(r, lodArray, sys.size)
+                val modelCount = r.u16(lodArray + 8)
+                require(modelCount in 1..64) {
+                    "Jumlah model .ydd tidak masuk akal: $modelCount."
+                }
+                for (m in 0 until modelCount) {
+                    val modelOff = sysPtr(r, dataOff + m * 8, sys.size)
+                    if (models.any { it.offset == modelOff }) continue
+                    require(modelOff + 0x30 <= sys.size) { "Model .ydd terpotong." }
+                    val geomCount = r.u16(modelOff + 0x10)
+                    require(geomCount in 1..64) {
+                        "Jumlah geometry .ydd tidak masuk akal: $geomCount."
+                    }
+                    // Array pointer geometry ditunjuk model+0x08
+                    // (PC: +0x30; Android: +0x30+gc*8). Jangan
+                    // mengasumsikan offset tetap.
+                    val geomArrayOff = sysPtr(r, modelOff + 0x08, sys.size)
+                    require(geomArrayOff + geomCount * 8 <= sys.size) {
+                        "Array geometry .ydd terpotong."
+                    }
+                    val geoms = (0 until geomCount).map { g ->
+                        sysPtr(r, geomArrayOff + g * 8, sys.size)
+                    }
+                    val boundsOff = optSysPtr(r, modelOff + 0x18, sys.size) ?: -1
+                    val shaderIdxOff = optSysPtr(r, modelOff + 0x20, sys.size) ?: -1
+                    models.add(
+                        ModelRef(modelOff, geoms, drawableOff, boundsOff, shaderIdxOff)
+                    )
+                }
+            }
+        }
+        require(models.isNotEmpty()) { ".ydd tidak punya model yang dapat dibaca." }
+        // Tekstur tertanam: scan vtable tekstur (PC/Android).
+        val texVtable = if (isPc) PC_TEXTURE_VTABLE else 0x140617568L
+        val textures = mutableListOf<EmbeddedTex>()
+        var o = 0
+        while (o + 8 <= sys.size) {
+            if (r.u64(o) == texVtable && o + 0x90 <= sys.size) {
+                val nameOff = optSysPtr(r, o + 0x28, sys.size)
+                val name = if (nameOff != null) {
+                    try { r.cString(nameOff, sys.size) } catch (_: Throwable) { "" }
+                } else ""
+                val dataPtr = r.u64(o + 0x70)
+                val dataOff = (dataPtr - Rsc7.GRAPHICS_BASE).toInt()
+                textures.add(
+                    EmbeddedTex(
+                        o, name, r.u32(o + 0x58), r.u16(o + 0x50),
+                        r.u16(o + 0x52), r.u16(o + 0x56), r.u8(o + 0x5D),
+                        dataOff
+                    )
+                )
+            }
+            o += 8
+        }
+        return Parsed(
+            parts, isPc, count, drawableOffsets, models, textures, shaders
+        )
+    }
+
+    /** Info ringkas untuk pratinjau; null bila tidak dapat dibaca. */
+    fun inspect(bytes: ByteArray): Info? = try {
+        val parsed = parse(bytes)
+        Info(parsed.isPc, parsed.drawableCount, parsed.models.size)
+    } catch (_: Throwable) {
+        null
+    }
+
+    fun isPcYdd(bytes: ByteArray): Boolean = inspect(bytes)?.isPc == true
+
+    // ---- Page layout RSC7 ----
+    private val PAGE_MULTS = intArrayOf(256, 128, 64, 32, 16, 8, 4, 2, 1)
+    private val PAGE_CAPS = intArrayOf(1, 3, 15, 63, 127, 1, 1, 1, 1)
+    private val PAGE_FLAG_SHIFTS = intArrayOf(4, 5, 7, 11, 17, 24, 25, 26, 27)
+    private val PAGE_FLAG_WIDTHS = intArrayOf(1, 2, 4, 6, 7, 1, 1, 1, 1)
+
+    internal fun pageSizesFromFlags(flags: Int): List<Int> {
+        val base = 0x200 shl (flags and 0xF)
+        val sizes = mutableListOf<Int>()
+        for (i in PAGE_MULTS.indices) {
+            val count = (flags ushr PAGE_FLAG_SHIFTS[i]) and
+                ((1 shl PAGE_FLAG_WIDTHS[i]) - 1)
+            repeat(count) { sizes.add(base * PAGE_MULTS[i]) }
+        }
+        return sizes
+    }
+
+    private class PageLayout(
+        val size: Int,
+        val flagsNoVersion: Int,
+        val pageSizes: List<Int>
+    )
+
+    private fun choosePageLayout(need: Int, originalFlags: Int): PageLayout? {
+        if (need <= 0) return PageLayout(0, 0, emptyList())
+        val originalPages = pageSizesFromFlags(originalFlags).size
+        val maxPages = minOf(
+            maxOf(originalPages, (need + 262143) / 262144 + 4), 64
+        )
+        var best: PageLayout? = null
+        val combos = mutableListOf<IntArray>()
+        fun gen(index: Int, left: Int, current: IntArray) {
+            if (index == PAGE_MULTS.size) {
+                if (current.sum() > 0) combos.add(current.copyOf())
+                return
+            }
+            val cap = minOf(PAGE_CAPS[index], left)
+            for (c in 0..cap) {
+                current[index] = c
+                gen(index + 1, left - c, current)
+            }
+            current[index] = 0
+        }
+        gen(0, maxPages, IntArray(PAGE_MULTS.size))
+        for (shift in 0..15) {
+            val base = 0x200 shl shift
+            for (counts in combos) {
+                var units = 0L
+                var pages = 0
+                var smallestOk = true
+                for (i in PAGE_MULTS.indices) {
+                    if (counts[i] == 0) continue
+                    if (base.toLong() * PAGE_MULTS[i] < 8192L ||
+                        base.toLong() * PAGE_MULTS[i] > 262144L
+                    ) {
+                        smallestOk = false
+                        break
+                    }
+                    units += counts[i].toLong() * PAGE_MULTS[i]
+                    pages += counts[i]
+                }
+                if (!smallestOk) continue
+                val size = base.toLong() * units
+                if (size < need || size > Int.MAX_VALUE) continue
+                val current = best
+                if (current != null &&
+                    (size > current.size ||
+                        (size.toInt() == current.size &&
+                            pages >= current.pageSizes.size))
+                ) continue
+                var flags = shift
+                val sizes = mutableListOf<Int>()
+                for (i in PAGE_MULTS.indices) {
+                    flags = flags or (counts[i] shl PAGE_FLAG_SHIFTS[i])
+                    repeat(counts[i]) { sizes.add(base * PAGE_MULTS[i]) }
+                }
+                if (Rsc7.sizeFromFlags(flags) != size) continue
+                best = PageLayout(size.toInt(), flags, sizes)
+            }
+        }
+        return best
+    }
+
+    /**
+     * Ujung data terpakai segment: ekor padding seragam 0xcd/0x00
+     * sepanjang >= 4 KiB boleh dipotong asal tidak ada pointer
+     * sejajar 8 byte di system segment yang menunjuk ke sana.
+     */
+    private fun usedExtent(
+        segment: ByteArray,
+        system: ByteArray,
+        base: Long
+    ): Int? {
+        if (segment.size < 8192) return null
+        val pad = segment[segment.size - 1]
+        if (pad != 0.toByte() && pad != 0xCD.toByte()) return null
+        var extent = segment.size
+        while (extent > 0 && segment[extent - 1] == pad) extent--
+        if (segment.size - extent < 4096 || extent < 64) return null
+        val r = BinReader(system)
+        var o = 0
+        while (o + 8 <= system.size) {
+            val v = r.u64(o)
+            if (v >= base + extent && v < base + segment.size) return null
+            o += 8
+        }
+        return extent
+    }
+
+    private fun f32(reader: BinReader, off: Int): Float =
+        Float.fromBits(reader.u32(off))
+
+    private fun validBounds(values: FloatArray): Boolean {
+        if (values.size != 8) return false
+        for (axis in 0 until 3) {
+            val lo = values[axis]
+            val hi = values[4 + axis]
+            if (!lo.isFinite() || !hi.isFinite()) return false
+            if (lo > hi || lo < -1000f || hi > 1000f) return false
+        }
+        return true
+    }
+
+    private fun boundsCount(geomCount: Int): Int =
+        if (geomCount == 1) 1 else geomCount + 1
+
+    // ---- Template file Android asli tujuan ----
+
+    private class Template(
+        val parsed: Parsed,
+        val vtables: Map<Long, Long>,
+        val texturesByName: Map<String, EmbeddedTex>,
+        val shader: ShaderRef?,
+        val shaderGroupHash: Long,
+        val drawableName: String?,
+        // Selisih bounds drawable - bounds model template (x,y,z).
+        val drawableBoundsDelta: FloatArray?,
+        // Field drawable+0x9a template (feet stok 19 vs PC 49).
+        val drawableField9a: Int?,
+        // Vertex declaration template utuh 0x20 byte. Blok decl
+        // hasil hanya 16 byte sebelumnya, byte +0x10.. terisi
+        // struct berikutnya (rambut v0.7.23 botak).
+        val declBytes: ByteArray?
+    )
+
+    private fun templateOf(originalBytes: ByteArray?): Template? {
+        if (originalBytes == null) return null
+        return try {
+            val parsed = parse(originalBytes)
+            if (parsed.isPc) return null
+            val sys = parsed.parts.system
+            val r = BinReader(sys)
+            val map = HashMap(VTABLE_MAP)
+            map[PC_DICT_VTABLE] = r.u64(0)
+            val drawableOff = parsed.drawableOffsets.first()
+            map[0xb8aaf60dL] = r.u64(drawableOff)
+            optSysPtr(r, drawableOff + 0x10, sys.size)?.let { sg ->
+                map[PC_SHADER_GROUP_VTABLE] = r.u64(sg)
+                optSysPtr(r, sg + 0x08, sys.size)?.let { td ->
+                    map[0x650890b2L] = r.u64(td)
+                }
+            }
+            optSysPtr(r, drawableOff + 0x18, sys.size)?.let { sk ->
+                map[0x1200585fL] = r.u64(sk)
+            }
+            val model = parsed.models.first()
+            map[PC_MODEL_VTABLE] = r.u64(model.offset)
+            val geomOff = model.geometryOffsets.first()
+            map[PC_GEOMETRY_VTABLE] = r.u64(geomOff)
+            optSysPtr(r, geomOff + 0x18, sys.size)?.let {
+                map[PC_VERTEX_BUFFER_VTABLE] = r.u64(it)
+            }
+            optSysPtr(r, geomOff + 0x38, sys.size)?.let {
+                map[0xe745d530L] = r.u64(it)
+            }
+            var o = 0
+            while (o + 8 <= sys.size) {
+                when (r.u64(o)) {
+                    0x140617568L -> map[PC_TEXTURE_VTABLE] = 0x140617568L
+                    0x1406187f8L -> map[PC_PLACEHOLDER_VTABLE] = 0x1406187f8L
+                }
+                o += 8
+            }
+            if (map.values.any { it < 0x140000000L }) return null
+            val shader = parsed.shaders.firstOrNull()
+            val sgHash = if (shader != null) {
+                r.u64(shader.groupOffset + 0x58)
+            } else 0L
+            val nameOff = optSysPtr(r, drawableOff + 0xa8, sys.size)
+            val drawableName = nameOff?.let {
+                try { r.cString(it, sys.size) } catch (_: Throwable) { null }
+            }
+            // Delta bounds drawable terhadap bounds model template.
+            var delta: FloatArray? = null
+            if (model.boundsOffset >= 0 &&
+                model.boundsOffset + 0x20 <= sys.size &&
+                drawableOff + 0x50 <= sys.size
+            ) {
+                val dMin = FloatArray(3) { f32(r, drawableOff + 0x30 + it * 4) }
+                val mMin = FloatArray(3) { f32(r, model.boundsOffset + it * 4) }
+                if (dMin.all { it.isFinite() } && mMin.all { it.isFinite() }) {
+                    delta = FloatArray(3) { dMin[it] - mMin[it] }
+                }
+            }
+            Template(
+                parsed, map,
+                parsed.embeddedTextures.associateBy {
+                    it.name.lowercase(Locale.US)
+                },
+                shader, sgHash, drawableName, delta,
+                if (drawableOff + 0x9c <= sys.size) {
+                    r.u16(drawableOff + 0x9a)
+                } else null,
+                optSysPtr(r, geomOff + 0x18, sys.size)?.let { vb ->
+                    optSysPtr(r, vb + 0x30, sys.size)?.let { decl ->
+                        if (decl + 0x20 <= sys.size) {
+                            sys.copyOfRange(decl, decl + 0x20)
+                        } else null
+                    }
+                }
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    // ---- Pecah geometry besar + permutasi blend (v0.7.18) ----
+    // Contoh Android aman terbesar: vertex 3.637 / index 16.362
+    // (uppr). Geometry PC jauh di atas itu (vertex 17.424, index
+    // 65.532) dipecah per triangle agar tiap geometry hasil
+    // vertex <= 3.600 dan index <= 16.384.
+    private const val MAX_CHUNK_VERTICES = 3600
+    private const val MAX_CHUNK_INDICES = 16384
+    private const val PC_INDEX_BUFFER_VTABLE = 0xe745d530L
+
+    // Vertex declaration stride-72 yang dikenal (identik di uppr,
+    // lowr/feet asli Android, dan lowr/feet PC): posisi 3x f32,
+    // blend weight 4x u8 di +12, blend index 4x u8 di +16,
+    // normal 3x f32 di +20, lalu warna/UV/tangent sampai 72.
+    private val KNOWN_DECLARATION = byteArrayOf(
+        0xFF.toByte(), 0x40, 0x00, 0x00, 0x48, 0x00, 0x00, 0x09,
+        0x96.toByte(), 0x69, 0x99.toByte(), 0x55,
+        0x55, 0x55, 0x55, 0x77
+    )
+
+    // Vertex declaration stride-64 mod rambut PC (hair_003_u):
+    // posisi/blend/normal di offset yang sama dengan stride-72,
+    // tanpa satu elemen ekor. Geometry-nya besar (vertex/index
+    // 57.393) dan field triCount +0x5c nol, geometry+0x78 bukan
+    // pointer data melainkan nilai kecil (checksum). v0.7.20
+    // menolaknya sebagai tidak konsisten/tidak dikenal, sehingga
+    // model rambut PC tidak terkonversi (rambut tidak tampil
+    // penuh), sedangkan apa adanya crash ganti karakter.
+    private val KNOWN_DECLARATION_64 = byteArrayOf(
+        0x7F, 0x40, 0x00, 0x00, 0x40, 0x00, 0x00, 0x08,
+        0x96.toByte(), 0x69, 0x99.toByte(), 0x55,
+        0x55, 0x55, 0x55, 0x77
+    )
+
+    private class ChunkPlan(
+        val vertexBytes: ByteArray,
+        val indexBytes: ByteArray,
+        val vertexCount: Int,
+        val indexCount: Int,
+        val bounds: FloatArray
+    ) {
+        var vertexDataOff: Int = -1
+        var indexDataOff: Int = -1
+        var geometryOff: Int = -1
+        var vbOff: Int = -1
+        var ibOff: Int = -1
+    }
+
+    private class GeomPlan(
+        val offset: Int,
+        val vbOffset: Int,
+        val ibOffset: Int,
+        val stride: Int,
+        val boneCount: Int,
+        val boneIdsOffset: Int,
+        val vertexCount: Int,
+        val indexCount: Int,
+        val vertexDataOff: Int,
+        val vertexDataSize: Int,
+        val indexDataOff: Int,
+        val indexDataSize: Int,
+        val declOffset: Int,
+        val knownLayout: Boolean,
+        val chunks: List<ChunkPlan>,
+        // Bounds hasil tunggal (tanpa pecah) bila layout dikenal;
+        // null bila bounds asli dipertahankan.
+        val singleBounds: FloatArray?
+    ) {
+        val chunked: Boolean get() = chunks.isNotEmpty()
+        // Ukuran struct geometry lama: bone id inline sesudah
+        // 0xa0 hanya bila memang di sana; mod rambut bone id di
+        // tempat lain dan +0xa0 adalah tekstur tertanam.
+        val oldStructSize: Int get() =
+            if (boneIdsOffset == offset + 0xa0) align16(0xa0 + boneCount * 2) else 0xa0
+        val resultCount: Int get() = if (chunked) chunks.size else 1
+        var newGeometryOff: Int = -1
+    }
+
+    /**
+     * Permutasi blend satu vertex stride-72 ke peringkat Android:
+     * slot2 bobot terbesar, slot1 kedua, slot0 ketiga, slot3
+     * keempat. Pasangan weight/index ikut berpindah, index slot
+     * berbobot nol dinolkan, jumlah bobot dinormalkan tepat 255
+     * (skala proporsional largest-remainder, urutan bobot terjaga).
+     */
+    private fun permuteBlendVertex(
+        src: ByteArray, srcOff: Int, dst: ByteArray, dstOff: Int
+    ) {
+        val weights = IntArray(4) { src[srcOff + 12 + it].toInt() and 0xFF }
+        val indices = IntArray(4) { src[srcOff + 16 + it].toInt() and 0xFF }
+        val sum = weights.sum()
+        val scaled = IntArray(4)
+        if (sum <= 0) {
+            scaled[2] = 255
+            val keep = indices[weights.indices.maxByOrNull { weights[it] } ?: 0]
+            for (i in 0 until 4) {
+                dst[dstOff + 12 + i] = scaled[i].toByte()
+                dst[dstOff + 16 + i] = (if (i == 2) keep else 0).toByte()
+            }
+            return
+        }
+        var assigned = 0
+        val remainders = IntArray(4)
+        for (i in 0 until 4) {
+            val exact = weights[i] * 255
+            scaled[i] = exact / sum
+            remainders[i] = exact % sum
+            assigned += scaled[i]
+        }
+        var left = 255 - assigned
+        val byRemainder = (0 until 4).sortedWith(
+            compareByDescending<Int> { remainders[it] }
+                .thenByDescending { weights[it] }.thenBy { it }
+        )
+        var k = 0
+        while (left > 0) {
+            scaled[byRemainder[k % 4]]++
+            left--
+            k++
+        }
+        // Peringkat menurun, stabil untuk bobot sama.
+        val ranked = (0 until 4).sortedWith(
+            compareByDescending<Int> { scaled[it] }.thenBy { it }
+        )
+        // ranked[0] -> slot2, ranked[1] -> slot1,
+        // ranked[2] -> slot0, ranked[3] -> slot3.
+        val slotOfRank = intArrayOf(2, 1, 0, 3)
+        for (rank in 0 until 4) {
+            val from = ranked[rank]
+            val slot = slotOfRank[rank]
+            dst[dstOff + 12 + slot] = scaled[from].toByte()
+            dst[dstOff + 16 + slot] =
+                (if (scaled[from] == 0) 0 else indices[from]).toByte()
+        }
+    }
+
+    private fun vertexBounds(
+        sys: ByteArray, vertexDataOff: Int, stride: Int,
+        vertexIds: IntArray?
+    ): FloatArray {
+        val r = BinReader(sys)
+        val mins = floatArrayOf(
+            Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY,
+            Float.POSITIVE_INFINITY
+        )
+        val maxs = floatArrayOf(
+            Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY,
+            Float.NEGATIVE_INFINITY
+        )
+        val count = vertexIds?.size ?: 0
+        for (n in 0 until count) {
+            val off = vertexDataOff + vertexIds!![n] * stride
+            for (axis in 0 until 3) {
+                val v = f32(r, off + axis * 4)
+                if (v < mins[axis]) mins[axis] = v
+                if (v > maxs[axis]) maxs[axis] = v
+            }
+        }
+        return floatArrayOf(
+            mins[0], mins[1], mins[2], mins[0],
+            maxs[0], maxs[1], maxs[2], maxs[0]
+        )
+    }
+
+    /** Layout page dari flags RSC7 apa adanya (template/asli). */
+    private fun layoutFromFlags(flags: Int): PageLayout = PageLayout(
+        Rsc7.sizeFromFlags(flags).toInt(),
+        flags and 0x0FFFFFFF,
+        pageSizesFromFlags(flags)
+    )
+
+    /**
+     * Layout page untuk segment sebesar [size] dengan tiap page
+     * <= 256 KiB (pola page system Android asli), urutan page
+     * menurun, total persis [size] agar offset tidak berubah.
+     * Null bila ukuran tidak dapat dinyatakan (bukan kelipatan
+     * 8 KiB atau page terlalu banyak).
+     */
+    private fun splitPageLayout(size: Int): PageLayout? {
+        if (size <= 0 || size % 8192 != 0) return null
+        val sizes = mutableListOf<Int>()
+        var rest = size
+        while (rest >= 262144) {
+            sizes.add(262144)
+            rest -= 262144
+        }
+        for (page in intArrayOf(131072, 65536, 32768, 16384, 8192)) {
+            if (rest >= page) {
+                sizes.add(page)
+                rest -= page
+            }
+        }
+        if (rest != 0 || sizes.isEmpty() || sizes.size > 64) return null
+        // Flags basis 8 KiB (shift 4): mult 32=256 KiB (maks 63),
+        // 16=128 KiB (maks 127), 8/4/2/1 untuk sisa biner.
+        val counts = IntArray(PAGE_MULTS.size)
+        for (page in sizes) {
+            val mult = page / 8192
+            val idx = PAGE_MULTS.indexOf(mult)
+            if (idx < 0) return null
+            counts[idx]++
+            if (counts[idx] > PAGE_CAPS[idx]) return null
+        }
+        var flags = 4
+        for (i in PAGE_MULTS.indices) {
+            flags = flags or (counts[i] shl PAGE_FLAG_SHIFTS[i])
+        }
+        if (Rsc7.sizeFromFlags(flags) != size.toLong()) return null
+        if (pageSizesFromFlags(flags) != sizes) return null
+        return PageLayout(size, flags, sizes)
+    }
+
+    /**
+     * Semua layout page <= [maxPages] page, tiap page >= 8 KiB,
+     * ukuran total <= [maxSize]. Untuk penyusutan graphics.
+     */
+    private fun allPageLayouts(maxPages: Int, maxSize: Int): List<PageLayout> {
+        val combos = mutableListOf<IntArray>()
+        fun gen(index: Int, left: Int, current: IntArray) {
+            if (index == PAGE_MULTS.size) {
+                if (current.sum() > 0) combos.add(current.copyOf())
+                return
+            }
+            val cap = minOf(PAGE_CAPS[index], left)
+            for (c in 0..cap) {
+                current[index] = c
+                gen(index + 1, left - c, current)
+            }
+            current[index] = 0
+        }
+        gen(0, maxPages, IntArray(PAGE_MULTS.size))
+        val layouts = mutableListOf<PageLayout>()
+        val seen = HashSet<Int>()
+        for (shift in 0..15) {
+            val base = 0x200 shl shift
+            for (counts in combos) {
+                var units = 0L
+                var pages = 0
+                var smallestOk = true
+                for (i in PAGE_MULTS.indices) {
+                    if (counts[i] == 0) continue
+                    if (base.toLong() * PAGE_MULTS[i] < 8192L) {
+                        smallestOk = false
+                        break
+                    }
+                    units += counts[i].toLong() * PAGE_MULTS[i]
+                    pages += counts[i]
+                }
+                if (!smallestOk || pages == 0) continue
+                val size = base.toLong() * units
+                if (size > maxSize || size > Int.MAX_VALUE) continue
+                var flags = shift
+                val sizes = mutableListOf<Int>()
+                for (i in PAGE_MULTS.indices) {
+                    flags = flags or (counts[i] shl PAGE_FLAG_SHIFTS[i])
+                    repeat(counts[i]) { sizes.add(base * PAGE_MULTS[i]) }
+                }
+                if (Rsc7.sizeFromFlags(flags) != size) continue
+                if (!seen.add(flags)) continue
+                layouts.add(PageLayout(size.toInt(), flags, sizes))
+            }
+        }
+        return layouts
+    }
+
+    /**
+     * Konversi .ydd PC ke Android. Null bila sudah Android.
+     * IllegalArgumentException dwibahasa bila struktur tidak aman.
+     * [originalBytes] file Android asli tujuan bila tersedia.
+     */
+    fun convertIfNeeded(
+        incomingBytes: ByteArray,
+        originalBytes: ByteArray?
+    ): ByteArray? {
+        val parsed = try {
+            parse(incomingBytes)
+        } catch (e: Throwable) {
+            throw IllegalArgumentException(
+                "File .ydd masuk tidak dapat dibaca untuk konversi " +
+                    "PC→Android: ${e.message} / Incoming .ydd could not " +
+                    "be read for PC→Android conversion."
+            )
+        }
+        if (!parsed.isPc) return null
+        val parts = parsed.parts
+        val sys = parts.system
+        val r = BinReader(sys)
+        val template = templateOf(originalBytes)
+        val vtableMap = template?.vtables ?: VTABLE_MAP
+
+        // ---- Rencana geometry: validasi, blend, pecah besar ----
+        val vertexBuffers = mutableListOf<Int>()
+        val shaderGroups = mutableListOf<Int>()
+        var o = 0
+        while (o + 8 <= sys.size) {
+            when (r.u64(o)) {
+                PC_VERTEX_BUFFER_VTABLE -> vertexBuffers.add(o)
+                PC_SHADER_GROUP_VTABLE -> shaderGroups.add(o)
+            }
+            o += 8
+        }
+        val geomPlans = LinkedHashMap<Int, GeomPlan>()
+        fun planGeometry(geomOff: Int): GeomPlan {
+            geomPlans[geomOff]?.let { return it }
+            if (geomOff + 0xa0 > sys.size ||
+                r.u64(geomOff) != PC_GEOMETRY_VTABLE
+            ) {
+                reject(
+                    "Struktur geometry .ydd tidak dikenal, konversi ditolak.",
+                    "Unknown .ydd geometry structure, conversion refused."
+                )
+            }
+            val boneCount = r.u16(geomOff + 0x72)
+            val boneIdsOff = optSysPtr(r, geomOff + 0x68, sys.size) ?: -1
+            if (boneCount !in 1..64 || boneIdsOff < 0 ||
+                boneIdsOff + boneCount * 2 > sys.size
+            ) {
+                reject(
+                    "Jumlah bone geometry .ydd tidak masuk akal, konversi ditolak.",
+                    "Implausible .ydd geometry bone count, conversion refused."
+                )
+            }
+            for (b in 0 until boneCount) {
+                if (r.u16(boneIdsOff + b * 2) > 255) {
+                    reject(
+                        "Bone id geometry .ydd tidak masuk akal, konversi ditolak.",
+                        "Implausible .ydd geometry bone id, conversion refused."
+                    )
+                }
+            }
+            val vbOff = optSysPtr(r, geomOff + 0x18, sys.size) ?: -1
+            val ibOff = optSysPtr(r, geomOff + 0x38, sys.size) ?: -1
+            if (vbOff < 0 || vbOff + 0x80 > sys.size ||
+                r.u64(vbOff) != PC_VERTEX_BUFFER_VTABLE ||
+                ibOff < 0 || ibOff + 0x60 > sys.size ||
+                r.u64(ibOff) != PC_INDEX_BUFFER_VTABLE
+            ) {
+                reject(
+                    "Struktur vertex/index buffer .ydd tidak dikenal, konversi ditolak.",
+                    "Unknown .ydd vertex/index buffer structure, conversion refused."
+                )
+            }
+            val stride = r.u16(geomOff + 0x70)
+            val vertexCount = r.u16(geomOff + 0x60)
+            val indexCountL = r.u32(geomOff + 0x58).toLong() and 0xFFFFFFFFL
+            val triCountL = r.u32(geomOff + 0x5c).toLong() and 0xFFFFFFFFL
+            if (stride !in 1..256 || r.u64(vbOff + 0x08) != stride.toLong() ||
+                vertexCount < 1 || r.u64(vbOff + 0x18) != vertexCount.toLong() ||
+                indexCountL < 3 || indexCountL % 3L != 0L ||
+                (triCountL != 0L && indexCountL != triCountL * 3) ||
+                r.u64(ibOff + 0x08) != indexCountL
+            ) {
+                reject(
+                    "Jumlah vertex/index geometry .ydd tidak konsisten, konversi ditolak.",
+                    "Inconsistent .ydd geometry vertex/index counts, conversion refused."
+                )
+            }
+            val indexCount = indexCountL.toInt()
+            val vDataPtr = r.u64(vbOff + 0x20)
+            val iDataPtr = r.u64(ibOff + 0x10)
+            val geomDataPtr = r.u64(geomOff + 0x78)
+            // geometry+0x78: pointer data vertex, nol, atau nilai
+            // kecil non-pointer (checksum mod rambut PC). Hasil
+            // konversi selalu menulis pointer data yang benar.
+            if (geomDataPtr >= Rsc7.SYSTEM_BASE && geomDataPtr != vDataPtr) {
+                reject(
+                    "Pointer data vertex geometry .ydd tidak dikenal, konversi ditolak.",
+                    "Unknown .ydd geometry vertex data pointer, conversion refused."
+                )
+            }
+            val vDataOff = (vDataPtr - Rsc7.SYSTEM_BASE).toInt()
+            val iDataOff = (iDataPtr - Rsc7.SYSTEM_BASE).toInt()
+            val vDataSize = vertexCount.toLong() * stride
+            val iDataSize = indexCountL * 2
+            if (vDataPtr < Rsc7.SYSTEM_BASE || vDataOff < 0 ||
+                vDataOff + vDataSize > sys.size ||
+                iDataPtr < Rsc7.SYSTEM_BASE || iDataOff < 0 ||
+                iDataOff + iDataSize > sys.size
+            ) {
+                reject(
+                    "Data vertex/index .ydd di luar system segment, konversi ditolak.",
+                    ".ydd vertex/index data outside system segment, conversion refused."
+                )
+            }
+            val declOff = optSysPtr(r, vbOff + 0x30, sys.size) ?: -1
+            // Layout dikenal: stride 72 + declaration persis +
+            // posisi finite + bobot blend masuk akal.
+            val knownDecl = when (stride) {
+                72 -> KNOWN_DECLARATION
+                64 -> KNOWN_DECLARATION_64
+                else -> null
+            }
+            var knownLayout = knownDecl != null && declOff >= 0 &&
+                declOff + knownDecl.size <= sys.size &&
+                knownDecl.indices.all {
+                    sys[declOff + it] == knownDecl[it]
+                }
+            if (knownLayout) {
+                var v = 0
+                while (knownLayout && v < vertexCount) {
+                    val off = vDataOff + v * stride
+                    var sum = 0
+                    for (s in 0 until 4) {
+                        val w = sys[off + 12 + s].toInt() and 0xFF
+                        val idx = sys[off + 16 + s].toInt() and 0xFF
+                        sum += w
+                        if (w > 0 && idx >= boneCount) knownLayout = false
+                    }
+                    if (sum !in 240..270) knownLayout = false
+                    for (axis in 0 until 3) {
+                        if (!f32(r, off + axis * 4).isFinite()) {
+                            knownLayout = false
+                        }
+                    }
+                    v++
+                }
+            }
+            val large = vertexCount > MAX_CHUNK_VERTICES ||
+                indexCount > MAX_CHUNK_INDICES
+            if (large && !knownLayout) {
+                reject(
+                    "Geometry .ydd besar (vertex $vertexCount, index " +
+                        "$indexCount) dengan layout vertex tidak dikenal " +
+                        "tidak dapat dipecah aman, konversi ditolak.",
+                    "Large .ydd geometry (vertex $vertexCount, index " +
+                        "$indexCount) with unknown vertex layout cannot " +
+                        "be split safely, conversion refused."
+                )
+            }
+            val indices = IntArray(indexCount) { r.u16(iDataOff + it * 2) }
+            if (indices.any { it >= vertexCount }) {
+                reject(
+                    "Index geometry .ydd menunjuk vertex di luar jumlahnya, konversi ditolak.",
+                    ".ydd geometry index points outside its vertex count, conversion refused."
+                )
+            }
+            val chunks = mutableListOf<ChunkPlan>()
+            var singleBounds: FloatArray? = null
+            if (large) {
+                // Pecah per triangle berurutan: chunk ditutup bila
+                // triangle berikutnya melampaui batas vertex/index.
+                // Vertex identik sesudah permutasi blend
+                // dideduplikasi: mod rambut PC punya 57.393 vertex
+                // tetapi hanya 11.635 unik, tanpa deduplikasi
+                // chunk data tidak muat dipacking ke page system
+                // <= 256 KiB pola Android aman.
+                class VertexKey(val bytes: ByteArray) {
+                    override fun equals(other: Any?): Boolean =
+                        other is VertexKey && bytes.contentEquals(other.bytes)
+                    override fun hashCode(): Int = bytes.contentHashCode()
+                }
+                fun canonicalVertex(orig: Int): ByteArray {
+                    val srcOff = vDataOff + orig * stride
+                    val bytes = sys.copyOfRange(srcOff, srcOff + stride)
+                    permuteBlendVertex(sys, srcOff, bytes, 0)
+                    return bytes
+                }
+                // Peta vertex unik global lebih dulu. v0.7.28:
+                // bila duplikasi vertex sangat tinggi (rambut PC
+                // 57.393 vertex, 11.635 unik), urutan triangle
+                // asli membuat tiap chunk menduplikasi vertex
+                // bersama lagi (total 30.503 vertex, data 1,95 MB,
+                // system hasil 16 page dan rambut botak).
+                // Triangle diurutkan BFS mengikuti ketetanggaan
+                // vertex bersama agar chunk berbagi vertex yang
+                // sama: simulasi fixture rambut 4 chunk, total
+                // 11.672 vertex. Himpunan triangle tidak berubah,
+                // hanya urutannya. Geometry duplikasi rendah
+                // (pakaian yang terbukti normal) urutannya tidak
+                // diubah.
+                val uniqueKeys = mutableListOf<VertexKey>()
+                val uniqueRepIds = mutableListOf<Int>()
+                val uniqueIdOf = HashMap<VertexKey, Int>()
+                val origUnique = IntArray(vertexCount)
+                for (orig in 0 until vertexCount) {
+                    val key = VertexKey(canonicalVertex(orig))
+                    origUnique[orig] = uniqueIdOf.getOrPut(key) {
+                        uniqueKeys.add(key)
+                        uniqueRepIds.add(orig)
+                        uniqueKeys.size - 1
+                    }
+                }
+                val triCount = indexCount / 3
+                val triUnique = Array(triCount) { t ->
+                    intArrayOf(
+                        origUnique[indices[t * 3]],
+                        origUnique[indices[t * 3 + 1]],
+                        origUnique[indices[t * 3 + 2]]
+                    )
+                }
+                val triOrder: List<Int> =
+                    if (uniqueKeys.size * 2 < vertexCount) {
+                        val adjacency = Array(uniqueKeys.size) {
+                            mutableListOf<Int>()
+                        }
+                        for (t in 0 until triCount) {
+                            for (uid in triUnique[t].distinct()) {
+                                adjacency[uid].add(t)
+                            }
+                        }
+                        val seen = BooleanArray(triCount)
+                        val order = mutableListOf<Int>()
+                        val queue = ArrayDeque<Int>()
+                        for (start in 0 until triCount) {
+                            if (seen[start]) continue
+                            seen[start] = true
+                            queue.addLast(start)
+                            while (queue.isNotEmpty()) {
+                                val t = queue.removeFirst()
+                                order.add(t)
+                                for (uid in triUnique[t].distinct()) {
+                                    for (next in adjacency[uid]) {
+                                        if (!seen[next]) {
+                                            seen[next] = true
+                                            queue.addLast(next)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        order
+                    } else {
+                        (0 until triCount).toList()
+                    }
+                val localOf = HashMap<Int, Int>()
+                val chunkUniqueIds = mutableListOf<Int>()
+                val chunkIndices = mutableListOf<Int>()
+                fun flushChunk() {
+                    if (chunkIndices.isEmpty()) return
+                    val vertexIds = chunkUniqueIds
+                        .map { uniqueRepIds[it] }.toIntArray()
+                    val vertexBytes = ByteArray(vertexIds.size * stride)
+                    chunkUniqueIds.forEachIndexed { local, uid ->
+                        uniqueKeys[uid].bytes
+                            .copyInto(vertexBytes, local * stride)
+                    }
+                    val indexBytes = ByteArray(chunkIndices.size * 2)
+                    val iw = BinWriter(indexBytes)
+                    chunkIndices.forEachIndexed { i, idx ->
+                        iw.u16(i * 2, idx)
+                    }
+                    chunks.add(
+                        ChunkPlan(
+                            vertexBytes, indexBytes, vertexIds.size,
+                            chunkIndices.size,
+                            vertexBounds(sys, vDataOff, stride, vertexIds)
+                        )
+                    )
+                    localOf.clear()
+                    chunkUniqueIds.clear()
+                    chunkIndices.clear()
+                }
+                for (t in triOrder) {
+                    val tri = triUnique[t]
+                    val fresh = tri.distinct().count { it !in localOf }
+                    if (chunkIndices.isNotEmpty() &&
+                        (localOf.size + fresh > MAX_CHUNK_VERTICES ||
+                            chunkIndices.size + 3 > MAX_CHUNK_INDICES)
+                    ) {
+                        flushChunk()
+                    }
+                    for (uid in tri) {
+                        val local = localOf.getOrPut(uid) {
+                            chunkUniqueIds.add(uid)
+                            chunkUniqueIds.size - 1
+                        }
+                        chunkIndices.add(local)
+                    }
+                }
+                flushChunk()
+            } else if (knownLayout) {
+                singleBounds = vertexBounds(
+                    sys, vDataOff, stride,
+                    IntArray(vertexCount) { it }
+                )
+            }
+            val plan = GeomPlan(
+                geomOff, vbOff, ibOff, stride, boneCount, boneIdsOff,
+                vertexCount, indexCount, vDataOff, vDataSize.toInt(),
+                iDataOff, iDataSize.toInt(), declOff, knownLayout,
+                chunks, singleBounds
+            )
+            geomPlans[geomOff] = plan
+            return plan
+        }
+        // Rencana per model: geometry hasil sesudah pecah.
+        class ModelPlan(
+            val ref: ModelRef,
+            val geoms: List<GeomPlan>,
+            val resultCount: Int
+        ) {
+            var newModelOff: Int = -1
+            var block: ByteArray? = null
+        }
+        val modelPlans = mutableListOf<ModelPlan>()
+        for (model in parsed.models) {
+            if (r.u64(model.offset) != PC_MODEL_VTABLE) {
+                reject(
+                    "Struktur model .ydd tidak dikenal, konversi ditolak.",
+                    "Unknown .ydd model structure, conversion refused."
+                )
+            }
+            if (model.boundsOffset < 0 || model.shaderIndexOffset < 0) {
+                reject(
+                    "Model .ydd tanpa bounds/shader-index, konversi ditolak.",
+                    ".ydd model without bounds/shader-index, conversion refused."
+                )
+            }
+            val gcOrig = model.geometryOffsets.size
+            if (model.boundsOffset + boundsCount(gcOrig) * 0x20 > sys.size ||
+                model.shaderIndexOffset + gcOrig * 8 > sys.size
+            ) {
+                reject(
+                    "Bounds/shader-index model .ydd terpotong, konversi ditolak.",
+                    "Truncated .ydd model bounds/shader-index, conversion refused."
+                )
+            }
+            val geoms = model.geometryOffsets.map { planGeometry(it) }
+            modelPlans.add(
+                ModelPlan(model, geoms, geoms.sumOf { it.resultCount })
+            )
+        }
+        val anyChunked = geomPlans.values.any { it.chunked }
+
+        // ---- Rencana parameter shader ----
+        class ParamPlan(
+            val type: Long,
+            val oldValue: Long,
+            val placeholderName: String? = null,
+            val templateStruct: ByteArray? = null,
+            val vectorBytes: ByteArray? = null
+        ) {
+            var newValue: Long = oldValue
+        }
+        class ShaderPlan(
+            val ref: ShaderRef,
+            val params: List<ParamPlan>,
+            val inserted: Int,
+            val useTemplate: Boolean,
+            val insertedEnveff: Boolean
+        ) {
+            var newArrayOff: Int = -1
+        }
+        val shaderPlans = mutableListOf<ShaderPlan>()
+        for (ref in parsed.shaders) {
+            val sgOff = ref.groupOffset
+            val shaderOff = ref.shaderOffset
+            // shader+0x14 = 128 + 16*parameter pada pola pakaian;
+            // shader rambut PC lebih besar 80 byte (parameter vektor
+            // ekstra c001..bc01). Terima kelipatan 16 yang tidak
+            // lebih kecil; bila template ada field disalin persis
+            // dari template, tanpa template selisih dipertahankan.
+            val shaderSizeField = r.u16(shaderOff + 0x14)
+            if (shaderOff != sgOff + 0x50 ||
+                shaderSizeField < ref.types.size * 16 + 128 ||
+                shaderSizeField % 16 != 0 ||
+                r.u16(shaderOff + 0x16) <= shaderSizeField
+            ) {
+                reject(
+                    "Struktur shader .ydd tidak dikenal, konversi ditolak.",
+                    "Unknown .ydd shader structure, conversion refused."
+                )
+            }
+            val textureTypes = ref.types.filter { it and 0xFFL == 0L }
+            if (ref.types.firstOrNull() != 0L ||
+                textureTypes != textureTypes.sorted() ||
+                r.u8(shaderOff + 0x27) != textureTypes.size
+            ) {
+                reject(
+                    "Pola parameter shader .ydd tidak dikenal, konversi ditolak.",
+                    "Unknown .ydd shader parameter pattern, conversion refused."
+                )
+            }
+            val templateShader = template?.shader
+            val useTemplate = templateShader != null &&
+                templateShader.types.containsAll(ref.types) &&
+                templateShader.types.size >= ref.types.size
+            val plans = mutableListOf<ParamPlan>()
+            var inserted = 0
+            var insertedEnveff = false
+            if (useTemplate) {
+                val tSys = template!!.parsed.parts.system
+                val tReader = BinReader(tSys)
+                var pcIndex = 0
+                for ((ti, type) in templateShader!!.types.withIndex()) {
+                    if (pcIndex < ref.types.size && ref.types[pcIndex] == type) {
+                        // Vektor shader PC yang seluruhnya nol
+                        // (rambut 0xc001) diganti nilai template
+                        // Android; juga komponen nol yang diisi
+                        // template bila komponen lain sama persis
+                        // (rambut 0xbe01 PC (0,25,0,0) vs asli
+                        // (25,25,0,0)). Nilai mod lain dipertahankan.
+                        var vector: ByteArray? = null
+                        if (type and 0xFFL != 0L) {
+                            val pcOff = (ref.values[pcIndex] -
+                                Rsc7.SYSTEM_BASE).toInt()
+                            val tValue = templateShader.values[ti]
+                            val tOff = (tValue - Rsc7.SYSTEM_BASE).toInt()
+                            if (pcOff in 0 until sys.size - 16 &&
+                                tOff in 0 until tSys.size - 16
+                            ) {
+                                val pcVec = sys.copyOfRange(pcOff, pcOff + 16)
+                                val tVec = tSys.copyOfRange(tOff, tOff + 16)
+                                val allZero = pcVec.all { it == 0.toByte() }
+                                val componentFill = (0 until 4).all { c ->
+                                    val pcComp = pcVec.copyOfRange(c * 4, c * 4 + 4)
+                                    val tComp = tVec.copyOfRange(c * 4, c * 4 + 4)
+                                    pcComp.contentEquals(tComp) ||
+                                        pcComp.all { it == 0.toByte() }
+                                } && (0 until 4).any { c ->
+                                    pcVec.copyOfRange(c * 4, c * 4 + 4)
+                                        .all { it == 0.toByte() } &&
+                                        tVec.copyOfRange(c * 4, c * 4 + 4)
+                                            .any { it != 0.toByte() }
+                                }
+                                if ((allZero || componentFill) &&
+                                    tVec.any { it != 0.toByte() }
+                                ) {
+                                    vector = tVec
+                                }
+                            }
+                        }
+                        plans.add(
+                            ParamPlan(
+                                type, ref.values[pcIndex],
+                                vectorBytes = vector
+                            )
+                        )
+                        pcIndex++
+                    } else {
+                        inserted++
+                        if (type == 0x600L) insertedEnveff = true
+                        val tValue = templateShader.values[ti]
+                        val tOff = (tValue - Rsc7.SYSTEM_BASE).toInt()
+                        when {
+                            tValue == 0L -> plans.add(ParamPlan(type, 0L))
+                            type and 0xFFL != 0L -> {
+                                if (tOff !in 0 until tSys.size - 16) {
+                                    reject(
+                                        "Parameter shader template tidak terbaca, konversi ditolak.",
+                                        "Template shader parameter unreadable, conversion refused."
+                                    )
+                                }
+                                plans.add(
+                                    ParamPlan(
+                                        type, 0L,
+                                        vectorBytes = tSys.copyOfRange(tOff, tOff + 16)
+                                    )
+                                )
+                            }
+                            tOff in 0 until tSys.size - 0x50 &&
+                                tReader.u64(tOff) == 0x1406187f8L -> {
+                                val tNameOff = optSysPtr(tReader, tOff + 0x28, tSys.size)
+                                val tName = tNameOff?.let {
+                                    try {
+                                        tReader.cString(it, tSys.size)
+                                    } catch (_: Throwable) { null }
+                                } ?: reject(
+                                    "Placeholder shader template tidak terbaca, konversi ditolak.",
+                                    "Template shader placeholder unreadable, conversion refused."
+                                )
+                                plans.add(
+                                    ParamPlan(
+                                        type, 0L, placeholderName = tName,
+                                        templateStruct = tSys.copyOfRange(tOff, tOff + 0x50)
+                                    )
+                                )
+                            }
+                            else -> reject(
+                                "Parameter shader yang hilang tidak dapat dibuat, konversi ditolak.",
+                                "Missing shader parameter cannot be created, conversion refused."
+                            )
+                        }
+                    }
+                }
+                if (pcIndex != ref.types.size) {
+                    reject(
+                        "Parameter shader PC tidak cocok template, konversi ditolak.",
+                        "PC shader parameters do not match template, conversion refused."
+                    )
+                }
+            } else {
+                // Tanpa template: sisipkan slot 0x200 kosong sesudah
+                // diffuse dan 0x600 ENVEFF sesudah 0x500 bila hilang.
+                for ((i, type) in ref.types.withIndex()) {
+                    plans.add(ParamPlan(type, ref.values[i]))
+                    if (type == 0L && 0x200L !in ref.types) {
+                        plans.add(ParamPlan(0x200L, 0L))
+                        inserted++
+                    }
+                    if (type == 0x500L && 0x600L !in ref.types) {
+                        plans.add(
+                            ParamPlan(0x600L, 0L, placeholderName = "ENVEFF_Gray")
+                        )
+                        inserted++
+                        insertedEnveff = true
+                    }
+                }
+            }
+            shaderPlans.add(
+                ShaderPlan(ref, plans, inserted, useTemplate, insertedEnveff)
+            )
+        }
+
+        // ---- Rencana tekstur tertanam ----
+        class TexPlan(
+            val tex: EmbeddedTex,
+            val data: ByteArray,
+            val templateTex: EmbeddedTex?
+        ) {
+            var newDataOffset: Int = -1
+        }
+        val texPlans = mutableListOf<TexPlan>()
+        for (tex in parsed.embeddedTextures) {
+            val format = TexFormat.fromCode(tex.formatCode) ?: reject(
+                "Format tekstur tertanam .ydd (0x${tex.formatCode.toString(16)}) " +
+                    "belum bisa dikonversi aplikasi.",
+                "Embedded .ydd texture format cannot be converted yet."
+            )
+            if (format == TexFormat.BC7 || tex.width <= 0 || tex.height <= 0 ||
+                tex.levels !in 1..16 || tex.dataOffset < 0
+            ) {
+                reject(
+                    "Tekstur tertanam .ydd '${tex.name}' tidak dapat dikonversi.",
+                    "Embedded .ydd texture '${tex.name}' cannot be converted."
+                )
+            }
+            val chainSize = format.chainSize(tex.width, tex.height, tex.levels)
+            if (tex.dataOffset + chainSize > parts.graphics.size) {
+                reject(
+                    "Data tekstur tertanam .ydd '${tex.name}' di luar graphics segment.",
+                    "Embedded .ydd texture '${tex.name}' data outside graphics segment."
+                )
+            }
+            val pcData = parts.graphics.copyOfRange(
+                tex.dataOffset, (tex.dataOffset + chainSize).toInt()
+            )
+            // v0.7.27: hanya nama persis yang memakai template.
+            // Bukti perangkat rambut: v0.7.21 tampil sebagian saat
+            // embedded slotless (hair_normal_004 vs asli _003)
+            // tetap DXT; sejak v0.7.22 slotless dikonversi ASTC
+            // mengikuti template, rambut botak total. Jadi nama
+            // beda nomor slot dipertahankan apa adanya (jalur
+            // templateTex == null di bawah, mip dibatasi), persis
+            // perilaku v0.7.21. Pakaian yang namanya cocok persis
+            // tidak berubah.
+            val templateTex = template?.texturesByName?.get(
+                tex.name.lowercase(Locale.US)
+            )
+            if (templateTex == null) {
+                val full = TexFormat.fullMipCount(tex.width, tex.height)
+                val capped = minOf(tex.levels, maxOf(1, full - 2))
+                val cappedSize = format.chainSize(tex.width, tex.height, capped)
+                texPlans.add(
+                    TexPlan(tex, pcData.copyOf(cappedSize.toInt()), null)
+                )
+                continue
+            }
+            val targetFormat = TexFormat.fromCode(templateTex.formatCode)
+                ?: reject(
+                    "Format tekstur template .ydd '${tex.name}' tidak dikenal.",
+                    "Template .ydd texture format for '${tex.name}' is unknown."
+                )
+            if (targetFormat == format &&
+                templateTex.width == tex.width &&
+                templateTex.height == tex.height
+            ) {
+                val levels = minOf(tex.levels, templateTex.levels)
+                val size = format.chainSize(tex.width, tex.height, levels)
+                texPlans.add(
+                    TexPlan(tex, pcData.copyOf(size.toInt()), templateTex)
+                )
+                continue
+            }
+            if (!TexCodec.canDecode(format) || !TexCodec.canEncode(targetFormat)) {
+                reject(
+                    "Tekstur tertanam .ydd '${tex.name}' belum bisa dikonversi " +
+                        "ke format template.",
+                    "Embedded .ydd texture '${tex.name}' cannot be converted " +
+                        "to the template format yet."
+                )
+            }
+            val decoded = try {
+                TexCodec.decodeMip0(format, tex.width, tex.height, pcData)
+            } catch (e: Throwable) {
+                reject(
+                    "Tekstur tertanam .ydd '${tex.name}' gagal di-decode: ${e.message}",
+                    "Embedded .ydd texture '${tex.name}' failed to decode."
+                )
+            }
+            var pixels = TexCodec.resize(
+                decoded, tex.width, tex.height,
+                templateTex.width, templateTex.height
+            )
+            if (templateTex.name != tex.name &&
+                templateTex.name.lowercase(Locale.US).contains("normal")
+            ) {
+                // Normal rambut PC alpha-nya cutout 0/255,
+                // normal Android asli alpha 255. Ribuan blok
+                // ASTC void-transparan hasil encode alpha cutout
+                // diduga membuat shader rambut meng-clip semua
+                // fragmen (botak). Paksa alpha 255 seperti asli,
+                // hanya jalur slotless agar pakaian tidak berubah.
+                pixels = IntArray(pixels.size) { i ->
+                    (0xFF shl 24) or (pixels[i] and 0xFFFFFF)
+                }
+            }
+            if (targetFormat == TexFormat.A8) {
+                pixels = IntArray(pixels.size) { i ->
+                    val p = pixels[i]
+                    (((p ushr 16) and 0xFF) shl 24) or (p and 0xFFFFFF)
+                }
+            }
+            val data = TexCodec.encodeChain(
+                targetFormat, templateTex.width, templateTex.height,
+                templateTex.levels, pixels
+            )
+            val expected = targetFormat.chainSize(
+                templateTex.width, templateTex.height, templateTex.levels
+            )
+            if (data.size.toLong() != expected) {
+                reject(
+                    "Hasil konversi tekstur tertanam .ydd '${tex.name}' tidak valid.",
+                    "Converted embedded .ydd texture '${tex.name}' is invalid."
+                )
+            }
+            texPlans.add(TexPlan(tex, data, templateTex))
+        }
+
+        // ---- Blok baru di slack ekor system segment ----
+        val sysExtent = usedExtent(sys, sys, Rsc7.SYSTEM_BASE)
+        val appendStart = align16(sysExtent ?: sys.size)
+        class AppendBlock(val offset: Int, val bytes: ByteArray)
+        val appended = mutableListOf<AppendBlock>()
+        var appendBase = appendStart
+        fun reserve(size: Int): AppendBlock {
+            // Blok struct baru tidak melintasi batas page 256 KiB
+            // agar deklarasi page hasil repack tetap valid.
+            if (size in 1..262144 &&
+                appendBase / 262144 != (appendBase + size - 1) / 262144
+            ) {
+                appendBase = (appendBase / 262144 + 1) * 262144
+            }
+            val block = AppendBlock(appendBase, ByteArray(size))
+            appended.add(block)
+            appendBase += align16(size)
+            return block
+        }
+        val chunkGeomBlocks = HashMap<ChunkPlan, AppendBlock>()
+        val chunkVbBlocks = HashMap<ChunkPlan, AppendBlock>()
+        val chunkIbBlocks = HashMap<ChunkPlan, AppendBlock>()
+        val chunkDeclBlocks = HashMap<ChunkPlan, AppendBlock>()
+        val geomBlocks = HashMap<Int, AppendBlock>()
+        for (plan in geomPlans.values) {
+            val geomSize = align16(0xa0 + plan.boneCount * 2)
+            if (plan.chunked) {
+                for (chunk in plan.chunks) {
+                    val gb = reserve(geomSize)
+                    chunk.geometryOff = gb.offset
+                    chunkGeomBlocks[chunk] = gb
+                    val vbb = reserve(0x80)
+                    chunk.vbOff = vbb.offset
+                    chunkVbBlocks[chunk] = vbb
+                    val ibb = reserve(0x60)
+                    chunk.ibOff = ibb.offset
+                    chunkIbBlocks[chunk] = ibb
+                    // Decl sendiri per chunk seperti uppr aman,
+                    // tidak dipakai bersama antar geometry.
+                    chunkDeclBlocks[chunk] = reserve(0x20)
+                }
+            } else {
+                val gb = reserve(geomSize)
+                plan.newGeometryOff = gb.offset
+                geomBlocks[plan.offset] = gb
+            }
+        }
+        for (mp in modelPlans) {
+            val gcNew = mp.resultCount
+            val size = 0x30 + gcNew * 8 + gcNew * 8 +
+                boundsCount(gcNew) * 0x20
+            val block = reserve(size)
+            mp.newModelOff = block.offset
+            mp.block = block.bytes
+        }
+        // Placeholder/vektor shader baru + array parameter baru.
+        for (plan in shaderPlans) {
+            for (param in plan.params) {
+                when {
+                    param.placeholderName != null -> {
+                        val nameBytes = param.placeholderName
+                            .toByteArray(Charsets.UTF_8) + byteArrayOf(0)
+                        val nameBlock = reserve(nameBytes.size)
+                        nameBytes.copyInto(nameBlock.bytes)
+                        val structBlock = reserve(0x50)
+                        param.templateStruct?.copyInto(structBlock.bytes)
+                        val sw = BinWriter(structBlock.bytes)
+                        sw.u64(
+                            0, vtableMap[PC_PLACEHOLDER_VTABLE]
+                                ?: 0x1406187f8L
+                        )
+                        sw.u64(0x28, Rsc7.SYSTEM_BASE + nameBlock.offset)
+                        param.newValue =
+                            Rsc7.SYSTEM_BASE + structBlock.offset
+                    }
+                    param.vectorBytes != null -> {
+                        val vectorBlock = reserve(param.vectorBytes.size)
+                        param.vectorBytes.copyInto(vectorBlock.bytes)
+                        param.newValue =
+                            Rsc7.SYSTEM_BASE + vectorBlock.offset
+                    }
+                }
+            }
+            if (plan.inserted > 0 ||
+                plan.params.any { it.vectorBytes != null }
+            ) {
+                val arrayBlock = reserve(plan.params.size * 0x10)
+                val aw = BinWriter(arrayBlock.bytes)
+                plan.params.forEachIndexed { i, param ->
+                    aw.u64(i * 0x10, param.type)
+                    aw.u64(i * 0x10 + 8, param.newValue)
+                }
+                plan.newArrayOff = arrayBlock.offset
+            }
+        }
+        if (anyChunked && appendBase > sys.size) {
+            reject(
+                "Blok geometry hasil pecah .ydd tidak muat di slack " +
+                    "system segment asli, konversi ditolak.",
+                "Split .ydd geometry blocks do not fit the original " +
+                    "system segment slack, conversion refused."
+            )
+        }
+
+        // ---- Rentang terlindung: tumpang tindih & pointer asing ----
+        class Range(val start: Int, val end: Int) {
+            fun overlaps(other: Range): Boolean =
+                start < other.end && other.start < end
+        }
+        val appendRange = Range(appendStart, appendBase)
+        val structRanges = mutableListOf<Range>()
+        for (mp in modelPlans) {
+            val model = mp.ref
+            structRanges.add(Range(model.offset, model.offset + 0x30))
+            val geomArrayOff = sysPtr(r, model.offset + 0x08, sys.size)
+            structRanges.add(
+                Range(geomArrayOff, geomArrayOff + model.geometryOffsets.size * 8)
+            )
+            structRanges.add(
+                Range(
+                    model.boundsOffset,
+                    model.boundsOffset +
+                        boundsCount(model.geometryOffsets.size) * 0x20
+                )
+            )
+            structRanges.add(
+                Range(
+                    model.shaderIndexOffset,
+                    model.shaderIndexOffset + model.geometryOffsets.size * 8
+                )
+            )
+        }
+        for (plan in geomPlans.values) {
+            structRanges.add(
+                Range(plan.offset, plan.offset + plan.oldStructSize)
+            )
+            structRanges.add(Range(plan.vbOffset, plan.vbOffset + 0x80))
+            structRanges.add(Range(plan.ibOffset, plan.ibOffset + 0x60))
+            if (plan.declOffset >= 0) {
+                structRanges.add(Range(plan.declOffset, plan.declOffset + 0x20))
+            }
+        }
+        for (off in parsed.drawableOffsets) {
+            structRanges.add(Range(off, off + 0xd0))
+        }
+        for (tex in parsed.embeddedTextures) {
+            structRanges.add(Range(tex.offset, tex.offset + 0x90))
+        }
+        for (plan in shaderPlans) {
+            structRanges.add(
+                Range(plan.ref.groupOffset, plan.ref.groupOffset + 0x60)
+            )
+            structRanges.add(
+                Range(plan.ref.shaderOffset, plan.ref.shaderOffset + 0x30)
+            )
+            if (plan.inserted > 0) {
+                val arrayOff = sysPtr(r, plan.ref.shaderOffset, sys.size)
+                structRanges.add(
+                    Range(arrayOff, arrayOff + plan.ref.types.size * 0x10)
+                )
+            }
+        }
+        val chunkedDataRanges = mutableListOf<Range>()
+        val liveDataRanges = mutableListOf<Range>()
+        for (plan in geomPlans.values) {
+            val vRange = Range(
+                plan.vertexDataOff, plan.vertexDataOff + plan.vertexDataSize
+            )
+            val iRange = Range(
+                plan.indexDataOff, plan.indexDataOff + plan.indexDataSize
+            )
+            if (plan.chunked) {
+                chunkedDataRanges.add(vRange)
+                chunkedDataRanges.add(iRange)
+            } else {
+                liveDataRanges.add(vRange)
+                liveDataRanges.add(iRange)
+            }
+        }
+        fun overlapReject(): Nothing = reject(
+            "Rentang data/struktur .ydd tumpang tindih, konversi ditolak.",
+            "Overlapping .ydd data/structure ranges, conversion refused."
+        )
+        if (structRanges.any { it.overlaps(appendRange) } ||
+            liveDataRanges.any { it.overlaps(appendRange) } ||
+            chunkedDataRanges.any { range ->
+                range.overlaps(appendRange) ||
+                    liveDataRanges.any { range.overlaps(it) } ||
+                    structRanges.any { range.overlaps(it) }
+            }
+        ) {
+            overlapReject()
+        }
+        // VB/IB lama yang tidak lagi dirujuk hasil (geometry pecah).
+        val liveVb = geomPlans.values.filter { !it.chunked }
+            .map { it.vbOffset }.toSet()
+        val liveIb = geomPlans.values.filter { !it.chunked }
+            .map { it.ibOffset }.toSet()
+        val orphanVb = geomPlans.values.filter { it.chunked }
+            .map { it.vbOffset }.filter { it !in liveVb }.toSet()
+        val orphanIb = geomPlans.values.filter { it.chunked }
+            .map { it.ibOffset }.filter { it !in liveIb }.toSet()
+        // Pointer asing ke rentang yang dipindah/dinolkan ditolak.
+        class Guard(
+            val range: Range,
+            val allowed: MutableSet<Int>,
+            val exactStartOk: Boolean = false
+        )
+        val guards = mutableListOf<Guard>()
+        fun addGuard(
+            start: Int, end: Int, allowed: Set<Int>,
+            exactStartOk: Boolean = false
+        ) {
+            val existing = guards.firstOrNull {
+                it.range.start == start && it.range.end == end &&
+                    it.exactStartOk == exactStartOk
+            }
+            if (existing != null) {
+                existing.allowed.addAll(allowed)
+            } else {
+                guards.add(
+                    Guard(Range(start, end), allowed.toMutableSet(), exactStartOk)
+                )
+            }
+        }
+        for (plan in geomPlans.values) {
+            if (!plan.chunked) continue
+            addGuard(
+                plan.vertexDataOff, plan.vertexDataOff + plan.vertexDataSize,
+                setOf(plan.offset + 0x78, plan.vbOffset + 0x10, plan.vbOffset + 0x20)
+            )
+            addGuard(
+                plan.indexDataOff, plan.indexDataOff + plan.indexDataSize,
+                setOf(plan.ibOffset + 0x10)
+            )
+            if (plan.vbOffset in orphanVb) {
+                addGuard(
+                    plan.vbOffset, plan.vbOffset + 0x80,
+                    setOf(plan.offset + 0x18)
+                )
+            }
+            if (plan.ibOffset in orphanIb) {
+                addGuard(
+                    plan.ibOffset, plan.ibOffset + 0x60,
+                    setOf(plan.offset + 0x38)
+                )
+            }
+        }
+        for (mp in modelPlans) {
+            val model = mp.ref
+            val gcOrig = model.geometryOffsets.size
+            addGuard(model.offset, model.offset + 0x30, emptySet(), true)
+            val geomArrayOff = sysPtr(r, model.offset + 0x08, sys.size)
+            addGuard(
+                geomArrayOff, geomArrayOff + gcOrig * 8,
+                setOf(model.offset + 0x08)
+            )
+            addGuard(
+                model.boundsOffset,
+                model.boundsOffset + boundsCount(gcOrig) * 0x20,
+                setOf(model.offset + 0x18)
+            )
+            addGuard(
+                model.shaderIndexOffset, model.shaderIndexOffset + gcOrig * 8,
+                setOf(model.offset + 0x20)
+            )
+        }
+        for (plan in geomPlans.values) {
+            addGuard(
+                plan.offset,
+                plan.offset + plan.oldStructSize,
+                setOf(plan.offset + 0x68), true
+            )
+            if (plan.boneIdsOffset != plan.offset + 0xa0) {
+                addGuard(
+                    plan.boneIdsOffset,
+                    plan.boneIdsOffset + plan.boneCount * 2,
+                    setOf(plan.offset + 0x68)
+                )
+            }
+        }
+        for (plan in shaderPlans) {
+            if (plan.inserted > 0) {
+                val arrayOff = sysPtr(r, plan.ref.shaderOffset, sys.size)
+                addGuard(
+                    arrayOff, arrayOff + plan.ref.types.size * 0x10,
+                    setOf(plan.ref.shaderOffset)
+                )
+            }
+        }
+        val allDataRanges = chunkedDataRanges + liveDataRanges
+        o = 0
+        while (o + 8 <= sys.size) {
+            if (allDataRanges.none { o >= it.start && o < it.end }) {
+                val v = r.u64(o)
+                if (v >= Rsc7.SYSTEM_BASE && v < Rsc7.SYSTEM_BASE + sys.size) {
+                    val target = (v - Rsc7.SYSTEM_BASE).toInt()
+                    for (guard in guards) {
+                        if (target >= guard.range.start &&
+                            target < guard.range.end &&
+                            !(guard.exactStartOk &&
+                                target == guard.range.start) &&
+                            o !in guard.allowed
+                        ) {
+                            reject(
+                                "Pointer .ydd asing ke struktur yang " +
+                                    "dikonversi, konversi ditolak.",
+                                "Foreign .ydd pointer into converted " +
+                                    "structure, conversion refused."
+                            )
+                        }
+                    }
+                }
+            }
+            o += 8
+        }
+
+        // ---- Alokasi data chunk: first-fit ruang lama + slack ----
+        var chunkDataWithin256k = !anyChunked
+        if (anyChunked) {
+            class DataBlock(
+                val size: Int,
+                val alignment: Int,
+                val assign: (Int) -> Unit
+            )
+            val blocks = mutableListOf<DataBlock>()
+            for (plan in geomPlans.values) {
+                if (!plan.chunked) continue
+                for (chunk in plan.chunks) {
+                    // Vertex data align 64 seperti semua contoh
+                    // Android aman (feet v0.7.17 ada 4 chunk
+                    // %64=16 dan tampilannya stretched).
+                    blocks.add(
+                        DataBlock(chunk.vertexBytes.size, 64) {
+                            chunk.vertexDataOff = it
+                        }
+                    )
+                    blocks.add(
+                        DataBlock(chunk.indexBytes.size, 16) {
+                            chunk.indexDataOff = it
+                        }
+                    )
+                }
+            }
+            // Ruang bebas: alokasi vertex/index lama geometry pecah
+            // (digabung bila tumpang tindih/berimpit) + slack ekor
+            // sesudah blok struct baru.
+            val freeSeed = chunkedDataRanges
+                .map { Range(it.start, it.end) }.toMutableList()
+            if (appendBase < sys.size) {
+                freeSeed.add(Range(appendBase, sys.size))
+            }
+            freeSeed.sortBy { it.start }
+            val merged = mutableListOf<Range>()
+            for (range in freeSeed) {
+                val last = merged.lastOrNull()
+                if (last != null && range.start <= last.end) {
+                    if (range.end > last.end) {
+                        merged[merged.lastIndex] = Range(last.start, range.end)
+                    }
+                } else {
+                    merged.add(range)
+                }
+            }
+            val originalBoundaries = mutableListOf<Int>()
+            var acc = 0
+            for (size in pageSizesFromFlags(parts.systemFlags)) {
+                acc += size
+                originalBoundaries.add(acc)
+            }
+            // Batas grid 256 KiB untuk repack page system pola
+            // Android asli; data chunk tidak melintasinya.
+            val gridBoundaries = mutableListOf<Int>()
+            var grid = 262144
+            while (grid < sys.size) {
+                gridBoundaries.add(grid)
+                grid += 262144
+            }
+            fun tryAllocate(
+                avoidPageCrossing: Boolean,
+                pageBoundaries: List<Int>
+            ): Boolean {
+                val regions = merged.map { Range(it.start, it.end) }
+                    .toMutableList()
+                val assignments = IntArray(blocks.size) { -1 }
+                // Blok terbesar dulu agar first-fit tidak terfragmentasi.
+                val order = blocks.indices.sortedByDescending {
+                    blocks[it].size
+                }
+                for (bi in order) {
+                    val size = blocks[bi].size
+                    var placed = -1
+                    var regionIndex = -1
+                    val alignment = blocks[bi].alignment
+                    fun alignTo(v: Int): Int =
+                        (v + alignment - 1) / alignment * alignment
+                    for ((ri, region) in regions.withIndex()) {
+                        var candidate = alignTo(region.start)
+                        while (candidate + size <= region.end) {
+                            val boundary = pageBoundaries.firstOrNull {
+                                it > candidate
+                            }
+                            if (avoidPageCrossing && boundary != null &&
+                                candidate + size > boundary
+                            ) {
+                                candidate = alignTo(boundary)
+                                continue
+                            }
+                            break
+                        }
+                        if (candidate + size <= region.end) {
+                            placed = candidate
+                            regionIndex = ri
+                            break
+                        }
+                    }
+                    if (placed < 0) return false
+                    assignments[bi] = placed
+                    val region = regions.removeAt(regionIndex)
+                    if (placed > region.start) {
+                        regions.add(regionIndex, Range(region.start, placed))
+                    }
+                    if (placed + size < region.end) {
+                        regions.add(
+                            if (placed > region.start) regionIndex + 1
+                            else regionIndex,
+                            Range(placed + size, region.end)
+                        )
+                    }
+                }
+                blocks.forEachIndexed { i, block ->
+                    block.assign(assignments[i])
+                }
+                return true
+            }
+            if (tryAllocate(true, gridBoundaries)) {
+                chunkDataWithin256k = true
+            } else if (!tryAllocate(true, originalBoundaries) &&
+                !tryAllocate(false, originalBoundaries)
+            ) {
+                reject(
+                    "Data vertex/index hasil pecah .ydd tidak muat di " +
+                        "alokasi lama + slack system segment asli, " +
+                        "konversi ditolak.",
+                    "Split .ydd vertex/index data does not fit the old " +
+                        "allocations plus original system segment slack, " +
+                        "conversion refused."
+                )
+            }
+        }
+
+        // ---- Isi blok geometry/model baru ----
+        for (plan in geomPlans.values) {
+            if (plan.chunked) {
+                for (chunk in plan.chunks) {
+                    val geom = chunkGeomBlocks.getValue(chunk).bytes
+                    sys.copyInto(geom, 0, plan.offset, plan.offset + 0xa0)
+                    sys.copyInto(
+                        geom, 0xa0, plan.boneIdsOffset,
+                        plan.boneIdsOffset + plan.boneCount * 2
+                    )
+                    val gw = BinWriter(geom)
+                    gw.u64(0x18, Rsc7.SYSTEM_BASE + chunk.vbOff)
+                    gw.u64(0x38, Rsc7.SYSTEM_BASE + chunk.ibOff)
+                    gw.u32(0x58, chunk.indexCount)
+                    gw.u32(0x5c, chunk.indexCount / 3)
+                    gw.u16(0x60, chunk.vertexCount)
+                    gw.u64(0x68, Rsc7.SYSTEM_BASE + chunk.geometryOff + 0xa0)
+                    gw.u64(0x78, Rsc7.SYSTEM_BASE + chunk.vertexDataOff)
+                    val vb = chunkVbBlocks.getValue(chunk).bytes
+                    sys.copyInto(vb, 0, plan.vbOffset, plan.vbOffset + 0x80)
+                    val vw = BinWriter(vb)
+                    vw.u64(0x10, Rsc7.SYSTEM_BASE + chunk.vertexDataOff)
+                    vw.u64(0x18, chunk.vertexCount.toLong())
+                    vw.u64(0x20, Rsc7.SYSTEM_BASE + chunk.vertexDataOff)
+                    val declBlock = chunkDeclBlocks.getValue(chunk)
+                    // Decl hanya 16 byte pertama (identik PC dan
+                    // Android asli); byte +0x10.. bukan bagian decl
+                    // melainkan apa pun yang kebetulan sesudahnya di
+                    // file asli, jadi blok 0x20 diisi decl PC + nol,
+                    // bukan salinan template (rambut v0.7.26).
+                    if (plan.declOffset >= 0 &&
+                        plan.declOffset + 16 <= sys.size
+                    ) {
+                        sys.copyInto(
+                            declBlock.bytes, 0,
+                            plan.declOffset, plan.declOffset + 16
+                        )
+                    }
+                    vw.u64(0x30, Rsc7.SYSTEM_BASE + declBlock.offset)
+                    val ib = chunkIbBlocks.getValue(chunk).bytes
+                    sys.copyInto(ib, 0, plan.ibOffset, plan.ibOffset + 0x60)
+                    val iw = BinWriter(ib)
+                    iw.u64(0x08, chunk.indexCount.toLong())
+                    iw.u64(0x10, Rsc7.SYSTEM_BASE + chunk.indexDataOff)
+                }
+            } else {
+                val geom = geomBlocks.getValue(plan.offset).bytes
+                sys.copyInto(geom, 0, plan.offset, plan.offset + 0xa0)
+                sys.copyInto(
+                    geom, 0xa0, plan.boneIdsOffset,
+                    plan.boneIdsOffset + plan.boneCount * 2
+                )
+                val gw = BinWriter(geom)
+                gw.u64(0x68, Rsc7.SYSTEM_BASE + plan.newGeometryOff + 0xa0)
+                gw.u64(0x78, Rsc7.SYSTEM_BASE + plan.vertexDataOff)
+            }
+        }
+        for (mp in modelPlans) {
+            val model = mp.ref
+            val gcOrig = model.geometryOffsets.size
+            val gcNew = mp.resultCount
+            val geomArrayRel = 0x30 + gcNew * 8
+            val boundsRel = geomArrayRel + gcNew * 8
+            val bCount = boundsCount(gcNew)
+            val block = mp.block!!
+            val bw = BinWriter(block)
+            sys.copyInto(block, 0, model.offset, model.offset + 0x30)
+            // Area shader-index gcNew*8 byte di +0x30 tetap nol:
+            // byte PC tidak disalin (feet geometry ke-3 sampah
+            // 07..cdcd), index tiap geometry hasil = 0.
+            var resultIndex = 0
+            val perResultBounds = mutableListOf<FloatArray>()
+            val origBounds = (0 until boundsCount(gcOrig)).map { b ->
+                FloatArray(8) {
+                    f32(r, model.boundsOffset + b * 0x20 + it * 4)
+                }
+            }
+            mp.geoms.forEachIndexed { geomIndex, plan ->
+                if (plan.chunked) {
+                    for (chunk in plan.chunks) {
+                        bw.u64(
+                            geomArrayRel + resultIndex * 8,
+                            Rsc7.SYSTEM_BASE + chunk.geometryOff
+                        )
+                        perResultBounds.add(chunk.bounds)
+                        resultIndex++
+                    }
+                } else {
+                    bw.u64(
+                        geomArrayRel + resultIndex * 8,
+                        Rsc7.SYSTEM_BASE + plan.newGeometryOff
+                    )
+                    val fallback = if (gcOrig > 1) {
+                        origBounds[geomIndex + 1]
+                    } else {
+                        origBounds[0]
+                    }
+                    perResultBounds.add(
+                        plan.singleBounds ?: floatArrayOf(
+                            fallback[0], fallback[1], fallback[2], fallback[0],
+                            fallback[4], fallback[5], fallback[6], fallback[4]
+                        )
+                    )
+                    resultIndex++
+                }
+            }
+            val preserveOriginalBounds =
+                mp.geoms.none { it.chunked } &&
+                    mp.geoms.any { it.singleBounds == null }
+            if (preserveOriginalBounds) {
+                if (origBounds.any { !validBounds(it) }) {
+                    reject(
+                        "Bounds model .ydd tidak masuk akal, konversi ditolak.",
+                        "Implausible .ydd model bounds, conversion refused."
+                    )
+                }
+                for (b in 0 until bCount) {
+                    val src = model.boundsOffset + b * 0x20
+                    sys.copyInto(
+                        block, boundsRel + b * 0x20, src, src + 0x20
+                    )
+                    bw.u32(boundsRel + b * 0x20 + 0x0C, r.u32(src))
+                    bw.u32(boundsRel + b * 0x20 + 0x1C, r.u32(src + 0x10))
+                }
+            } else {
+                if (perResultBounds.any { !validBounds(it) }) {
+                    reject(
+                        "Bounds geometry .ydd hasil konversi tidak masuk akal, konversi ditolak.",
+                        "Implausible converted .ydd geometry bounds, conversion refused."
+                    )
+                }
+                val overall = floatArrayOf(
+                    perResultBounds.minOf { it[0] },
+                    perResultBounds.minOf { it[1] },
+                    perResultBounds.minOf { it[2] },
+                    perResultBounds.minOf { it[0] },
+                    perResultBounds.maxOf { it[4] },
+                    perResultBounds.maxOf { it[5] },
+                    perResultBounds.maxOf { it[6] },
+                    perResultBounds.maxOf { it[4] }
+                )
+                fun writeBounds(at: Int, values: FloatArray) {
+                    for (i in 0 until 8) {
+                        bw.u32(at + i * 4, values[i].toBits())
+                    }
+                }
+                writeBounds(boundsRel, overall)
+                if (gcNew > 1) {
+                    perResultBounds.forEachIndexed { i, values ->
+                        writeBounds(boundsRel + (i + 1) * 0x20, values)
+                    }
+                }
+            }
+            // Jumlah geometry di header: +0x10, dan +0x12/+0x2e
+            // yang terbukti sama dengan jumlah geometry di fixture
+            // (uppr 2, feet PC 3, lowr/feet asli 1).
+            for (field in intArrayOf(0x10, 0x12, 0x2e)) {
+                if (r.u16(model.offset + field) == gcOrig) {
+                    bw.u16(field, gcNew)
+                }
+            }
+            bw.u64(0x08, Rsc7.SYSTEM_BASE + mp.newModelOff + geomArrayRel)
+            bw.u64(0x18, Rsc7.SYSTEM_BASE + mp.newModelOff + boundsRel)
+            bw.u64(0x20, Rsc7.SYSTEM_BASE + mp.newModelOff + 0x30)
+        }
+
+        // ---- Segment system baru ----
+        // Repack deklarasi page ke <= 256 KiB bila page asli ada
+        // yang lebih besar, data chunk muat tanpa melintasi batas
+        // 256 KiB, dan data/struktur hidup lama juga tidak
+        // melintasinya. Offset tidak berubah; PagesInfo di bawah
+        // mengikuti jumlah page baru.
+        fun crosses256k(range: Range): Boolean =
+            range.end > range.start &&
+                range.start / 262144 != (range.end - 1) / 262144
+        val splitLayout = if (chunkDataWithin256k &&
+            pageSizesFromFlags(parts.systemFlags).any { it > 262144 } &&
+            liveDataRanges.none { crosses256k(it) } &&
+            structRanges.none { crosses256k(it) } &&
+            appended.none {
+                crosses256k(Range(it.offset, it.offset + it.bytes.size))
+            }
+        ) {
+            splitPageLayout(sys.size)
+        } else {
+            null
+        }
+        val sysLayout = if (appendBase <= sys.size) {
+            splitLayout ?: layoutFromFlags(parts.systemFlags)
+        } else choosePageLayout(appendBase, parts.systemFlags)
+            ?: reject(
+                "Page layout system .ydd tidak dapat dibuat setara file asli, konversi ditolak.",
+                "Equivalent .ydd system page layout cannot be built, conversion refused."
+            )
+        val newSys = ByteArray(sysLayout.size)
+        val sysCopy = minOf(sysExtent ?: sys.size, sysLayout.size)
+        sys.copyInto(newSys, 0, 0, sysCopy)
+        for (block in appended) {
+            block.bytes.copyInto(newSys, block.offset)
+        }
+        // Data chunk ke alokasi hasil first-fit.
+        for (plan in geomPlans.values) {
+            if (!plan.chunked) continue
+            for (chunk in plan.chunks) {
+                chunk.vertexBytes.copyInto(newSys, chunk.vertexDataOff)
+                chunk.indexBytes.copyInto(newSys, chunk.indexDataOff)
+            }
+        }
+        // Nolkan sisa alokasi vertex/index lama yang tidak tertimpa
+        // data hasil. Bukti rambut v0.7.22: deduplikasi membuat
+        // data hasil jauh lebih kecil dari alokasi lama, sisa byte
+        // vertex PC tertinggal di segment dan game crash Invalid
+        // fixup ptr persis nilai qword sisa itu (0x43f4... di
+        // offset tak sejajar dalam alokasi lama). v0.7.21 tanpa
+        // deduplikasi menimpa hampir seluruh alokasi sehingga
+        // tidak crash. Rentang hasil tidak disentuh.
+        run {
+            val keep = mutableListOf<Range>()
+            for (plan in geomPlans.values) {
+                if (!plan.chunked) continue
+                for (chunk in plan.chunks) {
+                    keep.add(
+                        Range(
+                            chunk.vertexDataOff,
+                            chunk.vertexDataOff + chunk.vertexBytes.size
+                        )
+                    )
+                    keep.add(
+                        Range(
+                            chunk.indexDataOff,
+                            chunk.indexDataOff + chunk.indexBytes.size
+                        )
+                    )
+                }
+            }
+            for (range in chunkedDataRanges) {
+                var pos = range.start
+                val sorted = keep.filter { it.overlaps(range) }
+                    .sortedBy { it.start }
+                for (k in sorted) {
+                    if (k.start > pos) {
+                        newSys.fill(0, pos, minOf(k.start, range.end))
+                    }
+                    pos = maxOf(pos, k.end)
+                }
+                if (pos < range.end) newSys.fill(0, pos, range.end)
+            }
+        }
+        // Blend geometry kecil layout dikenal dipermutasi di tempat
+        // (sekali per rentang data bila VB dipakai bersama).
+        val permutedRanges = HashSet<Int>()
+        for (plan in geomPlans.values) {
+            if (plan.chunked || !plan.knownLayout) continue
+            if (!permutedRanges.add(plan.vertexDataOff)) continue
+            for (v in 0 until plan.vertexCount) {
+                val off = plan.vertexDataOff + v * plan.stride
+                permuteBlendVertex(newSys, off, newSys, off)
+            }
+        }
+        // Rentang data hasil: dikecualikan dari scan vtable/
+        // relokasi/0xcdcd agar byte vertex/index tidak diubah.
+        val resultDataRanges = mutableListOf<Range>()
+        for (plan in geomPlans.values) {
+            if (plan.chunked) {
+                for (chunk in plan.chunks) {
+                    resultDataRanges.add(
+                        Range(
+                            chunk.vertexDataOff,
+                            chunk.vertexDataOff + chunk.vertexBytes.size
+                        )
+                    )
+                    resultDataRanges.add(
+                        Range(
+                            chunk.indexDataOff,
+                            chunk.indexDataOff + chunk.indexBytes.size
+                        )
+                    )
+                }
+            } else {
+                resultDataRanges.add(
+                    Range(
+                        plan.vertexDataOff,
+                        plan.vertexDataOff + plan.vertexDataSize
+                    )
+                )
+                resultDataRanges.add(
+                    Range(
+                        plan.indexDataOff,
+                        plan.indexDataOff + plan.indexDataSize
+                    )
+                )
+            }
+        }
+        fun inResultData(off: Int): Boolean =
+            resultDataRanges.any { off >= it.start && off < it.end }
+        val nr = BinReader(newSys)
+        val nw = BinWriter(newSys)
+        // Vtable PC -> Android di seluruh segment (di luar data).
+        o = 0
+        while (o + 8 <= newSys.size) {
+            if (!inResultData(o)) {
+                val mapped = vtableMap[nr.u64(o)]
+                if (mapped != null) nw.u64(o, mapped)
+            }
+            o += 8
+        }
+        // Vertex buffer Android mengisi pointer data +0x10.
+        for (off in vertexBuffers) {
+            if (off in orphanVb) continue
+            if (nr.u64(off + 0x10) == 0L) {
+                nw.u64(off + 0x10, nr.u64(off + 0x20))
+            }
+        }
+        for (off in shaderGroups) {
+            if (nr.u64(off + 0x48) == 0xcdcdcdcdcdcdcdcdUL.toLong()) {
+                nw.u64(off + 0x48, 0L)
+            }
+        }
+        // Pointer ke model/geometry lama -> blok Android baru.
+        val relocations = HashMap<Long, Long>()
+        for (mp in modelPlans) {
+            relocations[Rsc7.SYSTEM_BASE + mp.ref.offset] =
+                Rsc7.SYSTEM_BASE + mp.newModelOff
+        }
+        for (plan in geomPlans.values) {
+            val target = if (plan.chunked) {
+                plan.chunks.first().geometryOff
+            } else {
+                plan.newGeometryOff
+            }
+            relocations[Rsc7.SYSTEM_BASE + plan.offset] =
+                Rsc7.SYSTEM_BASE + target
+        }
+        o = 0
+        while (o + 8 <= newSys.size) {
+            if (!inResultData(o)) {
+                val target = relocations[nr.u64(o)]
+                if (target != null) nw.u64(o, target)
+            }
+            o += 8
+        }
+        // Nolkan seluruh isi blok lama (bukan hanya vtable):
+        // model + array geometry + bounds + shader-index lama,
+        // geometry lama (+ bone id), VB/IB yatim, array parameter
+        // shader lama yang diganti.
+        val zeroRanges = mutableListOf<Range>()
+        for (mp in modelPlans) {
+            val model = mp.ref
+            val gcOrig = model.geometryOffsets.size
+            zeroRanges.add(Range(model.offset, model.offset + 0x30))
+            val geomArrayOff = sysPtr(r, model.offset + 0x08, sys.size)
+            zeroRanges.add(Range(geomArrayOff, geomArrayOff + gcOrig * 8))
+            zeroRanges.add(
+                Range(
+                    model.boundsOffset,
+                    model.boundsOffset + boundsCount(gcOrig) * 0x20
+                )
+            )
+            zeroRanges.add(
+                Range(model.shaderIndexOffset, model.shaderIndexOffset + gcOrig * 8)
+            )
+        }
+        for (plan in geomPlans.values) {
+            zeroRanges.add(
+                Range(
+                    plan.offset,
+                    plan.offset + plan.oldStructSize
+                )
+            )
+            if (plan.boneIdsOffset != plan.offset + 0xa0) {
+                zeroRanges.add(
+                    Range(
+                        plan.boneIdsOffset,
+                        plan.boneIdsOffset + plan.boneCount * 2
+                    )
+                )
+            }
+        }
+        for (off in orphanVb) zeroRanges.add(Range(off, off + 0x80))
+        for (off in orphanIb) zeroRanges.add(Range(off, off + 0x60))
+        for (plan in shaderPlans) {
+            if (plan.inserted > 0) {
+                val arrayOff = sysPtr(r, plan.ref.shaderOffset, sys.size)
+                zeroRanges.add(
+                    Range(arrayOff, arrayOff + plan.ref.types.size * 0x10)
+                )
+            }
+        }
+        for (range in zeroRanges) {
+            newSys.fill(0, range.start, minOf(range.end, newSys.size))
+        }
+
+        // Shader: array baru, count, field ukuran template, hash.
+        for (plan in shaderPlans) {
+            val shaderOff = plan.ref.shaderOffset
+            if (plan.newArrayOff >= 0) {
+                nw.u64(shaderOff, Rsc7.SYSTEM_BASE + plan.newArrayOff)
+                val textureCount = plan.params.count { it.type and 0xFFL == 0L }
+                nw.u8(shaderOff + 0x10, plan.params.size)
+                nw.u8(shaderOff + 0x27, textureCount)
+                if (!plan.useTemplate) {
+                    nw.u16(
+                        shaderOff + 0x14,
+                        nr.u16(shaderOff + 0x14) + plan.inserted * 16
+                    )
+                    // Sisipan placeholder ENVEFF menambah 16 lagi di
+                    // +0x16 (feet 400 -> 448 template; lowr tanpa
+                    // ENVEFF 544 -> 560 hanya dari slot 0x200).
+                    nw.u16(
+                        shaderOff + 0x16,
+                        nr.u16(shaderOff + 0x16) + plan.inserted * 16 +
+                            if (plan.insertedEnveff) 16 else 0
+                    )
+                }
+            }
+            if (plan.useTemplate && template?.shader != null) {
+                // Field ukuran shader persis template Android
+                // (feet +0x14=352, +0x16=448; bukan 432 hasil
+                // penjumlahan per slot sisipan).
+                val tReader = BinReader(template.parsed.parts.system)
+                val tShaderOff = template.shader.shaderOffset
+                nw.u16(shaderOff + 0x14, tReader.u16(tShaderOff + 0x14))
+                nw.u16(shaderOff + 0x16, tReader.u16(tShaderOff + 0x16))
+            }
+            val groupOff = plan.ref.groupOffset
+            val pcGroupHash = nr.u64(groupOff + 0x58)
+            val variant = SHADER_VARIANT_MAP[pcGroupHash]
+            if (template != null && template.shaderGroupHash != 0L &&
+                template.shaderGroupHash != pcGroupHash
+            ) {
+                nw.u64(groupOff + 0x58, template.shaderGroupHash)
+                template.shader?.let { tShader ->
+                    val tReader = BinReader(template.parsed.parts.system)
+                    nw.u64(shaderOff + 0x08, tReader.u64(tShader.shaderOffset + 0x08))
+                    nw.u32(shaderOff + 0x18, tReader.u32(tShader.shaderOffset + 0x18))
+                }
+            } else if (variant != null) {
+                nw.u64(groupOff + 0x58, variant.first)
+                nw.u64(shaderOff + 0x08, variant.first)
+                nw.u32(shaderOff + 0x18, variant.second.toInt())
+            }
+        }
+
+        // Drawable: sentinel NaN Android, delta bounds template,
+        // akhiran nama ".#dd" template.
+        for (off in parsed.drawableOffsets) {
+            // Drawable Android asli: +0xa0 menunjuk array LOD yang
+            // sama dengan +0x50 (rambut/pakaian asli). Mod rambut
+            // PC mengosongkannya; isi mengikuti pola Android.
+            if (nr.u64(off + 0xa0) == 0L && nr.u64(off + 0x50) != 0L) {
+                nw.u64(off + 0xa0, nr.u64(off + 0x50))
+            }
+            for (field in intArrayOf(0x3C, 0x4C)) {
+                if (nr.u32(off + field) == 0xFFC00000.toInt()) {
+                    nw.u32(off + field, 0x7F800001)
+                }
+            }
+            val delta = template?.drawableBoundsDelta
+            if (delta != null && delta.any { it != 0f }) {
+                for (axis in 0 until 3) {
+                    val center = f32(nr, off + 0x20 + axis * 4)
+                    if (center.isFinite()) {
+                        nw.u32(
+                            off + 0x20 + axis * 4,
+                            (center + delta[axis]).toBits()
+                        )
+                    }
+                    for (base in intArrayOf(0x30, 0x40)) {
+                        val v = f32(nr, off + base + axis * 4)
+                        if (v.isFinite()) {
+                            nw.u32(
+                                off + base + axis * 4,
+                                (v + delta[axis]).toBits()
+                            )
+                        }
+                    }
+                }
+            }
+            template?.drawableField9a?.let { field9a ->
+                if (off + 0x9c <= newSys.size) nw.u16(off + 0x9a, field9a)
+            }
+            if (template?.drawableName?.endsWith(".#dd") == true) {
+                val nameOff = optSysPtr(nr, off + 0xa8, newSys.size)
+                if (nameOff != null) {
+                    val name = try {
+                        nr.cString(nameOff, newSys.size)
+                    } catch (_: Throwable) { null }
+                    if (name != null && !name.endsWith(".#dd")) {
+                        val end = nameOff + name.length
+                        if (end + 5 <= newSys.size &&
+                            (end + 1 until end + 5).all {
+                                newSys[it] == 0xCD.toByte() ||
+                                    newSys[it] == 0.toByte()
+                            }
+                        ) {
+                            ".#dd".toByteArray(Charsets.UTF_8)
+                                .copyInto(newSys, end)
+                            newSys[end + 4] = 0
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- Graphics: susutkan ke kebutuhan tekstur terpakai ----
+        // Urutan penempatan mengikuti template bila ada (offset
+        // data template), selain itu urutan offset PC. Tekstur
+        // tidak melintasi batas page.
+        val placementOrder = if (template != null) {
+            texPlans.sortedWith(
+                compareBy<TexPlan> {
+                    it.templateTex?.dataOffset ?: Int.MAX_VALUE
+                }.thenBy { it.tex.dataOffset }
+            )
+        } else {
+            texPlans.sortedBy { it.tex.dataOffset }
+        }
+        fun placeTextures(pageSizes: List<Int>): Pair<Int, Boolean> {
+            val boundaries = mutableListOf<Int>()
+            var acc = 0
+            for (size in pageSizes) {
+                acc += size
+                boundaries.add(acc)
+            }
+            val largest = pageSizes.maxOrNull() ?: 0
+            var pos = 0
+            var crosses = false
+            for (plan in placementOrder) {
+                pos = (pos + 255) and 255.inv()
+                while (true) {
+                    val boundary = boundaries.firstOrNull { it > pos }
+                        ?: break
+                    if (pos + plan.data.size <= boundary) break
+                    if (plan.data.size <= largest) {
+                        // Lompat ke page berikutnya yang memuatnya;
+                        // bila tidak ada, penempatan melampaui
+                        // segment dan layout ditolak pemanggil.
+                        val next = boundaries.firstOrNull {
+                            it > boundary &&
+                                boundary + plan.data.size <= it
+                        }
+                        if (next == null && boundary >= acc) break
+                        pos = boundary
+                        if (pos >= acc) break
+                    } else {
+                        crosses = true
+                        break
+                    }
+                }
+                val boundary = boundaries.firstOrNull { it > pos }
+                if (boundary != null && pos + plan.data.size > boundary) {
+                    crosses = true
+                }
+                plan.newDataOffset = pos
+                pos += plan.data.size
+            }
+            return pos to crosses
+        }
+        val gfxLayout: PageLayout
+        if (texPlans.isEmpty()) {
+            gfxLayout = layoutFromFlags(parts.graphicsFlags)
+            placeTextures(gfxLayout.pageSizes)
+        } else {
+            var chosen: PageLayout? = null
+            // Layout graphics template Android asli didahulukan:
+            // feet 256 KiB satu page, lowr 512+256 KiB, persis
+            // file asli tujuan, bukan segment PC raksasa.
+            if (template != null) {
+                val candidate =
+                    layoutFromFlags(template.parsed.parts.graphicsFlags)
+                val (need, crosses) = placeTextures(candidate.pageSizes)
+                if (need <= candidate.size && !crosses) {
+                    chosen = candidate
+                }
+            }
+            if (chosen == null) {
+                val sumSizes = texPlans.sumOf { it.data.size }
+                var singlePage = 8192
+                while (singlePage < sumSizes + 256 * texPlans.size) {
+                    singlePage = singlePage shl 1
+                }
+                val cap = maxOf(parts.graphics.size, singlePage)
+                val candidates = allPageLayouts(4, cap).toMutableList()
+                candidates.add(layoutFromFlags(parts.graphicsFlags))
+                var best: PageLayout? = null
+                for (candidate in candidates) {
+                    if (candidate.size < sumSizes) continue
+                    val (need, crosses) = placeTextures(candidate.pageSizes)
+                    if (need > candidate.size || crosses) continue
+                    val current = best
+                    if (current == null ||
+                        candidate.size < current.size ||
+                        (candidate.size == current.size &&
+                            candidate.pageSizes.size <
+                            current.pageSizes.size)
+                    ) {
+                        best = candidate
+                    }
+                }
+                chosen = best ?: reject(
+                    "Page layout graphics .ydd setara Android tidak dapat dibuat, konversi ditolak.",
+                    "Android-equivalent .ydd graphics page layout cannot be built, conversion refused."
+                )
+            }
+            gfxLayout = chosen
+            val (need, crosses) = placeTextures(gfxLayout.pageSizes)
+            if (need > gfxLayout.size || crosses) {
+                reject(
+                    "Tekstur tertanam .ydd tidak muat tanpa melintasi page graphics.",
+                    "Embedded .ydd textures do not fit without crossing a graphics page."
+                )
+            }
+        }
+        val newGfx = ByteArray(gfxLayout.size)
+        for (plan in texPlans) {
+            plan.data.copyInto(newGfx, plan.newDataOffset)
+            val texOff = plan.tex.offset
+            nw.u64(texOff + 0x70, Rsc7.GRAPHICS_BASE + plan.newDataOffset)
+            val templateTex = plan.templateTex
+            if (templateTex != null &&
+                templateTex.name.length == plan.tex.name.length &&
+                templateTex.name != plan.tex.name
+            ) {
+                // Nama tertanam slotless (hair_normal_004) diganti
+                // nama template asli (hair_normal_003) agar shader
+                // menemukan teksturnya seperti file Android asli.
+                val nameOff = optSysPtr(nr, texOff + 0x28, newSys.size)
+                if (nameOff != null &&
+                    nameOff + plan.tex.name.length <= newSys.size
+                ) {
+                    templateTex.name.toByteArray(Charsets.UTF_8)
+                        .copyInto(newSys, nameOff)
+                }
+            }
+            if (templateTex != null) {
+                val tSys = template!!.parsed.parts.system
+                tSys.copyInto(
+                    newSys, texOff + 0x30,
+                    templateTex.offset + 0x30, templateTex.offset + 0x70
+                )
+                tSys.copyInto(
+                    newSys, texOff + 0x78,
+                    templateTex.offset + 0x78, templateTex.offset + 0x90
+                )
+            } else {
+                val format = TexFormat.fromCode(plan.tex.formatCode)!!
+                val full = TexFormat.fullMipCount(plan.tex.width, plan.tex.height)
+                val capped = minOf(plan.tex.levels, maxOf(1, full - 2))
+                nw.u8(texOff + 0x5D, capped)
+                if (format.isAstc) {
+                    nw.u8(texOff + 0x5D, plan.tex.levels)
+                }
+            }
+        }
+
+        // Hash texture dictionary wajib mengikuti nama baru.
+        // Bukti rambut v0.7.24: nama tertanam diganti
+        // hair_normal_003/hair_spec_003 tetapi hash array masih
+        // JOAAT nama lama _004, inkonsistensi yang tidak ada di
+        // file asli dan diduga membuat lookup tekstur gagal
+        // (rambut botak tanpa crash). Perbarui hash pasangan
+        // pointer yang sama, lalu urutkan pasangan menaik.
+        run {
+            val renamed = texPlans.filter {
+                it.templateTex != null &&
+                    it.templateTex.name.length == it.tex.name.length &&
+                    it.templateTex.name != it.tex.name
+            }
+            if (renamed.isNotEmpty()) {
+                for (sgOff in shaderGroups) {
+                    val dictOff = optSysPtr(nr, sgOff + 0x08, newSys.size)
+                        ?: continue
+                    if (dictOff + 0x40 > newSys.size) continue
+                    val hashOff = optSysPtr(nr, dictOff + 0x20, newSys.size)
+                        ?: continue
+                    val ptrOff = optSysPtr(nr, dictOff + 0x30, newSys.size)
+                        ?: continue
+                    val count = nr.u16(dictOff + 0x28)
+                    if (count !in 1..256 ||
+                        hashOff + count * 4 > newSys.size ||
+                        ptrOff + count * 8 > newSys.size
+                    ) continue
+                    val pairs = (0 until count).map { i ->
+                        var hash = nr.u32(hashOff + i * 4)
+                        val ptr = nr.u64(ptrOff + i * 8)
+                        for (plan in renamed) {
+                            if (ptr == Rsc7.SYSTEM_BASE + plan.tex.offset) {
+                                hash = joaatHash(plan.templateTex!!.name)
+                            }
+                        }
+                        hash to ptr
+                    }.sortedWith { a, b ->
+                        Integer.compareUnsigned(a.first, b.first)
+                    }
+                    pairs.forEachIndexed { i, pair ->
+                        nw.u32(hashOff + i * 4, pair.first)
+                        nw.u64(ptrOff + i * 8, pair.second)
+                    }
+                }
+            }
+        }
+
+        // Nolkan qword sentinel 0xcdcd... di luar data vertex/index
+        // hasil (padding PC, sisa struct, ekor segment).
+        o = 0
+        while (o + 8 <= newSys.size) {
+            if (!inResultData(o) &&
+                nr.u64(o) == 0xcdcdcdcdcdcdcdcdUL.toLong()
+            ) {
+                nw.u64(o, 0L)
+            }
+            o += 8
+        }
+
+        // ---- Pemadatan system segment (v0.7.28) ----
+        // Rencana yang disetujui Yudha: kecilkan hasil konversi
+        // rambut mengikuti ukuran file asli (asli 2 page system,
+        // hasil v0.7.27 16 page dan rambut botak). Sesudah BFS
+        // triangle di atas, sisa alokasi vertex lama yang sudah
+        // dinolkan membentuk rentang nol raksasa di tengah
+        // segment, sedangkan struktur hidup berada di ekornya.
+        // Rentang nol sebesar kelipatan page 256 KiB dipotong,
+        // ekor digeser turun, dan setiap pointer sejajar 8 byte
+        // di luar data vertex/index hasil yang menunjuk ekor
+        // dikurangi sebesar potongan. Kelipatan 256 KiB menjaga
+        // posisi ekor terhadap batas page persis seperti semula.
+        // Kandidat ditolak bila tumpang tindih struktur/data
+        // hidup yang dikenal atau ada pointer yang menunjuk ke
+        // dalam rentang yang dipotong.
+        var compactSys = newSys
+        var compactLayout = sysLayout
+        val cuts = mutableListOf<Pair<Int, Int>>()
+        var curResultRanges = resultDataRanges.toList()
+        var curGuardRanges = structRanges +
+            appended.map { Range(it.offset, it.offset + it.bytes.size) } +
+            liveDataRanges + zeroRanges
+        fun mapOffset(old: Int): Int {
+            var mapped = old
+            for ((cutStart, cutSize) in cuts) {
+                if (mapped >= cutStart + cutSize) mapped -= cutSize
+            }
+            return mapped
+        }
+        fun mapRange(range: Range): Range =
+            Range(mapOffset(range.start), mapOffset(range.end))
+        if (anyChunked) {
+            var guard = 0
+            while (guard++ < 16) {
+                val cur = compactSys
+                val cr2 = BinReader(cur)
+                fun inCurData(off: Int): Boolean =
+                    curResultRanges.any { off >= it.start && off < it.end }
+                // Target pointer yang ada sekarang.
+                val targets = HashSet<Int>()
+                var scanPtr = 0
+                while (scanPtr + 8 <= cur.size) {
+                    if (!inCurData(scanPtr)) {
+                        val v = cr2.u64(scanPtr)
+                        if (v >= Rsc7.SYSTEM_BASE &&
+                            v < Rsc7.SYSTEM_BASE + cur.size
+                        ) {
+                            targets.add((v - Rsc7.SYSTEM_BASE).toInt())
+                        }
+                    }
+                    scanPtr += 8
+                }
+                var bestStart = -1
+                var bestCut = 0
+                var runStart = -1
+                var i = 0
+                while (i <= cur.size) {
+                    val isZero = i < cur.size && cur[i] == 0.toByte()
+                    if (isZero && runStart < 0) runStart = i
+                    if (!isZero && runStart >= 0) {
+                        val runLength = i - runStart
+                        val cutSize = runLength / 262144 * 262144
+                        if (cutSize > bestCut) {
+                            val cutRange = Range(runStart, runStart + cutSize)
+                            val overlapsGuard = curGuardRanges.any {
+                                it.overlaps(cutRange)
+                            } || curResultRanges.any {
+                                it.overlaps(cutRange)
+                            }
+                            val targetInside = targets.any {
+                                it >= cutRange.start && it < cutRange.end
+                            }
+                            if (!overlapsGuard && !targetInside &&
+                                splitPageLayout(cur.size - cutSize) != null
+                            ) {
+                                bestStart = runStart
+                                bestCut = cutSize
+                            }
+                        }
+                        runStart = -1
+                    }
+                    i++
+                }
+                if (bestCut == 0) break
+                val cutEnd = bestStart + bestCut
+                val shrunk = ByteArray(cur.size - bestCut)
+                cur.copyInto(shrunk, 0, 0, bestStart)
+                cur.copyInto(shrunk, bestStart, cutEnd, cur.size)
+                // Perbarui pointer ke ekor yang digeser.
+                val sr = BinReader(shrunk)
+                val sw = BinWriter(shrunk)
+                val shiftedDataRanges = curResultRanges.map { range ->
+                    if (range.start >= cutEnd) {
+                        Range(range.start - bestCut, range.end - bestCut)
+                    } else {
+                        range
+                    }
+                }
+                var scanFix = 0
+                while (scanFix + 8 <= shrunk.size) {
+                    if (shiftedDataRanges.none {
+                            scanFix >= it.start && scanFix < it.end
+                        }
+                    ) {
+                        val v = sr.u64(scanFix)
+                        if (v >= Rsc7.SYSTEM_BASE + cutEnd &&
+                            v < Rsc7.SYSTEM_BASE + cur.size
+                        ) {
+                            sw.u64(scanFix, v - bestCut)
+                        }
+                    }
+                    scanFix += 8
+                }
+                cuts.add(bestStart to bestCut)
+                curResultRanges = shiftedDataRanges
+                curGuardRanges = curGuardRanges.map { range ->
+                    if (range.start >= cutEnd) {
+                        Range(range.start - bestCut, range.end - bestCut)
+                    } else {
+                        range
+                    }
+                }
+                compactSys = shrunk
+                compactLayout = splitPageLayout(shrunk.size)!!
+            }
+        }
+        val mappedResultRanges = curResultRanges
+        val mappedZeroRanges = zeroRanges.map { mapRange(it) }
+        fun inMappedResultData(off: Int): Boolean =
+            mappedResultRanges.any { off >= it.start && off < it.end }
+
+        // PagesInfo di dalam system segment (pointer root dictionary
+        // +0x08, byte +8 = page system, +9 = page graphics) harus
+        // mengikuti layout final. Bukti v0.7.18: graphics lowr
+        // disusutkan ke template 512+256 KiB (2 page) tetapi
+        // PagesInfo warisan PC tetap 1/1, game crash PageMap
+        // overflow pm=1+1 < map=1+2. Feet kebetulan tetap 2/1
+        // sehingga aman. Tulis ulang dari layout final.
+        val compactReader = BinReader(compactSys)
+        val compactWriter = BinWriter(compactSys)
+        val pagesInfoOff = optSysPtr(compactReader, 0x08, compactSys.size)
+        if (pagesInfoOff == null || pagesInfoOff + 10 > compactSys.size ||
+            compactLayout.pageSizes.size !in 1..255 ||
+            gfxLayout.pageSizes.size !in 0..255
+        ) {
+            reject(
+                "PagesInfo .ydd tidak dikenal, konversi ditolak.",
+                "Unknown .ydd PagesInfo, conversion refused."
+            )
+        }
+        compactWriter.u8(pagesInfoOff + 8, compactLayout.pageSizes.size)
+        compactWriter.u8(pagesInfoOff + 9, gfxLayout.pageSizes.size)
+
+        val result = Rsc7.buildFromSections(
+            parts.version,
+            Rsc7.PackedSection(
+                compactSys, intArrayOf(0), compactLayout.flagsNoVersion
+            ),
+            Rsc7.PackedSection(newGfx, intArrayOf(0), gfxLayout.flagsNoVersion)
+        )
+
+        // ---- Verifikasi hasil ----
+        fun invalid(id: String, en: String): Nothing = reject(id, en)
+        val check = parse(result)
+        val checkSysPages = pageSizesFromFlags(check.parts.systemFlags)
+        val checkGfxPages = pageSizesFromFlags(check.parts.graphicsFlags)
+        val origSysPages = pageSizesFromFlags(parts.systemFlags)
+        val origGfxPages = pageSizesFromFlags(parts.graphicsFlags)
+        val templateGfxPages = template?.let {
+            pageSizesFromFlags(it.parsed.parts.graphicsFlags)
+        }
+        fun pagesOk(
+            checkPages: List<Int>, size: Int, vararg proven: List<Int>?
+        ): Boolean =
+            checkPages.sum() == size &&
+                (proven.any { it == checkPages } ||
+                    (checkPages.size <= 64 &&
+                        checkPages.all { it in 8192..262144 }))
+        val cr = BinReader(check.parts.system)
+        val checkPagesInfoOff = optSysPtr(cr, 0x08, check.parts.system.size)
+        if (check.isPc || check.models.size != parsed.models.size ||
+            checkPagesInfoOff == null ||
+            checkPagesInfoOff + 10 > check.parts.system.size ||
+            (check.parts.system[checkPagesInfoOff + 8].toInt() and 0xFF) !=
+                checkSysPages.size ||
+            (check.parts.system[checkPagesInfoOff + 9].toInt() and 0xFF) !=
+                checkGfxPages.size ||
+            !pagesOk(checkSysPages, check.parts.system.size, origSysPages) ||
+            !pagesOk(
+                checkGfxPages, check.parts.graphics.size,
+                origGfxPages, templateGfxPages
+            ) ||
+            // Hasil pecah tidak boleh diam-diam mempertahankan
+            // page system raksasa warisan PC (rambut v0.7.21:
+            // satu page 4 MiB, hanya sebagian tampil). Tolak
+            // jelas agar pengguna tahu, bukan hasil setengah.
+            (anyChunked && checkSysPages.any { it > 262144 })
+        ) {
+            invalid(
+                "Hasil konversi .ydd tidak valid (page map " +
+                    "${checkSysPages.size}+${checkGfxPages.size} page), replace dibatalkan.",
+                "Converted .ydd is invalid (page map), replace cancelled."
+            )
+        }
+        // Data vertex/index hasil tidak melintasi batas page
+        // system hasil (repack 256 KiB maupun layout asli).
+        val checkBoundaries = mutableListOf<Int>()
+        var checkAcc = 0
+        for (size in checkSysPages) {
+            checkAcc += size
+            checkBoundaries.add(checkAcc)
+        }
+        if (mappedResultRanges.any { range ->
+                checkBoundaries.any { boundary ->
+                    range.start < boundary && range.end > boundary
+                }
+            }
+        ) {
+            invalid(
+                "Data vertex/index .ydd hasil konversi melintasi batas page, replace dibatalkan.",
+                "Converted .ydd vertex/index data crosses a page boundary, replace cancelled."
+            )
+        }
+        for ((mi, model) in check.models.withIndex()) {
+            val mp = modelPlans[mi]
+            val gcNew = mp.resultCount
+            if (model.geometryOffsets.size != gcNew) {
+                invalid(
+                    "Jumlah geometry .ydd hasil konversi tidak valid, replace dibatalkan.",
+                    "Converted .ydd geometry count is invalid, replace cancelled."
+                )
+            }
+            val geomArrayRel = 0x30 + gcNew * 8
+            val boundsRel = geomArrayRel + gcNew * 8
+            if (cr.u64(model.offset + 0x08) !=
+                Rsc7.SYSTEM_BASE + model.offset + geomArrayRel ||
+                cr.u64(model.offset + 0x18) !=
+                Rsc7.SYSTEM_BASE + model.offset + boundsRel ||
+                cr.u64(model.offset + 0x20) !=
+                Rsc7.SYSTEM_BASE + model.offset + 0x30
+            ) {
+                invalid(
+                    "Layout model .ydd hasil konversi tidak valid, replace dibatalkan.",
+                    "Converted .ydd model layout is invalid, replace cancelled."
+                )
+            }
+            for (field in intArrayOf(0x10, 0x12, 0x2e)) {
+                if (r.u16(mp.ref.offset + field) ==
+                    mp.ref.geometryOffsets.size &&
+                    cr.u16(model.offset + field) != gcNew
+                ) {
+                    invalid(
+                        "Field jumlah geometry model .ydd hasil konversi tidak valid, replace dibatalkan.",
+                        "Converted .ydd model geometry-count field is invalid, replace cancelled."
+                    )
+                }
+            }
+            // Shader-index seluruhnya nol.
+            for (i in 0 until gcNew * 8) {
+                if (check.parts.system[model.offset + 0x30 + i] != 0.toByte()) {
+                    invalid(
+                        "Shader-index .ydd hasil konversi tidak nol, replace dibatalkan.",
+                        "Converted .ydd shader index is not zero, replace cancelled."
+                    )
+                }
+            }
+            // Bounds: w = min.x/max.x, keseluruhan = gabungan
+            // per-geometry hasil (bila lebih dari satu geometry).
+            val bCount = boundsCount(gcNew)
+            val checkBounds = (0 until bCount).map { b ->
+                FloatArray(8) {
+                    f32(cr, model.offset + boundsRel + b * 0x20 + it * 4)
+                }
+            }
+            if (checkBounds.any { !validBounds(it) } ||
+                checkBounds.any { it[3] != it[0] || it[7] != it[4] }
+            ) {
+                invalid(
+                    "Bounds .ydd hasil konversi tidak valid, replace dibatalkan.",
+                    "Converted .ydd bounds are invalid, replace cancelled."
+                )
+            }
+            if (gcNew > 1) {
+                val per = checkBounds.drop(1)
+                val overall = checkBounds[0]
+                if (overall[0] != per.minOf { it[0] } ||
+                    overall[1] != per.minOf { it[1] } ||
+                    overall[2] != per.minOf { it[2] } ||
+                    overall[4] != per.maxOf { it[4] } ||
+                    overall[5] != per.maxOf { it[5] } ||
+                    overall[6] != per.maxOf { it[6] }
+                ) {
+                    invalid(
+                        "Bounds keseluruhan .ydd hasil konversi tidak sama gabungan per-geometry, replace dibatalkan.",
+                        "Converted .ydd overall bounds do not match per-geometry union, replace cancelled."
+                    )
+                }
+            }
+            // Geometry hasil: batas ukuran, pointer, blend.
+            val expectedGeoms = mutableListOf<Pair<GeomPlan, ChunkPlan?>>()
+            for (plan in mp.geoms) {
+                if (plan.chunked) {
+                    for (chunk in plan.chunks) {
+                        expectedGeoms.add(plan to chunk)
+                    }
+                } else {
+                    expectedGeoms.add(plan to null)
+                }
+            }
+            for ((gi, geomOff) in model.geometryOffsets.withIndex()) {
+                val (plan, chunk) = expectedGeoms[gi]
+                val vc = cr.u16(geomOff + 0x60)
+                val ic = cr.u32(geomOff + 0x58)
+                val tri = cr.u32(geomOff + 0x5c)
+                if (vc > MAX_CHUNK_VERTICES || ic > MAX_CHUNK_INDICES ||
+                    ic != tri * 3 || vc < 1 || ic < 3
+                ) {
+                    invalid(
+                        "Geometry .ydd hasil konversi melebihi batas Android (vertex $vc, index $ic), replace dibatalkan.",
+                        "Converted .ydd geometry exceeds Android limits (vertex $vc, index $ic), replace cancelled."
+                    )
+                }
+                if (chunk != null &&
+                    (vc != chunk.vertexCount || ic != chunk.indexCount)
+                ) {
+                    invalid(
+                        "Jumlah vertex/index chunk .ydd tidak valid, replace dibatalkan.",
+                        "Converted .ydd chunk vertex/index count is invalid, replace cancelled."
+                    )
+                }
+                if (cr.u64(geomOff + 0x68) !=
+                    Rsc7.SYSTEM_BASE + geomOff + 0xa0
+                ) {
+                    invalid(
+                        "Pointer bone id geometry .ydd hasil konversi tidak valid, replace dibatalkan.",
+                        "Converted .ydd geometry bone pointer is invalid, replace cancelled."
+                    )
+                }
+                val vbOff = optSysPtr(cr, geomOff + 0x18, check.parts.system.size)
+                val ibOff = optSysPtr(cr, geomOff + 0x38, check.parts.system.size)
+                if (vbOff == null || ibOff == null ||
+                    vbOff + 0x80 > check.parts.system.size ||
+                    ibOff + 0x60 > check.parts.system.size ||
+                    cr.u64(vbOff + 0x08) != plan.stride.toLong() ||
+                    cr.u64(vbOff + 0x18) != vc.toLong() ||
+                    cr.u64(ibOff + 0x08) != ic.toLong()
+                ) {
+                    invalid(
+                        "Vertex/index buffer .ydd hasil konversi tidak valid, replace dibatalkan.",
+                        "Converted .ydd vertex/index buffer is invalid, replace cancelled."
+                    )
+                }
+                val vDataPtr = cr.u64(vbOff + 0x20)
+                val iDataPtr = cr.u64(ibOff + 0x10)
+                if (cr.u64(vbOff + 0x10) != vDataPtr ||
+                    cr.u64(geomOff + 0x78) != vDataPtr ||
+                    vDataPtr < Rsc7.SYSTEM_BASE ||
+                    iDataPtr < Rsc7.SYSTEM_BASE
+                ) {
+                    invalid(
+                        "Pointer data vertex/index .ydd hasil konversi tidak valid, replace dibatalkan.",
+                        "Converted .ydd vertex/index data pointer is invalid, replace cancelled."
+                    )
+                }
+                val vDataOff = (vDataPtr - Rsc7.SYSTEM_BASE).toInt()
+                val iDataOff = (iDataPtr - Rsc7.SYSTEM_BASE).toInt()
+                if (vDataOff + vc * plan.stride > check.parts.system.size ||
+                    iDataOff + ic * 2 > check.parts.system.size
+                ) {
+                    invalid(
+                        "Data vertex/index .ydd hasil konversi di luar segment, replace dibatalkan.",
+                        "Converted .ydd vertex/index data outside segment, replace cancelled."
+                    )
+                }
+                for (i in 0 until ic) {
+                    if (cr.u16(iDataOff + i * 2) >= vc) {
+                        invalid(
+                            "Index .ydd hasil konversi di luar jumlah vertex, replace dibatalkan.",
+                            "Converted .ydd index outside vertex count, replace cancelled."
+                        )
+                    }
+                }
+                if (plan.knownLayout) {
+                    // Blend peringkat Android: slot3 <= slot0 <=
+                    // slot1 <= slot2, jumlah tepat 255, index slot
+                    // berbobot nol = 0.
+                    for (v in 0 until vc) {
+                        val off = vDataOff + v * plan.stride
+                        val w = IntArray(4) {
+                            check.parts.system[off + 12 + it].toInt() and 0xFF
+                        }
+                        val idx = IntArray(4) {
+                            check.parts.system[off + 16 + it].toInt() and 0xFF
+                        }
+                        if (w.sum() != 255 ||
+                            !(w[3] <= w[0] && w[0] <= w[1] && w[1] <= w[2]) ||
+                            (0 until 4).any { w[it] == 0 && idx[it] != 0 }
+                        ) {
+                            invalid(
+                                "Blend weight .ydd hasil konversi tidak berperingkat Android, replace dibatalkan.",
+                                "Converted .ydd blend weights are not in Android rank order, replace cancelled."
+                            )
+                        }
+                    }
+                }
+                // Bounds per-chunk sama hitungan posisi chunk.
+                if (chunk != null && gcNew > 1) {
+                    val bound = checkBounds[gi + 1]
+                    if (!bound.contentEquals(chunk.bounds)) {
+                        invalid(
+                            "Bounds chunk .ydd hasil konversi tidak valid, replace dibatalkan.",
+                            "Converted .ydd chunk bounds are invalid, replace cancelled."
+                        )
+                    }
+                }
+            }
+        }
+        for ((i, plan) in shaderPlans.withIndex()) {
+            val checkShader = check.shaders.getOrNull(i)
+            if (checkShader == null ||
+                checkShader.types != plan.params.map { it.type }
+            ) {
+                invalid(
+                    "Parameter shader .ydd hasil konversi tidak valid, replace dibatalkan.",
+                    "Converted .ydd shader parameters are invalid, replace cancelled."
+                )
+            }
+            if (plan.useTemplate && template?.shader != null) {
+                val tReader = BinReader(template.parsed.parts.system)
+                val tShaderOff = template.shader.shaderOffset
+                if (cr.u16(mapOffset(plan.ref.shaderOffset) + 0x14) !=
+                    tReader.u16(tShaderOff + 0x14) ||
+                    cr.u16(mapOffset(plan.ref.shaderOffset) + 0x16) !=
+                    tReader.u16(tShaderOff + 0x16)
+                ) {
+                    invalid(
+                        "Field ukuran shader .ydd hasil konversi tidak sama template, replace dibatalkan.",
+                        "Converted .ydd shader size fields do not match template, replace cancelled."
+                    )
+                }
+            }
+        }
+        val gfxBoundaries = mutableListOf<Int>()
+        var gfxAcc = 0
+        for (size in checkGfxPages) {
+            gfxAcc += size
+            gfxBoundaries.add(gfxAcc)
+        }
+        for (plan in texPlans) {
+            val expectedFormat = plan.templateTex?.formatCode
+                ?: plan.tex.formatCode
+            if (cr.u32(mapOffset(plan.tex.offset) + 0x58) != expectedFormat) {
+                invalid(
+                    "Format tekstur tertanam .ydd hasil konversi tidak valid, replace dibatalkan.",
+                    "Converted embedded .ydd texture format is invalid, replace cancelled."
+                )
+            }
+            val dataOff = (cr.u64(mapOffset(plan.tex.offset) + 0x70) -
+                Rsc7.GRAPHICS_BASE).toInt()
+            if (dataOff != plan.newDataOffset ||
+                dataOff + plan.data.size > check.parts.graphics.size
+            ) {
+                invalid(
+                    "Data tekstur tertanam .ydd hasil konversi tidak valid, replace dibatalkan.",
+                    "Converted embedded .ydd texture data is invalid, replace cancelled."
+                )
+            }
+            val boundary = gfxBoundaries.firstOrNull { it > dataOff }
+            if (boundary != null && dataOff + plan.data.size > boundary) {
+                invalid(
+                    "Tekstur tertanam .ydd hasil konversi melintasi page graphics, replace dibatalkan.",
+                    "Converted embedded .ydd texture crosses a graphics page, replace cancelled."
+                )
+            }
+        }
+        // Blok lama ternolkan, tidak ada vtable PC / sentinel
+        // 0xcdcd di luar data hasil.
+        for (range in mappedZeroRanges) {
+            for (i in range.start until minOf(range.end, check.parts.system.size)) {
+                if (check.parts.system[i] != 0.toByte()) {
+                    invalid(
+                        "Blok struktur lama .ydd belum ternolkan, replace dibatalkan.",
+                        "Old .ydd structure block was not zeroed, replace cancelled."
+                    )
+                }
+            }
+        }
+        var scan = 0
+        while (scan + 8 <= check.parts.system.size) {
+            if (!inMappedResultData(scan)) {
+                val value = cr.u64(scan)
+                if (value in VTABLE_MAP) {
+                    invalid(
+                        "Vtable PC .ydd masih tersisa, replace dibatalkan.",
+                        "PC .ydd vtable remains, replace cancelled."
+                    )
+                }
+                if (value == 0xcdcdcdcdcdcdcdcdUL.toLong()) {
+                    invalid(
+                        "Sentinel 0xcdcd .ydd masih tersisa di luar data, replace dibatalkan.",
+                        "0xcdcd sentinel remains outside .ydd data, replace cancelled."
+                    )
+                }
+            }
+            scan += 8
+        }
+        // Idempoten: hasil sudah Android, konversi ulang = null.
+        val again = try {
+            convertIfNeeded(result, originalBytes)
+        } catch (e: Throwable) {
+            invalid(
+                "Hasil konversi .ydd tidak idempoten: ${e.message}, replace dibatalkan.",
+                "Converted .ydd is not idempotent, replace cancelled."
+            )
+        }
+        if (again != null) {
+            invalid(
+                "Hasil konversi .ydd tidak idempoten, replace dibatalkan.",
+                "Converted .ydd is not idempotent, replace cancelled."
+            )
+        }
+        return result
+    }
+}
+
+// ===== Pembersihan cache file sementara (v0.7.16) =====
+// Logika murni agar bisa diuji sintetis di JVM: file sementara
+// (ekstrak nested, staged, rebuild level) selalu dihapus begitu
+// tidak aktif; file pemulihan rebuild hanya dipertahankan SATU
+// yang terbaru dan berumur < 24 jam (bila diminta), sisanya
+// dihapus. File aktif, crash-log, dan file tak dikenal tidak
+// disentuh. Arsip asli/cadangan tidak pernah ada di cacheDir.
+
+internal object CacheCleanup {
+    const val RECOVERY_MAX_AGE_MS = 24L * 60 * 60 * 1000
+
+    val TEMP_PREFIXES = listOf(
+        "nested_", "nested_auto_", "nested_rebuilt_", "auto_rebuild_level",
+        "staged_", "ytd_orig_", "ytd_open_", "ytd_edit_", "xml_edit_",
+        "converted_", "extract_"
+    )
+    val RECOVERY_PREFIXES = listOf("auto_rebuilt_final_", "rpf_inplace_")
+
+    class Entry(
+        val path: String,
+        val name: String,
+        val size: Long,
+        val lastModified: Long
+    )
+
+    /**
+     * Daftar path yang boleh dihapus dari [entries]. [keepPaths]
+     * file yang sedang aktif dipakai; [keepNewestRecovery] true
+     * mempertahankan satu pemulihan terbaru < 24 jam.
+     */
+    fun plan(
+        entries: List<Entry>,
+        keepPaths: Set<String>,
+        nowMs: Long,
+        keepNewestRecovery: Boolean
+    ): List<String> {
+        val recovery = entries.filter { e ->
+            RECOVERY_PREFIXES.any { e.name.startsWith(it) }
+        }.sortedByDescending { it.lastModified }
+        val keepRecovery = if (keepNewestRecovery) {
+            recovery.firstOrNull {
+                nowMs - it.lastModified in 0 until RECOVERY_MAX_AGE_MS
+            }?.path
+        } else null
+        return entries.filter { e ->
+            e.path !in keepPaths && e.path != keepRecovery &&
+                (TEMP_PREFIXES.any { e.name.startsWith(it) } ||
+                    RECOVERY_PREFIXES.any { e.name.startsWith(it) })
+        }.map { it.path }
+    }
+}
