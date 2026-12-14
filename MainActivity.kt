@@ -134,7 +134,7 @@ internal object Lang {
         "Isi file XML" to "XML file contents",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.8" to "Version 0.7.8",
+        "Versi 0.7.10" to "Version 0.7.10",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -151,8 +151,8 @@ internal object Lang {
         "Auto rebuild nonaktif" to "Auto rebuild off",
         "Konversi .ytd PC ke Android" to "Convert PC .ytd to Android",
         "Konversi PC→Android" to "Convert PC→Android",
-        "File mod PC diubah ke format Android" to "PC mod files are converted to Android format",
-        "Konversi PC ke Android aktif" to "PC to Android conversion on",
+        "Hanya mod tato yang dikonversi; kendaraan/pakaian apa adanya" to "Only tattoo mods are converted; vehicles/clothing are installed as-is",
+        "Konversi tato PC aktif; kendaraan/pakaian apa adanya" to "PC tattoo conversion on; vehicles/clothing installed as-is",
         "Konversi PC ke Android nonaktif, file PC dipasang apa adanya" to "PC to Android conversion off, PC files are installed as-is",
         "⇄ Replace / tambah banyak file" to "⇄ Replace / add many files",
         "Tambah dengan nama lain" to "Add with a different name",
@@ -306,6 +306,10 @@ internal object Lang {
             "Conversion is needed, but the app cannot convert this format yet.",
         "Tidak perlu konversi, sudah format Android" to
             "No conversion needed, already in Android format",
+        "Tidak perlu konversi, DXT1 berjalan apa adanya di Android" to
+            "No conversion needed, DXT1 works as-is on Android",
+        "Tidak perlu konversi, file kendaraan/pakaian berjalan apa adanya" to
+            "No conversion needed, vehicle/clothing files work as-is",
         "Tidak perlu konversi" to "No conversion needed",
         "file baru, belum ada di arsip" to "new file, not in the archive yet",
         "tidak dapat dibaca" to "could not be read",
@@ -1550,13 +1554,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.8"
+            text = "0.7.10"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(196, 181, 253))
             background = roundedBg(Color.rgb(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.7.8"
+            contentDescription = "Versi 0.7.10"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
@@ -1701,7 +1705,7 @@ class MainActivity : ComponentActivity() {
             setTextColor(Color.WHITE)
         })
         pcConvertStatus = TrTextView(this).apply {
-            text = if (pcConvertEnabled) "Konversi PC ke Android aktif"
+            text = if (pcConvertEnabled) "Konversi tato PC aktif; kendaraan/pakaian apa adanya"
                 else "Konversi PC ke Android nonaktif, file PC dipasang apa adanya"
             textSize = 12f
             setTextColor(Color.rgb(139, 148, 167))
@@ -2555,6 +2559,10 @@ class MainActivity : ComponentActivity() {
                         "untuk memasang apa adanya (berisiko tidak tampil/crash)."
                 PreviewVerdict.ALREADY_ANDROID ->
                     "Tidak perlu konversi, sudah format Android"
+                PreviewVerdict.DXT1_OK ->
+                    "Tidak perlu konversi, DXT1 berjalan apa adanya di Android"
+                PreviewVerdict.NON_TATTOO_OK ->
+                    "Tidak perlu konversi, file kendaraan/pakaian berjalan apa adanya"
                 PreviewVerdict.NOT_YTD -> "Tidak perlu konversi"
             }
             return "$head\nKesimpulan: $conclusion"
@@ -2570,7 +2578,7 @@ class MainActivity : ComponentActivity() {
         if (::pcConvertSwitch.isInitialized) {
             // Listener saklar utama no-op karena field sudah berubah.
             pcConvertSwitch.isChecked = checked
-            pcConvertStatus.text = if (checked) "Konversi PC ke Android aktif"
+            pcConvertStatus.text = if (checked) "Konversi tato PC aktif; kendaraan/pakaian apa adanya"
                 else "Konversi PC ke Android nonaktif, file PC dipasang apa adanya"
         }
     }
@@ -2696,11 +2704,19 @@ class MainActivity : ComponentActivity() {
                 "tidak dapat dibaca"
             }
         }
+        val isTattoo = TattooDetect.isTattoo(
+            originalName, targetPath, targetEntry?.name,
+            targetEntry?.displayPath, currentParentEntryPath,
+            if (::fileName.isInitialized) fileName.text?.toString() else null
+        )
         if (file.length() > 256L * 1024 * 1024) {
             return ReplacePreview(
                 "$originalName\n" +
                     "File masuk: .ytd di atas 256 MB → Tujuan: $targetBrief",
-                PreviewVerdict.CANNOT_CONVERT
+                // Bukan tato tidak dikonversi, jadi ukuran besar
+                // bukan penghalang; tato besar belum bisa dikonversi.
+                if (isTattoo) PreviewVerdict.CANNOT_CONVERT
+                else PreviewVerdict.NON_TATTOO_OK
             )
         }
         val doc = try {
@@ -2715,7 +2731,10 @@ class MainActivity : ComponentActivity() {
         val incomingBrief = textureBrief(doc)
         val verdict = YtdPreviewClassify.classify(
             isYtd = true, fileBytes = file.length(),
-            textures = doc.textures, switchOn = pcConvertEnabled
+            textures = doc.textures, switchOn = pcConvertEnabled,
+            isTattoo = isTattoo ||
+                doc.textures.any { TattooDetect.isTattooName(it.name) },
+            hasOriginalTarget = targetEntry != null
         )
         return ReplacePreview(
             "$originalName\n" +
@@ -2783,19 +2802,35 @@ class MainActivity : ComponentActivity() {
         if (!entry.name.endsWith(".ytd", ignoreCase = true)) return file to false
         val cap = 256L * 1024 * 1024
         if (file.length() > cap || entry.storedSize > cap) return file to false
+        // v0.7.10: hanya mod tato yang dikonversi otomatis.
+        // Kendaraan/pakaian/lainnya dipasang apa adanya walau DXT5,
+        // saklar ON tidak memaksa konversi file bukan tato; saklar
+        // OFF menonaktifkan semua konversi termasuk tato.
+        var isTattoo = TattooDetect.isTattoo(
+            entry.name, entry.displayPath, currentParentEntryPath,
+            if (::fileName.isInitialized) fileName.text?.toString() else null
+        )
         val incomingBytes = try { file.readBytes() } catch (_: Throwable) {
             return file to false
         }
-        // Parse awal: kegagalan tidak boleh ditelan diam-diam (v0.7.0).
+        // Parse awal: kegagalan tato tidak boleh ditelan diam-diam
+        // (v0.7.0); file bukan tato dipasang apa adanya.
         val incomingParsed = try { YtdFile.parse(incomingBytes) } catch (e: Throwable) {
+            if (!isTattoo) return file to false
             throw IllegalStateException(
                 "File .ytd masuk tidak dapat dibaca untuk konversi PC→Android: " +
                     (e.message ?: e.javaClass.simpleName) +
                     " / Incoming .ytd could not be read for PC→Android conversion."
             )
         }
+        if (!isTattoo) {
+            isTattoo = incomingParsed.textures.any {
+                TattooDetect.isTattooName(it.name)
+            }
+        }
+        if (!isTattoo) return file to false
         val incomingIsPc = incomingParsed.textures.any {
-            YtdConvert.isPcDecodable(it.format) && it.depth == 1
+            YtdConvert.needsConvertFormat(it.format) && it.depth == 1
         }
         if (!incomingIsPc) return file to false
         val nestedSource = currentArchiveFile
