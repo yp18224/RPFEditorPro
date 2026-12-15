@@ -98,14 +98,8 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.7.31 — folder dan file di dalam RPF bisa diubah namanya
-dengan tekan lama, pilih Ubah nama folder/file (contoh x64
-menjadi android), isi tetap, dan auto rebuild langsung
-menyimpan.
+v0.7.34 — urutan folder/file disusun menurut abjad setelah rename sehingga mod kendaraan add-on tidak crash lagi; file `.xml`/`.meta` biner PSO tidak terenkripsi bisa dibuka dan diedit nilainya; entry terenkripsi bisa di-replace.
 
-Panduan ON/OFF konversi `.ytd` dan `.ydd`: Import file mod tanpa
-aktifkan konversi. Jika mod gagal memuat/crash/terpotong gunakan
-file backup rpf yang belum di mod kemudian import mod dan aktifkan
-konversi ytd dan yddnya.
+Panduan ON/OFF konversi `.ytd` dan `.ydd`: Import file mod tanpa aktifkan konversi. Jika mod gagal memuat/crash/terpotong gunakan file backup rpf yang belum di mod kemudian import mod dan aktifkan konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.31
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.34
