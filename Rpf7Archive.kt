@@ -201,21 +201,65 @@ data class Rpf7Archive(
             require(entry.kind == RpfEntryKind.BINARY) {
                 "Ekstraksi tahap ini hanya mendukung binary entry; resource RSC7 belum didukung."
             }
-            require(!entry.encrypted) {
-                "Data entry terenkripsi. Dekripsi AES/NG belum tersedia pada tahap ini."
-            }
             val storedLength = if (entry.storedSize == 0L) entry.uncompressedSize else entry.storedSize
             require(storedLength >= 0L) { "Ukuran data tidak valid." }
-            val raw = PositionalSliceInputStream(pfd, entry.dataOffset, storedLength)
-            val bounded = ExactSizeOutputStream(output, entry.uncompressedSize)
-            if (entry.storedSize == 0L) {
-                raw.copyTo(bounded, 64 * 1024)
-            } else {
-                InflaterInputStream(raw, Inflater(true), 64 * 1024).use { inflater ->
-                    inflater.copyTo(bounded, 64 * 1024)
+            fun attempt(source: InputStream, target: OutputStream) {
+                val bounded = ExactSizeOutputStream(target, entry.uncompressedSize)
+                if (entry.storedSize == 0L) {
+                    source.copyTo(bounded, 64 * 1024)
+                } else {
+                    InflaterInputStream(source, Inflater(true), 64 * 1024).use { inflater ->
+                        inflater.copyTo(bounded, 64 * 1024)
+                    }
+                }
+                bounded.finish()
+            }
+            fun plain() = PositionalSliceInputStream(pfd, entry.dataOffset, storedLength)
+            if (!entry.encrypted) {
+                attempt(plain(), output)
+                return
+            }
+            // Entry terenkripsi. Urutan percobaan:
+            // 1) Bila kunci AES pengguna tersedia: dekripsi AES-256 ECB
+            //    lalu inflate (format terdokumentasi CodeWalker).
+            // 2) Bila tidak ada kunci dan data terkompresi: coba baca
+            //    apa adanya. Arsip OPEN hasil repack port kadang masih
+            //    membawa flag enkripsi lama padahal datanya sudah
+            //    plaintext deflate; inflate yang berhasil persis
+            //    sebesar ukuran TOC membuktikannya.
+            // Enkripsi NG tidak didukung: tabelnya hanya ada di memori
+            // game yang berjalan dan tidak dibundel di aplikasi.
+            // Data terkompresi: validasi plaintext dulu (flag lama di
+            // arsip OPEN), karena inflate yang persis sebesar ukuran
+            // TOC adalah bukti kuat datanya memang plaintext. Ini juga
+            // menjaga entry plaintext tetap terbaca walau kunci AES
+            // sudah diimpor.
+            if (entry.storedSize != 0L) {
+                val sink = object : OutputStream() {
+                    override fun write(b: Int) {}
+                    override fun write(b: ByteArray, off: Int, len: Int) {}
+                }
+                val plainOk = try { attempt(plain(), sink); true } catch (_: Exception) { false }
+                if (plainOk) {
+                    attempt(plain(), output)
+                    return
                 }
             }
-            bounded.finish()
+            val key = RpfCrypto.aesKey
+            if (key != null && key.size == 32) {
+                try {
+                    attempt(RpfCrypto.DecryptingInputStream(plain(), key, storedLength), output)
+                    return
+                } catch (e: Exception) {
+                    throw IllegalArgumentException(
+                        "Entry terenkripsi tidak dapat dibuka dengan kunci AES yang diimpor. " +
+                        "Mungkin enkripsinya NG, yang belum didukung. (" +
+                        (e.message ?: e.javaClass.simpleName) + ")")
+                }
+            }
+            throw IllegalArgumentException(
+                "Entry ini terenkripsi. Impor kunci AES RPF dari instalasimu sendiri " +
+                "lewat Menu pilihan untuk membukanya. Enkripsi NG belum didukung.")
         }
 
         /**
