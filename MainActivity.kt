@@ -206,7 +206,7 @@ internal object Lang {
         "Isi file XML" to "XML file contents",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.28" to "Version 0.7.28",
+        "Versi 0.7.29" to "Version 0.7.29",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -1347,7 +1347,7 @@ class MainActivity : ComponentActivity() {
     private var visibleEntryLimit = 200
     private var stagedReplacements = linkedMapOf<String, File>()
     // Ringkasan batch terakhir, dipertahankan di pesan sukses
-    // auto rebuild agar tidak tertimpa (v0.7.28).
+    // auto rebuild agar tidak tertimpa (v0.7.29).
     private var lastBatchSummary: String? = null
     private var stagedAdditions = linkedMapOf<String, File>()
     private var stagedDeletions = linkedSetOf<String>()
@@ -1705,13 +1705,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.28"
+            text = "0.7.29"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
             background = roundedBg(Theme.c(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.7.28"
+            contentDescription = "Versi 0.7.29"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })

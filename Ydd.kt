@@ -2,7 +2,20 @@ package com.example.rpfeditor
 
 import java.util.Locale
 
-// ===== Konversi model .ydd PC -> Android (v0.7.28) =====
+// ===== Konversi model .ydd PC -> Android (v0.7.29) =====
+// v0.7.29: screenshot Yudha sesudah rilis v0.7.28: tekstur
+// celana tidak termuat full dan ada model memanjang di antara
+// sepatu, padahal pakaian normal di v0.7.20. Bedah fixture:
+// segitiga/record vertex/tekstur tertanam/shader/bounds/bone
+// hasil v0.7.28 identik v0.7.20; yang berubah untuk pakaian
+// hanya jalur baru sesudah v0.7.20 (dedup vertex per byte
+// identik, blok decl 0x20, pemotongan halaman nol ekor yang
+// mengubah jumlah page lowr 8->5 dan feet 16->15). Satu
+// variabel: geometry duplikasi rendah (pakaian) kembali ke
+// chunking/layout terbukti v0.7.20 (dedup per id vertex asli,
+// decl 16 byte, tanpa pemotongan halaman); geometry duplikasi
+// sangat tinggi (rambut, unik < separuh) tetap jalur v0.7.28
+// (dedup per byte + BFS + pemadatan) yang terbukti tampil.=
 // v0.7.28: rencana pengecilan hasil yang disetujui Yudha sesudah
 // rambut tetap botak di v0.7.27 (system hasil 16 page vs asli
 // 2 page). Triangle geometry duplikasi vertex tinggi diurutkan
@@ -574,7 +587,11 @@ internal object YddConvert {
         val chunks: List<ChunkPlan>,
         // Bounds hasil tunggal (tanpa pecah) bila layout dikenal;
         // null bila bounds asli dipertahankan.
-        val singleBounds: FloatArray?
+        val singleBounds: FloatArray?,
+        // Duplikasi vertex sangat tinggi (rambut): jalur
+        // dedup-per-byte + BFS + pemadatan v0.7.28. Selain itu
+        // jalur terbukti v0.7.20 (v0.7.29).
+        val highDuplication: Boolean = false
     ) {
         val chunked: Boolean get() = chunks.isNotEmpty()
         // Ukuran struct geometry lama: bone id inline sesudah
@@ -946,6 +963,7 @@ internal object YddConvert {
             }
             val chunks = mutableListOf<ChunkPlan>()
             var singleBounds: FloatArray? = null
+            var highDuplication = false
             if (large) {
                 // Pecah per triangle berurutan: chunk ditutup bila
                 // triangle berikutnya melampaui batas vertex/index.
@@ -978,17 +996,31 @@ internal object YddConvert {
                 // hanya urutannya. Geometry duplikasi rendah
                 // (pakaian yang terbukti normal) urutannya tidak
                 // diubah.
+                val canonicalKeys = Array(vertexCount) {
+                    VertexKey(canonicalVertex(it))
+                }
                 val uniqueKeys = mutableListOf<VertexKey>()
                 val uniqueRepIds = mutableListOf<Int>()
                 val uniqueIdOf = HashMap<VertexKey, Int>()
-                val origUnique = IntArray(vertexCount)
+                var origUnique = IntArray(vertexCount)
                 for (orig in 0 until vertexCount) {
-                    val key = VertexKey(canonicalVertex(orig))
+                    val key = canonicalKeys[orig]
                     origUnique[orig] = uniqueIdOf.getOrPut(key) {
                         uniqueKeys.add(key)
                         uniqueRepIds.add(orig)
                         uniqueKeys.size - 1
                     }
+                }
+                highDuplication = uniqueKeys.size * 2 < vertexCount
+                if (!highDuplication) {
+                    // Jalur terbukti v0.7.20: dedup hanya per id
+                    // vertex asli, vertex byte-identik tidak
+                    // digabung, batas chunk seperti semula.
+                    uniqueKeys.clear()
+                    uniqueKeys.addAll(canonicalKeys)
+                    uniqueRepIds.clear()
+                    uniqueRepIds.addAll(0 until vertexCount)
+                    origUnique = IntArray(vertexCount) { it }
                 }
                 val triCount = indexCount / 3
                 val triUnique = Array(triCount) { t ->
@@ -999,7 +1031,7 @@ internal object YddConvert {
                     )
                 }
                 val triOrder: List<Int> =
-                    if (uniqueKeys.size * 2 < vertexCount) {
+                    if (highDuplication) {
                         val adjacency = Array(uniqueKeys.size) {
                             mutableListOf<Int>()
                         }
@@ -1088,7 +1120,7 @@ internal object YddConvert {
                 geomOff, vbOff, ibOff, stride, boneCount, boneIdsOff,
                 vertexCount, indexCount, vDataOff, vDataSize.toInt(),
                 iDataOff, iDataSize.toInt(), declOff, knownLayout,
-                chunks, singleBounds
+                chunks, singleBounds, highDuplication
             )
             geomPlans[geomOff] = plan
             return plan
@@ -1476,7 +1508,9 @@ internal object YddConvert {
                     chunkIbBlocks[chunk] = ibb
                     // Decl sendiri per chunk seperti uppr aman,
                     // tidak dipakai bersama antar geometry.
-                    chunkDeclBlocks[chunk] = reserve(0x20)
+                    chunkDeclBlocks[chunk] = reserve(
+                        if (plan.highDuplication) 0x20 else 16
+                    )
                 }
             } else {
                 val gb = reserve(geomSize)
@@ -2633,7 +2667,9 @@ internal object YddConvert {
         }
         fun mapRange(range: Range): Range =
             Range(mapOffset(range.start), mapOffset(range.end))
-        if (anyChunked) {
+        if (anyChunked &&
+            geomPlans.values.any { it.highDuplication }
+        ) {
             var guard = 0
             while (guard++ < 16) {
                 val cur = compactSys
