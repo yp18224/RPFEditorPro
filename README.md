@@ -98,14 +98,13 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.7.28 — konversi model `.ydd` dan tekstur `.ytd` PC ke Android
-dengan pilihan ON/OFF terpisah yang OFF saat aplikasi dibuka, Auto
-rebuild langsung ON, Menu pilihan, tema gelap/terang, dan cache
-otomatis bersih.
+v0.7.29 — tekstur mod celana termuat full, bug model memanjang di
+antara sepatu diperbaiki, konversi mod rambut tetap tampil sesuai
+tanpa crash saat ganti pemain.
 
 Panduan ON/OFF konversi `.ytd` dan `.ydd`: Import file mod tanpa
 aktifkan konversi. Jika mod gagal memuat/crash/terpotong gunakan
 file backup rpf yang belum di mod kemudian import mod dan aktifkan
 konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.28
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.29
