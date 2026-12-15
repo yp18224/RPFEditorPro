@@ -98,10 +98,10 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.7.31 — sesudah import mod selesai, hasil import tampil di tengah
-layar berisi nama file yang dikonversi, direplace, ditambah, dan
-dilewati. Teks status panjang di layar utama dihilangkan, tampilan
-lebih bersih.
+v0.7.31 — folder dan file di dalam RPF bisa diubah namanya
+dengan tekan lama, pilih Ubah nama folder/file (contoh x64
+menjadi android), isi tetap, dan auto rebuild langsung
+menyimpan.
 
 Panduan ON/OFF konversi `.ytd` dan `.ydd`: Import file mod tanpa
 aktifkan konversi. Jika mod gagal memuat/crash/terpotong gunakan
