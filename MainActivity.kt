@@ -206,7 +206,7 @@ internal object Lang {
         "Isi file XML" to "XML file contents",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.29" to "Version 0.7.29",
+        "Versi 0.7.30" to "Version 0.7.30",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -258,6 +258,8 @@ internal object Lang {
         "Konfirmasi batch file" to "Confirm file batch",
         "Pratinjau replace" to "Replace preview",
         "Pratinjau batch file" to "File batch preview",
+        "Hasil import mod" to "Mod import result",
+        "TUTUP HASIL IMPORT" to "CLOSE IMPORT RESULT",
         "LANJUT REPLACE" to "CONTINUE REPLACE",
         "Batch dibatalkan, tidak ada perubahan." to "Batch cancelled, no changes made.",
         "Batch dibatalkan." to "Batch cancelled.",
@@ -407,6 +409,20 @@ internal object Lang {
         " file, tambah baru " to " file(s), add ",
         " file, dilewati " to " new file(s), skipped ",
         "Dilewati:" to "Skipped:",
+        "Berhasil dikonversi" to "Converted successfully",
+        "Direplace" to "Replaced",
+        "Ditambah" to "Added",
+        "Folder dibuat" to "Folders created",
+        "Import selesai: " to "Import finished: ",
+        " dikonversi." to " converted.",
+        "Sudah tersimpan otomatis ke file RPF asli." to
+            "Saved automatically to the original RPF file.",
+        "Perubahan disiapkan. Tekan " to "Changes staged. Press ",
+        " untuk menyimpan ke file RPF asli." to
+            " to save to the original RPF file.",
+        "Tidak ada file yang diterapkan." to "No files were applied.",
+        "Auto rebuild gagal. Perubahan tetap disiapkan dan bisa disimpan manual." to
+            "Auto rebuild failed. Changes remain staged and can be saved manually.",
         " file .ytd dikonversi PC→Android (format DXT PC diubah ke ASTC Android)." to
             " .ytd file(s) converted PC→Android (PC DXT format changed to Android ASTC).",
         " dikonversi PC→Android (format DXT PC diubah ke ASTC Android)." to
@@ -826,7 +842,7 @@ internal object Lang {
     )
 }
 
-internal class TrTextView(context: Context) : TextView(context) {
+internal open class TrTextView(context: Context) : TextView(context) {
     private var rawText: CharSequence? = null
     private var rawDescription: CharSequence? = null
 
@@ -1346,9 +1362,17 @@ class MainActivity : ComponentActivity() {
     private var currentFolderPath = ""
     private var visibleEntryLimit = 200
     private var stagedReplacements = linkedMapOf<String, File>()
-    // Ringkasan batch terakhir, dipertahankan di pesan sukses
-    // auto rebuild agar tidak tertimpa (v0.7.29).
-    private var lastBatchSummary: String? = null
+    // Hasil import terakhir (v0.7.30): ditampilkan sebagai dialog
+    // di tengah layar sesudah auto rebuild selesai, bukan teks
+    // panjang di layar utama.
+    private data class ImportResult(
+        val converted: List<String>,
+        val replaced: List<String>,
+        val added: List<String>,
+        val skipped: List<String>,
+        val foldersCreated: List<String> = emptyList()
+    )
+    private var pendingImportResult: ImportResult? = null
     private var stagedAdditions = linkedMapOf<String, File>()
     private var stagedDeletions = linkedSetOf<String>()
     // Folder baru yang disiapkan (path penuh di level ini), boleh kosong.
@@ -1705,13 +1729,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.29"
+            text = "0.7.30"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
             background = roundedBg(Theme.c(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.7.29"
+            contentDescription = "Versi 0.7.30"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
@@ -1750,9 +1774,21 @@ class MainActivity : ComponentActivity() {
         ))
         main.addView(header)
 
-        info = TrTextView(this).apply {
-            text = "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit."
+        // Status di layar utama hanya untuk pesan penting singkat
+        // (mis. error). Ringkasan import tampil di dialog tengah,
+        // jadi teks status panjang tidak lagi memenuhi layar:
+        // teks kosong = elemen disembunyikan sepenuhnya.
+        info = object : TrTextView(this) {
+            override fun setText(text: CharSequence?, type: BufferType) {
+                super.setText(text, type)
+                visibility = if (text.isNullOrBlank()) View.GONE
+                    else View.VISIBLE
+            }
+        }.apply {
+            text = "Pilih arsip RPF7 untuk mulai."
             textSize = 12.5f
+            maxLines = 3
+            ellipsize = TextUtils.TruncateAt.END
             setTextColor(Theme.c(154, 163, 178))
             setPadding(0, dp(10), 0, dp(4))
         }
@@ -2380,7 +2416,7 @@ class MainActivity : ComponentActivity() {
                 selectedEntry = null
                 visibleEntryLimit = 200
                 clearSearch()
-                info.text = "Folder utama arsip."
+                info.text = ""
                 renderEntries()
                 renderActions()
             }
@@ -2396,7 +2432,7 @@ class MainActivity : ComponentActivity() {
                     selectedEntry = null
                     visibleEntryLimit = 200
                     clearSearch()
-                    info.text = "Folder dibuka: " + currentFolderPath
+                    info.text = ""
                     renderEntries()
                     renderActions()
                 }
@@ -3277,23 +3313,21 @@ class MainActivity : ComponentActivity() {
                     return@runOnUiThread
                 }
                 val stagedFile = converted.first
-                val note = if (converted.second) {
-                    " " + entry.name + " dikonversi PC→Android."
-                } else ""
                 val oldStaged = stagedReplacements.put(entry.displayPath, stagedFile)
                 if (oldStaged != null && oldStaged != stagedFile) oldStaged.delete()
                 stagedDeletions.remove(entry.displayPath)
-                if (autoRebuildEnabled) {
-                    info.text = "Replace diterima: ${entry.displayPath}.$note Auto rebuild dimulai…"
-                    if (converted.second) toast(note.trim())
-                    refreshStatus()
-                    renderEntries()
-                    renderActions()
-                    maybeAutoSave()
-                } else {
-                    refreshStatus()
-                    toast("Replace disiapkan: ${entry.displayPath}.$note Tekan " + saveLabel() + " untuk menerapkan.")
-                }
+                val result = ImportResult(
+                    converted = if (converted.second) listOf(entry.name)
+                        else emptyList(),
+                    replaced = listOf(entry.name),
+                    added = emptyList(),
+                    skipped = emptyList()
+                )
+                val needAutoSave = presentImportResult(result)
+                refreshStatus()
+                renderEntries()
+                renderActions()
+                if (needAutoSave) maybeAutoSave()
             }
         }
     }
@@ -3427,6 +3461,72 @@ class MainActivity : ComponentActivity() {
         return converted to true
     }
 
+    /** Dialog ringkasan hasil import di tengah layar (v0.7.30). */
+    private fun showImportResultDialog(result: ImportResult, footer: String) {
+        fun group(title: String, items: List<String>): String = buildString {
+            append("$title (${items.size})")
+            if (items.isEmpty()) append("\n  (tidak ada)")
+            else items.forEach { append("\n  • $it") }
+        }
+        val message = buildString {
+            append(group("✓ Berhasil dikonversi", result.converted))
+            append("\n\n")
+            append(group("⇄ Direplace", result.replaced))
+            append("\n\n")
+            append(group("＋ Ditambah", result.added))
+            if (result.foldersCreated.isNotEmpty()) {
+                append("\n\n")
+                append(group("▣ Folder dibuat", result.foldersCreated))
+            }
+            append("\n\n")
+            append(group("⚠ Dilewati", result.skipped))
+            append("\n\n$footer")
+        }
+        val body = TrTextView(this).apply {
+            text = message
+            textSize = 14f
+            setTextColor(Theme.c(242, 243, 247))
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        darkAlertBuilder()
+            .setTitle("Hasil import mod")
+            .setView(ScrollView(this).apply { addView(body) })
+            .setPositiveButton("TUTUP HASIL IMPORT", null)
+            .create().showDark()
+    }
+
+    /**
+     * Tampilkan hasil import: bila auto rebuild akan berjalan,
+     * dialog ditunda sampai tersimpan otomatis; bila manual atau
+     * tidak ada yang diterapkan, dialog langsung tampil.
+     * Mengembalikan true bila pemanggil perlu maybeAutoSave().
+     */
+    private fun presentImportResult(result: ImportResult): Boolean {
+        val applied = result.replaced.size + result.added.size +
+            result.foldersCreated.size
+        info.text = ""
+        return when {
+            applied > 0 && autoRebuildEnabled -> {
+                pendingImportResult = result
+                true
+            }
+            applied > 0 -> {
+                showImportResultDialog(
+                    result,
+                    "Perubahan disiapkan. Tekan " + saveLabel() +
+                        " untuk menyimpan ke file RPF asli."
+                )
+                false
+            }
+            else -> {
+                showImportResultDialog(
+                    result, "Tidak ada file yang diterapkan."
+                )
+                false
+            }
+        }
+    }
+
     private fun convertedNote(count: Int): String =
         if (count > 0) {
             " $count file dikonversi PC→Android."
@@ -3495,8 +3595,7 @@ class MainActivity : ComponentActivity() {
     private fun handlePickedAdditions(uris: List<Uri>, folder: String, forceRenameDialog: Boolean) {
         if (archive == null) return toast("Buka arsip terlebih dahulu.")
         val picked = uris.map { uri -> uri to cleanFileName(queryName(uri)) }
-        info.text = "Menyiapkan ${picked.size} file untuk ditambahkan ke " +
-            (if (folder.isEmpty()) "folder utama arsip" else folder) + "…"
+        info.text = ""
         showPrepareProgress("Menyiapkan file…", 0, picked.size)
         worker.execute {
             val candidates = mutableListOf<AddCandidate>()
@@ -3535,10 +3634,14 @@ class MainActivity : ComponentActivity() {
                 hideProgress()
                 when {
                     candidates.isEmpty() -> {
-                        val summary = "Tambah file selesai: 0 ditambahkan, 0 replace, ${rejected.size} ditolak." +
-                            if (rejected.isNotEmpty()) " " + rejected.joinToString(" ") else ""
-                        info.text = summary
-                        toast(summary)
+                        presentImportResult(
+                            ImportResult(
+                                converted = emptyList(),
+                                replaced = emptyList(),
+                                added = emptyList(),
+                                skipped = rejected
+                            )
+                        )
                         refreshStatus()
                         renderActions()
                     }
@@ -3625,7 +3728,7 @@ class MainActivity : ComponentActivity() {
                         })
             }
             if (needsCheck) {
-                info.text = "Memeriksa format file (konversi PC ke Android bila perlu)…"
+                info.text = ""
                 showPrepareProgress(
                     "Memeriksa dan mengonversi file…", 0, candidates.size
                 )
@@ -3740,23 +3843,23 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val appliedCount = added + replaced
-        val convertedCount = appliedByKey.values.count { it.candidate.convertedYtd }
-        val summary = "Tambah file selesai: $added ditambahkan, $replaced replace, ${rejected.size} ditolak." +
-            convertedNote(convertedCount) +
-            when {
-                rejected.isNotEmpty() -> " " + rejected.joinToString(" ")
-                autoRebuildEnabled && appliedCount > 0 -> " Auto rebuild dimulai…"
-                else -> " Tekan " + saveLabel() + " untuk menerapkan."
-            }
-        info.text = summary
-        toast(summary)
+        val appliedValues = appliedByKey.values.toList()
+        val result = ImportResult(
+            converted = appliedValues.filter { it.candidate.convertedYtd }
+                .map { it.candidate.originalName },
+            replaced = appliedValues.filter { it.isReplace }
+                .map { it.candidate.originalName },
+            added = appliedValues.filter { !it.isReplace }
+                .map { it.candidate.originalName },
+            skipped = rejected
+        )
+        val needAutoSave = presentImportResult(result)
         renderEntries()
         renderActions()
         refreshStatus()
         // Satu auto rebuild untuk seluruh batch; jika semua ditolak,
         // tidak ada auto rebuild.
-        if (appliedCount > 0) maybeAutoSave()
+        if (needAutoSave) maybeAutoSave()
     }
 
 
@@ -3801,7 +3904,7 @@ class MainActivity : ComponentActivity() {
         }
         val stagedAdditionPaths = stagedAdditions.keys.toList()
         val picked = uris.map { uri -> uri to cleanFileName(queryName(uri)) }
-        info.text = "Menyiapkan ${picked.size} file untuk replace/tambah banyak file…"
+        info.text = ""
         showPrepareProgress("Menyiapkan file…", 0, picked.size)
         worker.execute {
             val plan = mutableListOf<BatchPlanItem>()
@@ -3933,7 +4036,7 @@ class MainActivity : ComponentActivity() {
         if (plan.isEmpty()) {
             builder.setView(ScrollView(this).apply { addView(body) })
             builder.setPositiveButton("TUTUP", null)
-            info.text = "Batch selesai: 0 replace, 0 ditambah, ${skipped.size} dilewati."
+            info.text = ""
         } else {
             builder.setView(previewDialogView(
                 body, 340,
@@ -3948,7 +4051,7 @@ class MainActivity : ComponentActivity() {
             })
             builder.setNegativeButton("BATAL") { _, _ ->
                 plan.forEach { it.file.delete() }
-                info.text = "Batch dibatalkan, tidak ada perubahan."
+                info.text = ""
                 refreshStatus()
                 renderActions()
             }
@@ -4020,14 +4123,17 @@ class MainActivity : ComponentActivity() {
      * saat ini, lalu SATU kali auto rebuild (bila aktif) untuk semua file.
      */
     private fun applyBatchPlan(plan: List<BatchPlanItem>, skipped: List<String>) {
-        var replaced = 0
-        var added = 0
-        var folderClashes = 0
+        val replacedNames = mutableListOf<String>()
+        val addedNames = mutableListOf<String>()
+        val convertedNames = mutableListOf<String>()
+        val finalSkipped = skipped.toMutableList()
         for (item in plan) {
             // Nama file tidak boleh bentrok dengan folder baru staged.
             if (stagedNewFolders.any { it.equals(item.targetPath, ignoreCase = true) }) {
                 item.file.delete()
-                folderClashes++
+                finalSkipped.add(
+                    "${item.originalName} dilewati: nama sama dengan folder baru."
+                )
                 continue
             }
             // Replace membatalkan tanda hapus pada path tujuan.
@@ -4046,27 +4152,25 @@ class MainActivity : ComponentActivity() {
             if (oldReplacementKey != null) stagedReplacements.remove(oldReplacementKey)?.delete()
             if (item.isReplace) {
                 stagedReplacements[item.targetPath] = item.file
-                replaced++
+                replacedNames.add(item.originalName)
             } else {
                 stagedAdditions[item.targetPath] = item.file
-                added++
+                addedNames.add(item.originalName)
             }
+            if (item.convertedYtd) convertedNames.add(item.originalName)
         }
-        val applied = replaced + added
-        val summary = "Batch selesai: $replaced replace, $added ditambah, " +
-            "${skipped.size + folderClashes} dilewati." +
-            convertedNote(plan.count { it.convertedYtd }) + when {
-                applied == 0 -> ""
-                autoRebuildEnabled -> " Auto rebuild dimulai (satu kali untuk seluruh batch)…"
-                else -> " Tekan " + saveLabel() + " untuk menerapkan."
-            }
-        lastBatchSummary = summary
-        info.text = summary
-        toast(summary)
+        val needAutoSave = presentImportResult(
+            ImportResult(
+                converted = convertedNames,
+                replaced = replacedNames,
+                added = addedNames,
+                skipped = finalSkipped
+            )
+        )
         renderEntries()
         renderActions()
         refreshStatus()
-        if (applied > 0) maybeAutoSave()
+        if (needAutoSave) maybeAutoSave()
     }
 
     // ---------- TAMBAH FOLDER DARI PENYIMPANAN ----------
@@ -4109,7 +4213,7 @@ class MainActivity : ComponentActivity() {
             .map { it.lowercase(Locale.US) }.toSet()
         val stagedFolderKeys = stagedNewFolders
             .map { it.lowercase(Locale.US) }.toSet()
-        info.text = "Menyiapkan folder dari penyimpanan…"
+        info.text = ""
         showPrepareProgress("Menyiapkan folder dari penyimpanan…", 0, 0)
         worker.execute {
             val maxFiles = 2000
@@ -4411,12 +4515,11 @@ class MainActivity : ComponentActivity() {
             builder.setPositiveButton("TUTUP") { _, _ ->
                 plan.items.forEach { it.file.delete() }
             }
-            info.text = "Tambah folder selesai: 0 folder dibuat, 0 file baru, " +
-                "0 replace, ${plan.skipped.size} dilewati."
+            info.text = ""
         } else {
             builder.setNegativeButton("BATAL") { _, _ ->
                 plan.items.forEach { it.file.delete() }
-                info.text = "Tambah folder dibatalkan, tidak ada perubahan."
+                info.text = ""
                 refreshStatus()
                 renderActions()
             }
@@ -4450,20 +4553,23 @@ class MainActivity : ComponentActivity() {
         }
         stagedDeletions.removeAll(deletionsToCancel.toSet())
 
-        var foldersCreated = 0
+        val foldersCreatedNames = mutableListOf<String>()
         for (folder in plan.foldersToCreate) {
             if (stagedNewFolders.none { it.equals(folder, ignoreCase = true) }) {
                 stagedNewFolders.add(folder)
-                foldersCreated++
+                foldersCreatedNames.add(folder)
             }
         }
-        var replaced = 0
-        var added = 0
-        var folderClashes = 0
+        val replacedNames = mutableListOf<String>()
+        val addedNames = mutableListOf<String>()
+        val convertedNames = mutableListOf<String>()
+        val finalSkipped = plan.skipped.toMutableList()
         for (item in plan.items) {
             if (stagedNewFolders.any { it.equals(item.targetPath, ignoreCase = true) }) {
                 item.file.delete()
-                folderClashes++
+                finalSkipped.add(
+                    "${item.targetPath} dilewati: nama sama dengan folder baru."
+                )
                 continue
             }
             val oldAdditionKey = stagedAdditions.keys.firstOrNull {
@@ -4478,28 +4584,26 @@ class MainActivity : ComponentActivity() {
             }
             if (item.isReplace) {
                 stagedReplacements[item.targetPath] = item.file
-                replaced++
+                replacedNames.add(item.targetPath)
             } else {
                 stagedAdditions[item.targetPath] = item.file
-                added++
+                addedNames.add(item.targetPath)
             }
+            if (item.convertedYtd) convertedNames.add(item.targetPath)
         }
-        val applied = replaced + added + foldersCreated
-        val summary = "Tambah folder selesai: $foldersCreated folder dibuat, " +
-            "$added file baru, $replaced replace, " +
-            "${plan.skipped.size + folderClashes} dilewati." +
-            convertedNote(plan.items.count { it.convertedYtd }) + when {
-                applied == 0 -> ""
-                autoRebuildEnabled -> " Auto rebuild dimulai (satu kali untuk seluruh batch)…"
-                else -> " Tekan " + saveLabel() + " untuk menerapkan."
-            }
-        lastBatchSummary = summary
-        info.text = summary
-        toast(summary)
+        val needAutoSave = presentImportResult(
+            ImportResult(
+                converted = convertedNames,
+                replaced = replacedNames,
+                added = addedNames,
+                skipped = finalSkipped,
+                foldersCreated = foldersCreatedNames
+            )
+        )
         renderEntries()
         renderActions()
         refreshStatus()
-        if (applied > 0) maybeAutoSave()
+        if (needAutoSave) maybeAutoSave()
     }
 
     private fun inspect(uri: Uri) {
@@ -4538,7 +4642,7 @@ class MainActivity : ComponentActivity() {
                 val parsed = pfd.use { Rpf7Archive.parse(it, length) }
                 runOnUiThread {
                     archive = parsed
-                    info.text = "RPF7 berhasil dibaca • ${formatSize(length)} • ${parsed.entryCount} entry. Ketuk folder/arsip untuk membuka, tahan untuk menu."
+                    info.text = ""
                     renderEntries()
                     renderActions()
                     refreshStatus()
@@ -4820,7 +4924,7 @@ class MainActivity : ComponentActivity() {
                     visibleEntryLimit = 200
                     selectedEntry = null
                     clearSearch()
-                    info.text = "Folder dibuka: " + currentFolderPath
+                    info.text = ""
                     renderEntries()
                     renderActions()
                 }
@@ -5985,7 +6089,7 @@ class MainActivity : ComponentActivity() {
                     currentArchiveFile = file
                     selectedEntry = null
                     fileName.text = entry.name
-                    info.text = "Arsip di dalam dibuka • " + formatSize(file.length()) + " • " + parsed.entryCount + " entry. Ketuk folder untuk membuka, tahan file untuk menu."
+                    info.text = ""
                     renderEntries()
                     renderActions()
                     refreshStatus()
@@ -6466,6 +6570,14 @@ class MainActivity : ComponentActivity() {
                     toast("Auto rebuild nonaktif. Perubahan tetap disiapkan.")
                     renderActions()
                     refreshStatus()
+                    pendingImportResult?.let { result ->
+                        pendingImportResult = null
+                        showImportResultDialog(
+                            result,
+                            "Perubahan disiapkan. Tekan " + saveLabel() +
+                                " untuk menyimpan ke file RPF asli."
+                        )
+                    }
                 }
                 .setPositiveButton("AKTIFKAN & SIMPAN") { _, _ ->
                     autoConsentGiven = true
@@ -6548,7 +6660,7 @@ class MainActivity : ComponentActivity() {
         val activeSnapshot = activeCacheFiles()
 
         autoRebuildRunning = true
-        info.text = "Auto rebuild: memulai… Jangan tutup aplikasi."
+        info.text = ""
         showProgress("Auto rebuild: memulai…")
         renderActions()
 
@@ -6755,12 +6867,18 @@ class MainActivity : ComponentActivity() {
                     // yang sudah tersimpan.
                     oldNestedFiles.forEach { if (it != newCurrentFile) it.delete() }
                     stagedFiles.forEach { it.delete() }
-                    info.text = "Tersimpan otomatis • $topTitle • ${formatSize(finalSize)}" +
-                        (lastBatchSummary?.let { "\n$it" } ?: "")
+                    info.text = ""
                     toast("Tersimpan otomatis: $topTitle")
                     renderEntries()
                     renderActions()
                     refreshStatus()
+                    pendingImportResult?.let { result ->
+                        pendingImportResult = null
+                        showImportResultDialog(
+                            result,
+                            "Sudah tersimpan otomatis ke file RPF asli."
+                        )
+                    }
                 }
             } catch (e: Throwable) {
                 // Ekstrak nested untuk restore yang gagal tidak dipakai.
@@ -6806,15 +6924,27 @@ class MainActivity : ComponentActivity() {
                     renderEntries()
                     renderActions()
                     refreshStatus()
+                    pendingImportResult?.let { result ->
+                        pendingImportResult = null
+                        showImportResultDialog(
+                            result,
+                            "Auto rebuild gagal. Perubahan tetap disiapkan " +
+                                "dan bisa disimpan manual."
+                        )
+                    }
                 }
             }
         }
     }
 
     private fun refreshStatus() {
-        val count = stagedReplacements.size + stagedAdditions.size +
-            stagedDeletions.size + stagedNewFolders.size
-        info.text = "${info.text.toString().substringBefore("\nPerubahan:").substringBefore("\nChanges:")}\nPerubahan: $count (replace ${stagedReplacements.size}, add ${stagedAdditions.size}, delete ${stagedDeletions.size}, folder ${stagedNewFolders.size})"
+        // Baris "Perubahan: ..." tidak lagi ditampilkan di layar
+        // utama; hasil import ada di dialog tengah dan tanda
+        // DIUBAH/BARU/DIHAPUS tetap terlihat di daftar file.
+        val current = info.text.toString()
+            .substringBefore("\nPerubahan:")
+            .substringBefore("\nChanges:")
+        if (current != info.text.toString()) info.text = current
     }
 
     private fun queryName(uri: Uri): String {
