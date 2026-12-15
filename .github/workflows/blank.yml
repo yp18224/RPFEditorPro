@@ -27,16 +27,27 @@ jobs:
         run: |
           # Sumber v8 di root repo (MainActivity + semua modul .kt)
           test -f MainActivity.kt
-          test -f Rpf7Archive.kt
-          test -f Rpf7Write.kt
+          test -f RpfArchive.kt
+          test -f RpfWrite.kt
           test -f GtaCrypto.kt
           test -f MetaXml.kt
           test -f Ytd.kt
           test -f Pso.kt
           test -f RpfCrypto.kt
-          cp MainActivity.kt Rpf7Archive.kt Rpf7Write.kt GtaCrypto.kt MetaXml.kt Ytd.kt Pso.kt RpfCrypto.kt RPFEditorPro/app/src/main/java/com/yp/rpfeditor/
+          test -f AndroidManifest.xml
+          test -f ic_launcher_foreground.xml
+          test -f ic_launcher_background.xml
+          test -f ic_launcher.xml
+          test -f ic_launcher_round.xml
+          cp MainActivity.kt RpfArchive.kt RpfWrite.kt GtaCrypto.kt MetaXml.kt Ytd.kt Pso.kt RpfCrypto.kt RPFEditorPro/app/src/main/java/com/example/rpfeditor/
+          cp AndroidManifest.xml RPFEditorPro/app/src/main/AndroidManifest.xml
+          mkdir -p RPFEditorPro/app/src/main/res/drawable RPFEditorPro/app/src/main/res/mipmap-anydpi-v26
+          cp ic_launcher_foreground.xml RPFEditorPro/app/src/main/res/drawable/
+          cp ic_launcher_background.xml RPFEditorPro/app/src/main/res/drawable/
+          cp ic_launcher.xml RPFEditorPro/app/src/main/res/mipmap-anydpi-v26/
+          cp ic_launcher_round.xml RPFEditorPro/app/src/main/res/mipmap-anydpi-v26/
           echo "Source v8 diterapkan:"
-          ls -l RPFEditorPro/app/src/main/java/com/yp/rpfeditor/
+          ls -l RPFEditorPro/app/src/main/java/com/example/rpfeditor/
 
       - name: Set app version to 0.7.34 (versionCode 59)
         run: |
