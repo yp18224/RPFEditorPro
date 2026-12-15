@@ -98,7 +98,7 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.7.30 — sesudah import mod selesai, hasil import tampil di tengah
+v0.7.31 — sesudah import mod selesai, hasil import tampil di tengah
 layar berisi nama file yang dikonversi, direplace, ditambah, dan
 dilewati. Teks status panjang di layar utama dihilangkan, tampilan
 lebih bersih.
@@ -108,4 +108,4 @@ aktifkan konversi. Jika mod gagal memuat/crash/terpotong gunakan
 file backup rpf yang belum di mod kemudian import mod dan aktifkan
 konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.30
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.31
