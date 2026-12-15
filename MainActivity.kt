@@ -198,6 +198,10 @@ internal object Lang {
         "Nama folder" to "Folder name",
         "Folder baru" to "New folder",
         "Hapus folder baru" to "Remove new folder",
+        "Ubah nama folder" to "Rename folder",
+        "Ubah nama file" to "Rename file",
+        "Nama baru" to "New name",
+        "UBAH NAMA" to "RENAME",
         "← Batal" to "← Cancel",
         "Cari file…" to "Search files…",
         "Cari file di folder ini" to "Search files in this folder",
@@ -206,7 +210,7 @@ internal object Lang {
         "Isi file XML" to "XML file contents",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.30" to "Version 0.7.30",
+        "Versi 0.7.31" to "Version 0.7.31",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -1355,14 +1359,15 @@ class MainActivity : ComponentActivity() {
         val stagedReplacements: LinkedHashMap<String, File>,
         val stagedAdditions: LinkedHashMap<String, File>,
         val stagedDeletions: LinkedHashSet<String>,
-        val stagedNewFolders: LinkedHashSet<String>
+        val stagedNewFolders: LinkedHashSet<String>,
+        val stagedRenames: LinkedHashMap<String, String> = linkedMapOf()
     )
     private var currentParentEntryPath: String? = null
     private val archiveStack = mutableListOf<ArchiveLevel>()
     private var currentFolderPath = ""
     private var visibleEntryLimit = 200
     private var stagedReplacements = linkedMapOf<String, File>()
-    // Hasil import terakhir (v0.7.30): ditampilkan sebagai dialog
+    // Hasil import terakhir (v0.7.31): ditampilkan sebagai dialog
     // di tengah layar sesudah auto rebuild selesai, bukan teks
     // panjang di layar utama.
     private data class ImportResult(
@@ -1377,6 +1382,7 @@ class MainActivity : ComponentActivity() {
     private var stagedDeletions = linkedSetOf<String>()
     // Folder baru yang disiapkan (path penuh di level ini), boleh kosong.
     private var stagedNewFolders = linkedSetOf<String>()
+    private var stagedRenames = linkedMapOf<String, String>()
     private var pendingExtract: Rpf7Entry? = null
     private var pendingReplacement: Rpf7Entry? = null
     private var pendingAddFolder: String = ""
@@ -1420,6 +1426,7 @@ class MainActivity : ComponentActivity() {
             stagedAdditions.clear()
             stagedDeletions.clear()
             stagedNewFolders.clear()
+            stagedRenames.clear()
             inspect(uri)
         }
     }
@@ -1729,13 +1736,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.30"
+            text = "0.7.31"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
             background = roundedBg(Theme.c(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.7.30"
+            contentDescription = "Versi 0.7.31"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
@@ -2150,7 +2157,8 @@ class MainActivity : ComponentActivity() {
 
     private fun hasStagedChanges(): Boolean =
         stagedReplacements.isNotEmpty() || stagedAdditions.isNotEmpty() ||
-            stagedDeletions.isNotEmpty() || stagedNewFolders.isNotEmpty()
+            stagedDeletions.isNotEmpty() || stagedNewFolders.isNotEmpty() ||
+            stagedRenames.isNotEmpty()
 
     private fun saveLabel(): String =
         if (currentArchiveFile != null) "SIMPAN KE ARSIP INDUK"
@@ -2809,6 +2817,7 @@ class MainActivity : ComponentActivity() {
         stagedAdditions.clear()
         stagedDeletions.clear()
         stagedNewFolders.clear()
+            stagedRenames.clear()
         selectedEntry = null
         refreshStatus()
         renderEntries()
@@ -3461,7 +3470,7 @@ class MainActivity : ComponentActivity() {
         return converted to true
     }
 
-    /** Dialog ringkasan hasil import di tengah layar (v0.7.30). */
+    /** Dialog ringkasan hasil import di tengah layar (v0.7.31). */
     private fun showImportResultDialog(result: ImportResult, footer: String) {
         fun group(title: String, items: List<String>): String = buildString {
             append("$title (${items.size})")
@@ -4994,6 +5003,69 @@ class MainActivity : ComponentActivity() {
             .create().showDark()
     }
 
+    /** Ubah nama folder/file (v0.7.31): dialog input, validasi, staged rename. */
+    private fun showRenameDialog(entry: Rpf7Entry) {
+        if (blockedByAutoRebuild()) return
+        val input = EditText(this).apply {
+            setText(entry.name)
+            setSelection(entry.name.length)
+            hint = "Nama baru"
+            setTextColor(Theme.c(242, 243, 247))
+            setHintTextColor(Theme.c(139, 148, 167))
+        }
+        darkAlertBuilder()
+            .setTitle(if (entry.kind == RpfEntryKind.DIRECTORY) "Ubah nama folder" else "Ubah nama file")
+            .setMessage(entry.displayPath)
+            .setView(input)
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("UBAH NAMA") { _, _ ->
+                if (blockedByAutoRebuild()) return@setPositiveButton
+                val newName = input.text.toString().trim()
+                val parent = entry.displayPath.substringBeforeLast('/', "")
+                val newPath = if (parent.isEmpty()) newName else "$parent/$newName"
+                when {
+                    newName.isEmpty() -> toast("Nama tidak boleh kosong.")
+                    newName.contains('/') || newName.contains('\\') ||
+                        newName == "." || newName == ".." ->
+                        toast("Nama tidak boleh berisi / atau \\.")
+                    newName == entry.name -> toast("Nama sama dengan nama lama.")
+                    archive?.entries?.any {
+                        it.index != 0 && it.displayPath != entry.displayPath &&
+                            it.displayPath.equals(newPath, ignoreCase = true)
+                    } == true ||
+                    stagedAdditions.keys.any { it.equals(newPath, ignoreCase = true) } ||
+                    stagedNewFolders.any { it.equals(newPath, ignoreCase = true) } ->
+                        toast("Nama sudah dipakai folder/file lain di folder yang sama.")
+                    else -> {
+                        // Rename berulang: kunci tetap path asli.
+                        val originalKey = stagedRenames.entries.firstOrNull {
+                            val p = it.key.substringBeforeLast('/', "")
+                            (if (p.isEmpty()) it.value else "$p/${it.value}") == entry.displayPath
+                        }?.key ?: entry.displayPath
+                        stagedRenames[originalKey] = newName
+                        // Path staged/current di bawah folder ini ikut nama baru.
+                        fun remap(path: String): String = when {
+                            path == entry.displayPath -> newPath
+                            path.startsWith(entry.displayPath + "/") ->
+                                newPath + path.removePrefix(entry.displayPath)
+                            else -> path
+                        }
+                        stagedReplacements = LinkedHashMap(stagedReplacements.mapKeys { remap(it.key) })
+                        stagedAdditions = LinkedHashMap(stagedAdditions.mapKeys { remap(it.key) })
+                        stagedDeletions = LinkedHashSet(stagedDeletions.map { remap(it) })
+                        stagedNewFolders = LinkedHashSet(stagedNewFolders.map { remap(it) })
+                        currentFolderPath = remap(currentFolderPath)
+                        info.text = "Nama diubah: ${entry.displayPath} menjadi $newPath"
+                        toast("Nama diubah menjadi $newName")
+                        refreshStatus()
+                        renderEntries()
+                        renderActions()
+                        maybeAutoSave()
+                    }
+                }
+            }.create().showDark()
+    }
+
     private fun showEntryOperations(entry: Rpf7Entry) {
         if (blockedByAutoRebuild()) return
         data class MenuAction(val icon: String, val label: String, val danger: Boolean, val action: () -> Unit)
@@ -5038,6 +5110,9 @@ class MainActivity : ComponentActivity() {
             })
         }
         if (entry.index != 0) {
+            options.add(MenuAction("✎", if (entry.kind == RpfEntryKind.DIRECTORY) "Ubah nama folder" else "Ubah nama file", false) {
+                showRenameDialog(entry)
+            })
             options.add(MenuAction("🗑", "Hapus file / folder", true) {
                 darkAlertBuilder()
                     .setTitle("Hapus " + entry.name + "?")
@@ -6074,7 +6149,8 @@ class MainActivity : ComponentActivity() {
                             stagedReplacements = LinkedHashMap(stagedReplacements),
                             stagedAdditions = LinkedHashMap(stagedAdditions),
                             stagedDeletions = LinkedHashSet(stagedDeletions),
-                            stagedNewFolders = LinkedHashSet(stagedNewFolders)
+                            stagedNewFolders = LinkedHashSet(stagedNewFolders),
+                            stagedRenames = LinkedHashMap(stagedRenames)
                         )
                     )
                     currentParentEntryPath = entry.displayPath
@@ -6082,6 +6158,7 @@ class MainActivity : ComponentActivity() {
                     stagedAdditions = linkedMapOf()
                     stagedDeletions = linkedSetOf()
                     stagedNewFolders = linkedSetOf()
+                    stagedRenames = linkedMapOf()
                     currentFolderPath = ""
                     visibleEntryLimit = 200
                     clearSearch()
@@ -6157,6 +6234,7 @@ class MainActivity : ComponentActivity() {
         stagedAdditions = LinkedHashMap(parent.stagedAdditions)
         stagedDeletions = LinkedHashSet(parent.stagedDeletions)
         stagedNewFolders = LinkedHashSet(parent.stagedNewFolders)
+        stagedRenames = LinkedHashMap(parent.stagedRenames)
         if (rebuiltNested != null && parentEntryPath != null) {
             val old = stagedReplacements.put(parentEntryPath, rebuiltNested)
             if (old != null && old != rebuiltNested) old.delete()
@@ -6210,7 +6288,7 @@ class MainActivity : ComponentActivity() {
                         Rpf7Writer.rebuild(
                             src, parsed, dst,
                             replacementsSnapshot, additionsSnapshot, deletionsSnapshot,
-                            newFoldersSnapshot
+                            newFoldersSnapshot, LinkedHashMap(stagedRenames)
                         )
                     }
                 }
@@ -6403,7 +6481,7 @@ class MainActivity : ComponentActivity() {
                     ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE)
                 val result = input.use { src ->
                     output.use { dst ->
-                        Rpf7Writer.rebuild(src, parsed, dst, replacementsSnapshot, additionsSnapshot, deletionsSnapshot, newFoldersSnapshot)
+                        Rpf7Writer.rebuild(src, parsed, dst, replacementsSnapshot, additionsSnapshot, deletionsSnapshot, newFoldersSnapshot, LinkedHashMap(stagedRenames))
                     }
                 }
                 writeStarted = true
@@ -6427,6 +6505,7 @@ class MainActivity : ComponentActivity() {
                     stagedAdditions.clear()
                     stagedDeletions.clear()
                     stagedNewFolders.clear()
+            stagedRenames.clear()
                     if (reparsed != null) archive = reparsed
                     selectedEntry = null
                     currentFolderPath = ""
@@ -6478,7 +6557,7 @@ class MainActivity : ComponentActivity() {
                     ?: throw IllegalStateException("Tujuan tidak mendukung akses tulis acak.")
                 val result = input.use { src ->
                     output.use { dst ->
-                        Rpf7Writer.rebuild(src, parsed, dst, stagedReplacements, stagedAdditions, stagedDeletions, LinkedHashSet(stagedNewFolders))
+                        Rpf7Writer.rebuild(src, parsed, dst, stagedReplacements, stagedAdditions, stagedDeletions, LinkedHashSet(stagedNewFolders), LinkedHashMap(stagedRenames))
                     }
                 }
                 runOnUiThread {
@@ -6507,7 +6586,7 @@ class MainActivity : ComponentActivity() {
             it.stagedReplacements.isNotEmpty() ||
                 it.stagedAdditions.isNotEmpty() ||
                 it.stagedDeletions.isNotEmpty() ||
-                it.stagedNewFolders.isNotEmpty()
+                it.stagedNewFolders.isNotEmpty() || it.stagedRenames.isNotEmpty()
         }
 
     private fun toggleAutoRebuild(checked: Boolean) {
@@ -6601,7 +6680,8 @@ class MainActivity : ComponentActivity() {
         val replacements: LinkedHashMap<String, File>,
         val additions: LinkedHashMap<String, File>,
         val deletions: LinkedHashSet<String>,
-        val newFolders: LinkedHashSet<String>
+        val newFolders: LinkedHashSet<String>,
+        val renames: LinkedHashMap<String, String> = linkedMapOf()
     )
 
     /**
@@ -6632,7 +6712,8 @@ class MainActivity : ComponentActivity() {
                     replacements = LinkedHashMap(level.stagedReplacements),
                     additions = LinkedHashMap(level.stagedAdditions),
                     deletions = LinkedHashSet(level.stagedDeletions),
-                    newFolders = LinkedHashSet(level.stagedNewFolders)
+                    newFolders = LinkedHashSet(level.stagedNewFolders),
+                    renames = LinkedHashMap(level.stagedRenames)
                 )
             )
         }
@@ -6646,7 +6727,8 @@ class MainActivity : ComponentActivity() {
                 replacements = LinkedHashMap(stagedReplacements),
                 additions = LinkedHashMap(stagedAdditions),
                 deletions = LinkedHashSet(stagedDeletions),
-                newFolders = LinkedHashSet(stagedNewFolders)
+                newFolders = LinkedHashSet(stagedNewFolders),
+                renames = LinkedHashMap(stagedRenames)
             )
         )
         val topTitle = levels.first().title
@@ -6725,7 +6807,7 @@ class MainActivity : ComponentActivity() {
                             Rpf7Writer.rebuild(
                                 src, level.archive, dst,
                                 replacements, additions, deletions,
-                                LinkedHashSet(level.newFolders)
+                                LinkedHashSet(level.newFolders), LinkedHashMap(level.renames)
                             )
                         }
                     }

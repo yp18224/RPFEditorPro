@@ -80,7 +80,8 @@ object Rpf7Writer {
         replacements: Map<String, File>,
         additions: Map<String, File>,
         deletions: Set<String>,
-        newFolders: Set<String> = emptySet()
+        newFolders: Set<String> = emptySet(),
+        renames: Map<String, String> = emptyMap()
     ): Result {
         require(sourceArchive.encryptionTag == 0L || sourceArchive.encryptionTag == 0x4E45504FL) {
             "Writer hanya mendukung TOC NONE/OPEN."
@@ -90,9 +91,32 @@ object Rpf7Writer {
         val originalDirs = sourceArchive.entries.filter { it.kind == RpfEntryKind.DIRECTORY && it.displayPath.isNotEmpty() }
         val originalFilePaths = originalFiles.map { it.displayPath }.toSet()
         val originalPaths = originalFilePaths + originalDirs.map { it.displayPath }
-        require(replacements.keys.all { it in originalFilePaths }) {
-            "Replace hanya boleh menunjuk file yang ada."
+        // Rename folder/file: path asli -> nama baru (satu segmen).
+        for ((oldPath, newName) in renames) {
+            require(oldPath in originalPaths) { "Rename menunjuk path yang tidak ada: $oldPath" }
+            require(newName.isNotBlank() && !newName.contains('/') && !newName.contains('\\') &&
+                newName != "." && newName != "..") { "Nama baru tidak valid: $newName" }
         }
+        fun effectivePath(path: String): String {
+            var result = path
+            // Terapkan rename dari yang terpanjang (paling dalam) dulu.
+            for ((oldPath, newName) in renames.entries.sortedByDescending { it.key.length }) {
+                if (result == oldPath || result.startsWith("$oldPath/")) {
+                    val parent = oldPath.substringBeforeLast('/', "")
+                    val newPath = if (parent.isEmpty()) newName else "$parent/$newName"
+                    result = newPath + result.removePrefix(oldPath)
+                }
+            }
+            return result
+        }
+        // Bentrok nama saudara setelah rename ditolak.
+        val effectivePaths = originalPaths.map { effectivePath(it).lowercase() }
+        require(effectivePaths.size == effectivePaths.toSet().size) {
+            "Nama baru bentrok dengan folder/file lain di folder yang sama."
+        }
+        require(replacements.keys.all { k ->
+            k in originalFilePaths || originalFilePaths.any { effectivePath(it) == k }
+        }) { "Replace hanya boleh menunjuk file yang ada." }
         val encryptedPaths = originalFiles.filter { it.encrypted }.map { it.displayPath }.toSet()
         require(replacements.keys.none { it in encryptedPaths }) {
             "Entry terenkripsi tidak dapat di-replace. Payload terenkripsi hanya " +
@@ -105,7 +129,7 @@ object Rpf7Writer {
             "Arsip berisi resource terenkripsi >=16MB yang ukurannya tidak dapat " +
                 "dipertahankan dengan aman saat rebuild. Hapus entry itu atau gunakan arsip lain."
         }
-        require(deletions.all { it in originalPaths }) { "Delete menunjuk path yang tidak ada." }
+        require(deletions.all { d -> d in originalPaths || originalPaths.any { effectivePath(it) == d } }) { "Delete menunjuk path yang tidak ada." }
         require(replacements.keys.intersect(deletions).isEmpty()) { "Path tidak boleh di-replace dan di-delete sekaligus." }
 
         val root = Node("", "", true, null, null)
@@ -142,8 +166,9 @@ object Rpf7Writer {
 
         // Reconstruct directory nodes from the parsed paths.
         for (entry in originalDirs.sortedBy { it.displayPath.count { ch -> ch == '/' } }) {
-            val path = entry.displayPath
-            if (deletions.any { path == it || path.startsWith("$it/") }) continue
+            val path = effectivePath(entry.displayPath)
+            if (deletions.any { path == it || path.startsWith("$it/") ||
+                entry.displayPath == it || entry.displayPath.startsWith("$it/") }) continue
             val parent = path.substringBeforeLast('/', "")
             val name = path.substringAfterLast('/')
             val parentNode = dirs[parent] ?: throw IllegalArgumentException("Parent folder hilang: $parent")
@@ -153,12 +178,14 @@ object Rpf7Writer {
         }
 
         for (entry in originalFiles) {
-            val path = entry.displayPath
-            if (deletions.any { path == it || path.startsWith("$it/") }) continue
+            val path = effectivePath(entry.displayPath)
+            if (deletions.any { path == it || path.startsWith("$it/") ||
+                entry.displayPath == it || entry.displayPath.startsWith("$it/") }) continue
             val parent = path.substringBeforeLast('/', "")
             val name = path.substringAfterLast('/')
             val parentNode = dirs[parent] ?: throw IllegalArgumentException("Parent folder hilang: $parent")
-            parentNode.children.add(Node(name, path, false, entry, replacements[path]))
+            parentNode.children.add(Node(name, path, false, entry,
+                replacements[path] ?: replacements[entry.displayPath]))
         }
 
         // Folder baru eksplisit (boleh kosong): dibuat sebagai directory
@@ -182,7 +209,7 @@ object Rpf7Writer {
                 "Folder baru berada di dalam folder yang dihapus: $path"
             }
             val existing = sourceArchive.entries.firstOrNull {
-                it.index != 0 && it.displayPath.equals(path, ignoreCase = true)
+                it.index != 0 && effectivePath(it.displayPath).equals(path, ignoreCase = true)
             }
             require(existing == null || deletions.any { it.equals(path, ignoreCase = true) }) {
                 if (existing?.kind == RpfEntryKind.DIRECTORY) "Folder sudah ada: $path"
@@ -202,7 +229,7 @@ object Rpf7Writer {
             }
             val name = path.substringAfterLast('/')
             require(name.isNotBlank()) { "Nama file tambahan kosong: $path" }
-            require(path !in originalPaths || deletions.any { path == it || path.startsWith("$it/") }) {
+            require(originalPaths.none { effectivePath(it).equals(path, ignoreCase = true) } || deletions.any { path == it || path.startsWith("$it/") }) {
                 "Path sudah ada: $path"
             }
             // Folder tujuan baru dibuat otomatis, termasuk bersarang.
@@ -240,7 +267,7 @@ object Rpf7Writer {
             }
             collect(root)
             for (entry in sourceArchive.entries) {
-                val node = byPath[entry.displayPath] ?: continue
+                val node = byPath[effectivePath(entry.displayPath)] ?: byPath[entry.displayPath] ?: continue
                 if (node !in flat) flat.add(node)
             }
             if (root !in flat) flat.add(0, root)
