@@ -117,11 +117,13 @@ object Rpf7Writer {
         require(replacements.keys.all { k ->
             k in originalFilePaths || originalFilePaths.any { effectivePath(it) == k }
         }) { "Replace hanya boleh menunjuk file yang ada." }
-        val encryptedPaths = originalFiles.filter { it.encrypted }.map { it.displayPath }.toSet()
-        require(replacements.keys.none { it in encryptedPaths }) {
-            "Entry terenkripsi tidak dapat di-replace. Payload terenkripsi hanya " +
-                "dipertahankan apa adanya bila tidak diubah."
-        }
+        // v0.7.34: entry binary terenkripsi boleh di-replace/diedit.
+        // Hasilnya disimpan sebagai entry TIDAK terenkripsi
+        // (encryptionType=0) di arsip OPEN/NONE yang sama, cara yang
+        // sama seperti mod OPEN dan diterima game. Entry terenkripsi
+        // yang tidak diubah tetap dipertahankan byte-for-byte.
+        // Resource terenkripsi tetap tidak boleh di-replace karena
+        // flag enkripsinya menyatu dengan flags RSC7.
         require(originalFiles.none {
             it.encrypted && it.kind == RpfEntryKind.RESOURCE && it.storedSize >= MAX_U24 &&
                 deletions.none { d -> it.displayPath == d || it.displayPath.startsWith("$d/") }
@@ -252,65 +254,32 @@ object Rpf7Writer {
             parentNode.children.add(node)
         }
 
-        // v0.7.2: pertahankan urutan entry TOC persis seperti arsip
-        // sumber. Mengurut ulang anak folder (folder dulu, lalu nama)
-        // mengubah struktur yang diharapkan game untuk arsip tertentu
-        // (kasus ped_sp_overlay_txds.rpf: replace satu file dengan
-        // isinya sendiri membuat semua tato hilang). Tanpa tambah/
-        // hapus/folder baru, urutan flat = urutan entry asli.
+        // v0.7.32: anak tiap direktori WAJIB terurut alfabetis murni
+        // (case-insensitive, folder dan file campur menurut nama).
+        // Game mencari entry dengan asumsi urutan alfabetis ini
+        // (binary search): rename x64 -> android di tempat membuat
+        // root tidak alfabetis (content.xml, data, setup2.xml,
+        // android) sehingga android/vehicles.rpf tidak ditemukan
+        // game walau ada. Ini BUKAN pengurutan folder-dulu v0.7.2
+        // yang menghilangkan tato; arsip RAGE valid memang sudah
+        // alfabetis, jadi replace saja pada arsip valid tidak
+        // mengubah urutan dan hasil rebuild tetap byte-identik
+        // (terbukti fixture ped_sp_overlay_txds).
+        // Breadth-first flattening keeps every directory's direct
+        // children contiguous.
         val flat = mutableListOf<Node>()
-        if (additions.isEmpty() && deletions.isEmpty() && newFolders.isEmpty()) {
-            val byPath = HashMap<String, Node>()
-            fun collect(node: Node) {
-                byPath[node.path] = node
-                node.children.forEach(::collect)
-            }
-            collect(root)
-            for (entry in sourceArchive.entries) {
-                val node = byPath[effectivePath(entry.displayPath)] ?: byPath[entry.displayPath] ?: continue
-                if (node !in flat) flat.add(node)
-            }
-            if (root !in flat) flat.add(0, root)
-            // firstChild/childCount dari posisi anak di flat asli.
-            // v0.7.6: anak di pohon rekonstruksi tidak berurutan TOC
-            // (folder dibuat sebelum file), jadi children.first()
-            // bukan anak berindeks terkecil. Memakai posisinya membuat
-            // rentang child bergeser dan tumpang tindih dengan rentang
-            // folder lain -> parse hasil rebuild gagal "Struktur
-            // direktori berulang atau siklik" (kasus hapus folder di
-            // arsip nested: rebuild induk replace-saja ikut gagal).
-            // Pakai indeks terkecil anak; anak asli memang kontigu
-            // menurut format RPF7.
-            val flatIndex = java.util.IdentityHashMap<Node, Int>()
-            flat.forEachIndexed { index, node -> flatIndex[node] = index }
-            for (node in flat) {
-                if (!node.directory) continue
-                if (node.children.isEmpty()) {
-                    node.firstChild = 0
-                    node.childCount = 0
-                } else {
-                    node.children.sortBy { it.originalIndex }
-                    node.firstChild = node.children.minOf { flatIndex.getValue(it) }
-                    node.childCount = node.children.size
-                }
-            }
-        } else {
-            // Breadth-first flattening keeps every directory's direct
-            // children contiguous; anak lama urutan aslinya, anak baru
-            // sesudahnya menurut nama.
-            val queue = ArrayDeque<Node>()
-            flat.add(root)
-            queue.add(root)
-            while (queue.isNotEmpty()) {
-                val dir = queue.removeFirst()
-                dir.children.sortWith(
-                    compareBy<Node>({ it.originalIndex }, { it.name.lowercase() })
-                )
-                dir.firstChild = flat.size
-                dir.childCount = dir.children.size
-                flat.addAll(dir.children)
-                dir.children.filter { it.directory }.forEach(queue::addLast)
-            }
+        val queue = ArrayDeque<Node>()
+        flat.add(root)
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val dir = queue.removeFirst()
+            dir.children.sortWith(
+                compareBy<Node>({ it.name.lowercase() }, { it.originalIndex })
+            )
+            dir.firstChild = if (dir.children.isEmpty()) 0 else flat.size
+            dir.childCount = dir.children.size
+            flat.addAll(dir.children)
+            dir.children.filter { it.directory }.forEach(queue::addLast)
         }
         require(flat.size <= 1_000_000) { "Jumlah entry melewati batas aman." }
 
@@ -387,6 +356,7 @@ object Rpf7Writer {
             val old = node.original
             val replacement = node.replacement
             if (replacement != null) {
+      node.encryptionType = 0L
       require(replacement.isFile) { "File staged tidak ditemukan: ${node.path}" }
       if (node.resource) {
           val header = readResourceHeader(replacement, node.path)

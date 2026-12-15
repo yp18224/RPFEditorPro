@@ -210,7 +210,7 @@ internal object Lang {
         "Isi file XML" to "XML file contents",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.31" to "Version 0.7.31",
+        "Versi 0.7.34" to "Version 0.7.34",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -239,6 +239,12 @@ internal object Lang {
         "☾ Tema gelap" to "☾ Dark theme",
         "Menu pilihan" to "Options",
         "Bersihkan cache" to "Clear cache",
+        "Entry terenkripsi AES" to "AES-encrypted entries",
+        "Impor kunci AES RPF" to "Import RPF AES key",
+        "Kunci AES sudah diimpor. Entry terenkripsi AES bisa dibuka, diekstrak, dan diedit." to
+            "AES key imported. AES-encrypted entries can be opened, extracted, and edited.",
+        "Kunci AES belum diimpor. Entry terenkripsi hanya bisa dibuka bila datanya sudah plaintext. Impor kunci dari instalasimu sendiri untuk dekripsi AES." to
+            "No AES key imported. Encrypted entries only open if their data is already plaintext. Import the key from your own installation for AES decryption.",
         "Cache file sementara: " to "Temporary file cache: ",
         "Cache dibersihkan, bebas " to "Cache cleared, freed ",
         "File sementara dan pemulihan lama dihapus. Arsip asli dan cadangan tidak disentuh." to
@@ -1327,6 +1333,7 @@ class MainActivity : ComponentActivity() {
     private var editorStagedPath: String? = null
     private var editorOriginalText: String = ""
     private var editorDecoded: XmlDecoded? = null
+    private var editorPso: Pso.Document? = null
     private lateinit var ytdContainer: LinearLayout
     private lateinit var ytdTitle: TextView
     private lateinit var ytdPath: TextView
@@ -1589,9 +1596,41 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val chooseAesKey =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) importAesKey(uri)
+        }
+
+    private fun aesKeyFile(): File = File(filesDir, "rpf-aes-key.bin")
+
+    private fun loadAesKey() {
+        try {
+            val f = aesKeyFile()
+            if (f.isFile) RpfCrypto.aesKey = RpfCrypto.parseKeyFile(f.readBytes())
+        } catch (_: Throwable) { RpfCrypto.aesKey = null }
+    }
+
+    private fun importAesKey(uri: Uri) {
+        worker.execute {
+            try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("File kunci tidak dapat dibuka.")
+                val key = RpfCrypto.parseKeyFile(bytes)
+                    ?: throw IllegalStateException(
+                        "File kunci tidak valid. Isinya harus 32 byte mentah atau teks hex 64 karakter.")
+                aesKeyFile().writeBytes(key)
+                RpfCrypto.aesKey = key
+                runOnUiThread { toast("Kunci AES RPF tersimpan. Entry terenkripsi AES sekarang bisa dibuka.") }
+            } catch (e: Throwable) {
+                runOnUiThread { toast(describeError("Impor kunci AES gagal", e)) }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         installCrashHandler()
+        loadAesKey()
         // v0.7.24 permintaan Yudha: setiap aplikasi dibuka, saklar
         // konversi .ytd dan .ydd mati, saklar auto rebuild aktif.
         // Pengguna bisa menyalakan konversi manual selama sesi ini
@@ -1736,13 +1775,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.31"
+            text = "0.7.34"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
             background = roundedBg(Theme.c(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.7.31"
+            contentDescription = "Versi 0.7.34"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
@@ -3031,6 +3070,28 @@ class MainActivity : ComponentActivity() {
         ), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(8) })
+        // Kunci AES RPF (v0.7.34): tidak dibundel, pengguna mengimpor
+        // dari instalasinya sendiri untuk membuka entry terenkripsi.
+        container.addView(TrTextView(this).apply {
+            text = "Entry terenkripsi AES"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+            setPadding(0, dp(16), 0, dp(4))
+        })
+        container.addView(TrTextView(this).apply {
+            text = if (RpfCrypto.hasKey())
+                "Kunci AES sudah diimpor. Entry terenkripsi AES bisa dibuka, diekstrak, dan diedit."
+            else
+                "Kunci AES belum diimpor. Entry terenkripsi hanya bisa dibuka bila datanya sudah plaintext. Impor kunci dari instalasimu sendiri untuk dekripsi AES."
+            textSize = 12f
+            setTextColor(Theme.c(139, 148, 167))
+        })
+        container.addView(makeButton("Impor kunci AES RPF", accent = false) {
+            chooseAesKey.launch(arrayOf("*/*"))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
         // Ukuran cache + tombol bersihkan (v0.7.16).
         val cacheText = TrTextView(this).apply {
             text = "Cache file sementara: " + formatSize(cacheSizeBytes())
@@ -3809,8 +3870,8 @@ class MainActivity : ComponentActivity() {
                 candidate.file.delete()
                 continue
             }
-            if (existing != null && existing.encrypted) {
-                rejected.add("${candidate.originalName} ditolak: ${existing.displayPath} terenkripsi, replace belum didukung.")
+            if (existing != null && existing.encrypted && existing.kind == RpfEntryKind.RESOURCE) {
+                rejected.add("${candidate.originalName} ditolak: ${existing.displayPath} resource terenkripsi, replace belum didukung.")
                 candidate.file.delete()
                 continue
             }
@@ -3905,7 +3966,7 @@ class MainActivity : ComponentActivity() {
                 name = entry.name,
                 displayPath = entry.displayPath,
                 isDirectory = entry.kind == RpfEntryKind.DIRECTORY,
-                encrypted = entry.encrypted,
+                encrypted = entry.encrypted && entry.kind == RpfEntryKind.RESOURCE,
                 markedDeleted = stagedDeletions.any {
                     it.equals(entry.displayPath, ignoreCase = true)
                 }
@@ -4364,10 +4425,10 @@ class MainActivity : ComponentActivity() {
                                     )
                                     continue
                                 }
-                                if (existing != null && existing.encrypted) {
+                                if (existing != null && existing.encrypted && existing.kind == RpfEntryKind.RESOURCE) {
                                     skipped.add(
                                         "$name dilewati: ${existing.displayPath} " +
-                                            "terenkripsi, replace belum didukung."
+                                            "resource terenkripsi, replace belum didukung."
                                     )
                                     continue
                                 }
@@ -4819,7 +4880,7 @@ class MainActivity : ComponentActivity() {
         val isNew = stagedPath != null && !isStagedFolder
         val isRpf = kind == RpfEntryKind.BINARY &&
             name.lowercase(Locale.US).endsWith(".rpf")
-        val isXml = kind == RpfEntryKind.BINARY && isXmlName(name)
+        val isXml = (kind == RpfEntryKind.BINARY || kind == RpfEntryKind.RESOURCE) && isXmlName(name)
         val isYtd = name.lowercase(Locale.US).endsWith(".ytd") &&
             (kind == RpfEntryKind.RESOURCE || isNew)
         val selected = entry != null && selectedEntry?.index == entry.index
@@ -5073,8 +5134,8 @@ class MainActivity : ComponentActivity() {
         if (entry.kind == RpfEntryKind.BINARY && entry.name.lowercase(Locale.US).endsWith(".rpf")) {
             options.add(MenuAction("⬣", "Buka arsip RPF di dalam", false) { openNestedArchive(entry) })
         }
-        if (entry.kind == RpfEntryKind.BINARY && isXmlName(entry.name)) {
-            options.add(MenuAction("</>", "Edit XML", false) {
+        if ((entry.kind == RpfEntryKind.BINARY || entry.kind == RpfEntryKind.RESOURCE) && isXmlName(entry.name)) {
+            options.add(MenuAction("</>", "Edit XML / PSO", false) {
                 openXmlEditor(entry, null)
             })
         }
@@ -5085,13 +5146,13 @@ class MainActivity : ComponentActivity() {
         }
         if (entry.kind == RpfEntryKind.BINARY || entry.kind == RpfEntryKind.RESOURCE) {
             options.add(MenuAction("⇩", if (entry.kind == RpfEntryKind.RESOURCE) "Ekstrak resource" else "Ekstrak file", false) {
-                if (entry.encrypted) toast("Entry terenkripsi belum didukung.")
+                if (entry.encrypted && entry.kind == RpfEntryKind.RESOURCE) toast("Resource terenkripsi belum didukung.")
                 else { pendingExtract = entry; saveExtracted.launch(entry.name) }
             })
             // Replace tersedia di semua level, termasuk di dalam nested
             // RPF seperti streamedpeds_players.rpf (.ydd/.ytd/.ymt/.yft).
             options.add(MenuAction("⇄", if (entry.kind == RpfEntryKind.RESOURCE) "Ganti / Replace resource" else "Ganti / Replace file", false) {
-                if (entry.encrypted) toast("Resource terenkripsi belum didukung.")
+                if (entry.encrypted && entry.kind == RpfEntryKind.RESOURCE) toast("Resource terenkripsi belum didukung.")
                 else { pendingReplacement = entry; chooseReplacement.launch(arrayOf("*/*")) }
             })
         }
@@ -5249,8 +5310,8 @@ class MainActivity : ComponentActivity() {
         if (blockedByAutoRebuild()) return
         val displayPath = entry?.displayPath ?: stagedPath ?: return
         val name = entry?.name ?: displayPath.substringAfterLast('/')
-        if (entry != null && entry.encrypted) {
-            return toast("Entry terenkripsi belum didukung.")
+        if (entry != null && entry.encrypted && entry.kind == RpfEntryKind.RESOURCE) {
+            return toast("Resource terenkripsi belum didukung.")
         }
         if (stagedDeletions.any {
                 displayPath == it || displayPath.startsWith("$it/")
@@ -5277,14 +5338,14 @@ class MainActivity : ComponentActivity() {
                         FileInputStream(stagedFile).use { readCapped(it, cap) }
                     entry == null ->
                         throw IllegalStateException("File staged tidak ditemukan.")
-                    entry.uncompressedSize > cap ->
+                    entry.uncompressedSize > cap || entry.storedSize > cap ->
                         throw XmlTooLargeException()
                     nestedSource != null ->
                         ParcelFileDescriptor.open(
                             nestedSource, ParcelFileDescriptor.MODE_READ_ONLY
                         ).use { pfd ->
                             val (out, limited) = limitedOutput(cap)
-                            Rpf7Archive.extractBinary(pfd, entry, limited)
+                            if (entry.kind == RpfEntryKind.RESOURCE) Rpf7Archive.extractResource(pfd, entry, limited) else Rpf7Archive.extractBinary(pfd, entry, limited)
                             out.toByteArray()
                         }
                     topUri != null ->
@@ -5293,32 +5354,47 @@ class MainActivity : ComponentActivity() {
                                 "Sumber arsip tidak dapat dibuka."
                             )).use { pfd ->
                             val (out, limited) = limitedOutput(cap)
-                            Rpf7Archive.extractBinary(pfd, entry, limited)
+                            if (entry.kind == RpfEntryKind.RESOURCE) Rpf7Archive.extractResource(pfd, entry, limited) else Rpf7Archive.extractBinary(pfd, entry, limited)
                             out.toByteArray()
                         }
                     else -> throw IllegalStateException(
                         "Sumber arsip tidak tersedia."
                     )
                 }
-                val decoded = decodeXmlBytes(bytes)
-                if (!isProbablyXmlText(decoded.text)) {
+                val psoDoc = if (Pso.isEditablePso(bytes)) {
+                    try {
+                        Pso.open(bytes)
+                    } catch (e: Pso.PsoException) {
+                        throw IllegalStateException(e.message)
+                    }
+                } else null
+                val decoded = if (psoDoc != null) {
+                    XmlDecoded(psoDoc.text, "UTF-8", false)
+                } else decodeXmlBytes(bytes)
+                if (psoDoc == null && !isProbablyXmlText(decoded.text)) {
                     throw IllegalStateException(
-                        "File ini bukan XML teks (kemungkinan binary PSO), belum bisa diedit di sini. Gunakan Ekstrak lalu Ganti / Replace bila perlu."
+                        "File ini bukan XML teks dan bukan PSO biner yang dikenal, belum bisa diedit di sini. Gunakan Ekstrak lalu Ganti / Replace bila perlu."
                     )
                 }
-                val originalError = validateXmlWithPullParser(decoded.text)
+                val originalError = if (psoDoc != null) null else validateXmlWithPullParser(decoded.text)
                 runOnUiThread {
                     hideProgress()
                     editorEntry = entry
                     editorStagedPath = stagedPath
                     editorOriginalText = decoded.text
                     editorDecoded = decoded
+                    editorPso = psoDoc
                     editorTitle.text = name
                     editorPath.text = displayPath
                     editorSearch.setText("")
                     editorInput.setText(decoded.text)
                     editorInput.setSelection(0)
-                    if (originalError != null) {
+                    if (psoDoc != null) {
+                        editorStatus.text =
+                            "File PSO biner: hanya NILAI yang boleh diubah. " +
+                                "Jangan tambah/hapus/urutkan elemen."
+                        editorStatus.visibility = View.VISIBLE
+                    } else if (originalError != null) {
                         editorStatus.text =
                             "Peringatan: file asli tidak well-formed " +
                                 "($originalError). Simpan akan ditolak " +
@@ -5412,6 +5488,7 @@ class MainActivity : ComponentActivity() {
         editorStagedPath = null
         editorOriginalText = ""
         editorDecoded = null
+        editorPso = null
         renderEntries()
         renderActions()
     }
@@ -5478,7 +5555,7 @@ class MainActivity : ComponentActivity() {
             toast("Tidak ada perubahan.")
             return
         }
-        val error = validateXmlWithPullParser(text)
+        val error = if (editorPso != null) null else validateXmlWithPullParser(text)
         if (error != null) {
             darkAlertBuilder()
                 .setTitle("XML tidak valid, belum disimpan")
@@ -5487,8 +5564,17 @@ class MainActivity : ComponentActivity() {
                 .create().showDark()
             return
         }
+        val psoDoc = editorPso
         val bytes = try {
-            encodeXmlText(decoded, text)
+            if (psoDoc != null) Pso.applyEdits(psoDoc, text)
+            else encodeXmlText(decoded, text)
+        } catch (e: Pso.PsoException) {
+            darkAlertBuilder()
+                .setTitle("PSO belum disimpan")
+                .setMessage(e.message)
+                .setPositiveButton("OK", null)
+                .create().showDark()
+            return
         } catch (e: Throwable) {
             toast(describeError("Tidak dapat menulis XML sebagai " +
                 decoded.charsetName, e))
@@ -6101,7 +6187,8 @@ class MainActivity : ComponentActivity() {
 
     private fun openNestedArchive(entry: Rpf7Entry) {
         if (blockedByAutoRebuild()) return
-        if (entry.encrypted) return toast("File RPF ini terenkripsi dan belum dapat dibuka.")
+        // Entry .rpf terenkripsi dicoba dibuka: dekripsi AES bila kunci
+        // diimpor, atau plaintext bila flag enkripsi lama.
         if (stagedDeletions.any { entry.displayPath == it || entry.displayPath.startsWith("$it/") }) {
             return toast("File ini ditandai untuk dihapus di level ini. Batalkan perubahan dulu untuk membukanya.")
         }
