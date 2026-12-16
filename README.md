@@ -107,14 +107,13 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.7.35 — file .ytd besar di atas 16 MB dari mod buatan tool lain
-sekarang bisa dibuka di editor, dan tulisan kredit serta baris
-YouTube di layar utama bisa diklik untuk membuka Facebook dan
-channel YouTube Yudha Pratama.
+v0.7.36 — tombol per tekstur di editor .ytd disusun dua baris,
+jadi keterangan Ekstrak DDS, Ekstrak PNG, dan Replace tekstur
+terbaca utuh, tidak terpotong lagi.
 
 Panduan ON/OFF konversi `.ytd` dan `.ydd`: Import file mod tanpa
 aktifkan konversi. Jika mod gagal memuat/crash/terpotong gunakan
 file backup rpf yang belum di mod kemudian import mod dan aktifkan
 konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.35
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.36
