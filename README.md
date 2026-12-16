@@ -5,14 +5,18 @@ Credit by : Yudha Pratama
 Aplikasi Android untuk mengedit file RPF GTA V (RPF7 Legacy NONE/OPEN)
 langsung dari HP, tanpa PC.
 
-**Unduh APK v0.7.37:**
-https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.37
+**Unduh APK v0.7.38:**
+https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.38
 
 ▶️ **YouTube: [RPF Editor Pro](https://www.youtube.com/@RPFEditorPro)**
 — tutorial pemasangan mod GTA V Android:
 
 - [Cara Pasang Mod Kendaraan Add-On GTA V Android](https://youtu.be/Y5TMByhGC-c)
 - [Cara Pasang Mod Kepala Franklin GTA V Android](https://youtu.be/e0oAbSbjGKw)
+- [Cara Pasang Mod Sound Kendaraan GTA V Android](https://youtu.be/89aDlCygoOQ)
+
+☕ **Saweria: [Yudhapratama18224](https://saweria.co/Yudhapratama18224)**
+— dukung pengembangan RPF Editor Pro
 
 ## Fitur
 
@@ -116,13 +120,13 @@ https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.37
 
 ## Versi terakhir
 
-v0.7.37 — editor .ytd besar hemat memori, tidak lagi kehabisan
-memori saat membuka dan menyimpan .ytd besar seperti skyline.ytd
-dengan 159 tekstur, dan ada pencarian nama tekstur di editor .ytd.
+v0.7.38 — editor .ytd dan replace paintjob lebih hemat RAM untuk
+HP RAM kecil, ukuran tekstur tetap sama, dan ada filter jenis file
+pakaian dengan pencarian nama file yang tetap berjalan bersamaan.
 
 Panduan ON/OFF konversi `.ytd` dan `.ydd`: Import file mod tanpa
 aktifkan konversi. Jika mod gagal memuat/crash/terpotong gunakan
 file backup rpf yang belum di mod kemudian import mod dan aktifkan
 konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.37
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.38
