@@ -9,8 +9,8 @@ android {
         applicationId = "com.example.rpfeditor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 62
-        versionName = "0.7.37"
+        versionCode = 63
+        versionName = "0.7.38"
     }
 }
 
