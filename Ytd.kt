@@ -1,6 +1,9 @@
 package com.example.rpfeditor
 
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.OutputStream
 import java.util.Locale
 import java.util.zip.Deflater
 import java.util.zip.Inflater
@@ -243,7 +246,7 @@ internal object Rsc7 {
     }
 
     /** Deflate streaming langsung ke [out] yang sudah berisi header. */
-    fun deflateInto(segments: List<LayoutSegment>, out: ByteArrayOutputStream) {
+    fun deflateInto(segments: List<LayoutSegment>, out: OutputStream) {
         val deflater = Deflater(Deflater.BEST_COMPRESSION, true)
         try {
             val buffer = ByteArray(256 * 1024)
@@ -478,12 +481,34 @@ internal object Rsc7 {
         graphicsFlagsNoVersion: Int,
         segments: List<LayoutSegment>
     ): ByteArray {
+        val total = segments.sumOf { it.size.toLong() }
+        // Kapasitas awal dibatasi 8 MB: BAOS yang tumbuh menggandakan
+        // array internalnya, dan toByteArray menyalin lagi, jadi
+        // kapasitas awal 32 MB membuang RAM di HP kecil. Jalur simpan
+        // editor memakai buildFromSegmentsTo langsung ke file.
+        val out = ByteArrayOutputStream(
+            minOf(maxOf(total / 4, 64L * 1024), 8L * 1024 * 1024).toInt() + 16
+        )
+        buildFromSegmentsTo(
+            version, systemFlagsNoVersion, graphicsFlagsNoVersion, segments, out
+        )
+        return out.toByteArray()
+    }
+
+    /**
+     * Seperti [buildFromSegments] tetapi hasil deflate ditulis
+     * streaming ke [out] (file staged), tanpa menahan seluruh hasil
+     * .ytd sebagai ByteArray di RAM.
+     */
+    fun buildFromSegmentsTo(
+        version: Int,
+        systemFlagsNoVersion: Int,
+        graphicsFlagsNoVersion: Int,
+        segments: List<LayoutSegment>,
+        out: OutputStream
+    ) {
         val systemFlags = systemFlagsNoVersion or ((version ushr 4 and 0xF) shl 28)
         val graphicsFlags = graphicsFlagsNoVersion or ((version and 0xF) shl 28)
-        val total = segments.sumOf { it.size.toLong() }
-        val out = ByteArrayOutputStream(
-            minOf(maxOf(total / 4, 64L * 1024), 32L * 1024 * 1024).toInt() + 16
-        )
         val header = ByteArray(16)
         val w = BinWriter(header)
         w.u32(0, MAGIC)
@@ -492,7 +517,6 @@ internal object Rsc7 {
         w.u32(12, graphicsFlags)
         out.write(header)
         deflateInto(segments, out)
-        return out.toByteArray()
     }
 
     /** Bangun RSC7 dari satu blok system (+ satu blok graphics). */
@@ -727,6 +751,18 @@ internal class YtdTexture(
     }
 }
 
+/** Metadata satu tekstur tanpa data piksel (hasil summarize). */
+internal class YtdTexInfo(
+    val name: String,
+    val width: Int,
+    val height: Int,
+    val depth: Int,
+    val format: TexFormat,
+    val levels: Int,
+    // 8 byte pertama struct (vtable), untuk deteksi struct PC.
+    val templateHead: Long
+)
+
 internal class YtdFile(
     val version: Int,
     var dictTemplate: ByteArray,
@@ -742,6 +778,13 @@ internal class YtdFile(
      * Tekstur diurutkan hash nama menaik seperti dictionary asli.
      */
     fun build(): ByteArray {
+        val out = ByteArrayOutputStream()
+        buildTo(out)
+        return out.toByteArray()
+    }
+
+    /** Seperti [build] tetapi streaming ke [out] tanpa ByteArray hasil. */
+    fun buildTo(out: OutputStream) {
         val sorted = textures.sortedWith { a, b ->
             Integer.compareUnsigned(a.hash, b.hash)
         }
@@ -816,11 +859,12 @@ internal class YtdFile(
             sw.u8(off + 0x5D, tex.levels)
             sw.u64(off + 0x70, Rsc7.GRAPHICS_BASE + max(0, gfx.offsets[i]))
         }
-        return Rsc7.buildFromSegments(
+        Rsc7.buildFromSegmentsTo(
             version, sys.flagsNoVersion, gfx.flagsNoVersion,
             listOf(
                 Rsc7.LayoutSegment(Rsc7.Slice(sys.bytes), sys.bytes.size)
-            ) + gfx.segments
+            ) + gfx.segments,
+            out
         )
     }
 
@@ -834,6 +878,16 @@ internal class YtdFile(
         system: ByteArray,
         replacements: List<Triple<Int, ByteArray, Int>>
     ): ByteArray {
+        val out = ByteArrayOutputStream()
+        buildInPlaceTo(system, replacements, out)
+        return out.toByteArray()
+    }
+
+    private fun buildInPlaceTo(
+        system: ByteArray,
+        replacements: List<Triple<Int, ByteArray, Int>>,
+        out: OutputStream
+    ) {
         val segments = mutableListOf<Rsc7.LayoutSegment>()
         segments.add(Rsc7.LayoutSegment(Rsc7.Slice(system), system.size))
         var pos = 0
@@ -861,11 +915,12 @@ internal class YtdFile(
                 )
             )
         }
-        return Rsc7.buildFromSegments(
+        Rsc7.buildFromSegmentsTo(
             version,
             originalSystemFlags and 0x0FFFFFFF,
             originalGraphicsFlags and 0x0FFFFFFF,
-            segments
+            segments,
+            out
         )
     }
 
@@ -882,6 +937,23 @@ internal class YtdFile(
         return buildInPlace(
             originalSystem, listOf(Triple(offset, newData, index))
         )
+    }
+
+    /**
+     * Seperti [buildInPlaceReplace] tetapi streaming ke [out].
+     * False bila tidak seukuran (pemanggil jatuh ke [buildTo]).
+     */
+    fun buildInPlaceReplaceTo(
+        index: Int, newData: ByteArray, out: OutputStream
+    ): Boolean {
+        if (index !in textures.indices) return false
+        val offset = originalDataOffsets.getOrNull(index) ?: return false
+        if (offset < 0 || newData.size != textures[index].dataSize) return false
+        if (offset + newData.size > originalGraphics.size) return false
+        buildInPlaceTo(
+            originalSystem, listOf(Triple(offset, newData, index)), out
+        )
+        return true
     }
 
     /**
@@ -1078,7 +1150,7 @@ internal class YtdFile(
          * Dipakai setelah Simpan editor, menggantikan parse penuh
          * yang menggandakan segment besar di memori.
          */
-        fun verify(bytes: ByteArray): Int {
+        fun summarize(bytes: ByteArray): List<YtdTexInfo> {
             require(bytes.size >= 16) { "File resource terlalu kecil." }
             val header = BinReader(bytes)
             require(header.u32(0) == Rsc7.MAGIC) {
@@ -1139,6 +1211,179 @@ internal class YtdFile(
                     )
                 }
             }
+            val r = BinReader(system)
+            fun systemOffset(pointer: Long, what: String): Int {
+                val offset = pointer - Rsc7.SYSTEM_BASE
+                require(offset in 0 until system.size.toLong()) {
+                    "Pointer $what di luar system segment."
+                }
+                return offset.toInt()
+            }
+            val hashCount = r.u16(0x28)
+            val textureCount = r.u16(0x38)
+            require(hashCount == textureCount) {
+                "Jumlah hash ($hashCount) tidak sama dengan jumlah tekstur ($textureCount)."
+            }
+            require(textureCount <= 10000) { "Terlalu banyak tekstur: $textureCount." }
+            val infos = mutableListOf<YtdTexInfo>()
+            if (textureCount > 0) {
+                val hashOff = systemOffset(r.u64(0x20), "daftar hash")
+                require(hashOff + textureCount * 4 <= system.size) {
+                    "Daftar hash melewati system segment."
+                }
+                val ptrOff = systemOffset(r.u64(0x30), "daftar tekstur")
+                require(ptrOff + textureCount * 8 <= system.size) {
+                    "Daftar tekstur melewati system segment."
+                }
+                for (i in 0 until textureCount) {
+                    val structOff = systemOffset(
+                        r.u64(ptrOff + i * 8), "tekstur $i"
+                    )
+                    require(structOff + 144 <= system.size) {
+                        "Struct tekstur $i melewati system segment."
+                    }
+                    val nameOff = systemOffset(
+                        r.u64(structOff + 0x28), "nama tekstur $i"
+                    )
+                    val name = r.cString(nameOff, system.size)
+                    val width = r.u16(structOff + 0x50)
+                    val height = r.u16(structOff + 0x52)
+                    val depth = max(1, r.u16(structOff + 0x54))
+                    val formatCode = r.u32(structOff + 0x58)
+                    val levels = max(1, r.u8(structOff + 0x5D))
+                    require(width > 0 && height > 0) {
+                        "Tekstur '$name' berukuran tidak valid ${width}x$height."
+                    }
+                    require(levels <= 16) {
+                        "Tekstur '$name' mip levels tidak valid: $levels."
+                    }
+                    val format = TexFormat.fromCode(formatCode)
+                        ?: throw IllegalArgumentException(
+                            "Tekstur '$name' memakai format tidak dikenal " +
+                                "(kode 0x${formatCode.toString(16)}), belum didukung editor .ytd."
+                        )
+                    val dataOffset = r.u64(structOff + 0x70) -
+                        Rsc7.GRAPHICS_BASE
+                    val dataSize = format.chainSize(width, height, levels, depth)
+                    require(dataOffset >= 0 &&
+                        dataOffset + dataSize <= graphicsSize
+                    ) {
+                        "Data tekstur '$name' berada di luar graphics segment."
+                    }
+                    infos.add(
+                        YtdTexInfo(
+                            name, width, height, depth, format, levels,
+                            r.u64(structOff)
+                        )
+                    )
+                }
+            }
+            return infos
+        }
+
+        /** Jumlah tekstur, verifikasi tanpa menahan graphics. */
+        fun verify(bytes: ByteArray): Int = summarize(bytes).size
+
+        /**
+         * Verifikasi file hasil simpan streaming: header dibaca,
+         * system segment di-inflate untuk memeriksa dictionary,
+         * graphics di-inflate dibuang per potongan. File hasil
+         * tidak pernah dimuat utuh ke RAM.
+         */
+        fun verifyFile(file: File): Int {
+            require(file.length() >= 16) { "File resource terlalu kecil." }
+            val headerBytes = ByteArray(16)
+            FileInputStream(file).use { input ->
+                var read = 0
+                while (read < 16) {
+                    val n = input.read(headerBytes, read, 16 - read)
+                    require(n > 0) { "File resource terlalu kecil." }
+                    read += n
+                }
+            }
+            val header = BinReader(headerBytes)
+            require(header.u32(0) == Rsc7.MAGIC) {
+                "Bukan resource RSC7 (magic tidak cocok)."
+            }
+            val version = header.u32(4)
+            require(version == 13) {
+                "Versi resource .ytd $version belum didukung " +
+                    "(editor ini untuk GTA V Legacy versi 13)."
+            }
+            val systemFlags = header.u32(8)
+            val graphicsFlags = header.u32(12)
+            require((systemFlags ushr 28) != 9 && (graphicsFlags ushr 28) != 9) {
+                "Resource terenkripsi belum didukung."
+            }
+            val systemSize = Rsc7.sizeFromFlags(systemFlags)
+            val graphicsSize = Rsc7.sizeFromFlags(graphicsFlags)
+            val total = systemSize + graphicsSize
+            require(systemSize in 64..Int.MAX_VALUE.toLong() &&
+                graphicsSize in 0..Int.MAX_VALUE.toLong()
+            ) { "Ukuran segment RSC7 tidak masuk akal: $total byte." }
+            val system = ByteArray(systemSize.toInt())
+            var inflatedTotal = 0L
+            if (file.length() - 16 == total) {
+                // Body tidak terkompresi seperti jalur parse.
+                FileInputStream(file).use { input ->
+                    input.skip(16)
+                    var read = 0
+                    while (read < system.size) {
+                        val n = input.read(system, read, system.size - read)
+                        require(n > 0) { "System segment terpotong." }
+                        read += n
+                    }
+                }
+                inflatedTotal = total
+            } else {
+                val inflater = Inflater(true)
+                try {
+                    FileInputStream(file).use { input ->
+                        input.skip(16)
+                        val inBuf = ByteArray(256 * 1024)
+                        val discard = ByteArray(256 * 1024)
+                        var inputDone = false
+                        fun feed(): Boolean {
+                            if (inputDone) return false
+                            val n = input.read(inBuf)
+                            if (n < 0) {
+                                inputDone = true
+                                return false
+                            }
+                            inflater.setInput(inBuf, 0, n)
+                            return true
+                        }
+                        var done = 0
+                        while (done < system.size) {
+                            if (inflater.needsInput() && !feed()) break
+                            val n = inflater.inflate(
+                                system, done, system.size - done
+                            )
+                            if (n == 0 && inflater.finished()) break
+                            done += n
+                        }
+                        inflatedTotal = done.toLong()
+                        while (inflatedTotal < total) {
+                            if (inflater.needsInput() && !feed()) break
+                            val want = minOf(
+                                discard.size.toLong(), total - inflatedTotal
+                            ).toInt()
+                            val n = inflater.inflate(discard, 0, want)
+                            if (n == 0 && inflater.finished()) break
+                            inflatedTotal += n
+                        }
+                    }
+                } catch (_: Throwable) {
+                    inflatedTotal = -1
+                } finally {
+                    inflater.end()
+                }
+            }
+            require(inflatedTotal == total) {
+                "Isi RSC7 tidak dapat di-decompress (deflate rusak atau varian tidak dikenal)."
+            }
+            // Periksa dictionary dari system segment saja, sama
+            // seperti summarize tetapi tanpa bytes file utuh.
             val r = BinReader(system)
             fun systemOffset(pointer: Long, what: String): Int {
                 val offset = pointer - Rsc7.SYSTEM_BASE
@@ -1456,6 +1701,124 @@ internal object TexCodec {
         )
     }
 
+    /**
+     * Thumbnail kecil (maks [maxDim] px) tanpa decode tekstur utuh.
+     * Cara lama decode mip terkecil yang <=192, tetapi tekstur
+     * 1-mip 3464x3464 (paintjob skyline) tetap di-decode penuh:
+     * IntArray 48 MB per tekstur, semua kartu ditahan sekaligus,
+     * OOM di RAM kecil. Di sini level mip terdalam yang masih
+     * >= maxDim dipilih, lalu piksel disampel langsung per blok
+     * (format blok) atau per piksel (tak terkompresi), jadi
+     * alokasi hanya sebesar thumbnail-nya.
+     */
+    fun decodeThumbnail(
+        format: TexFormat, width: Int, height: Int, levels: Int,
+        data: Rsc7.Slice, maxDim: Int = 128
+    ): Triple<Int, Int, IntArray> {
+        require(canDecode(format)) {
+            "Pratinjau format ${format.label} belum didukung."
+        }
+        var level = 0
+        var w = width
+        var h = height
+        var offset = 0L
+        while (level < levels - 1 &&
+            max(max(1, w / 2), max(1, h / 2)) >= maxDim
+        ) {
+            offset += format.levelSize(w, h)
+            w = max(1, w / 2)
+            h = max(1, h / 2)
+            level++
+        }
+        require(offset + format.levelSize(w, h) <= data.size) {
+            "Data mip level tidak lengkap."
+        }
+        val scale = minOf(1.0, maxDim.toDouble() / max(w, h))
+        val tw = max(1, (w * scale).toInt())
+        val th = max(1, (h * scale).toInt())
+        val pixels = IntArray(tw * th)
+        val r = BinReader(data.bytes, data.offset + offset.toInt())
+        if (format.isBlock) {
+            val blocksX = (w + 3) / 4
+            val block = IntArray(16)
+            var cachedBlock = -1
+            for (y in 0 until th) {
+                val sy = min(h - 1, y * h / th)
+                for (x in 0 until tw) {
+                    val sx = min(w - 1, x * w / tw)
+                    val blockIndex = (sy / 4) * blocksX + sx / 4
+                    if (blockIndex != cachedBlock) {
+                        decodeBlock(
+                            format, r, blockIndex * format.blockBytes,
+                            block, 4, 4, 0, 0
+                        )
+                        cachedBlock = blockIndex
+                    }
+                    pixels[y * tw + x] = block[(sy % 4) * 4 + sx % 4]
+                }
+            }
+            return Triple(tw, th, pixels)
+        }
+        for (y in 0 until th) {
+            val sy = min(h - 1, y * h / th)
+            for (x in 0 until tw) {
+                val sx = min(w - 1, x * w / tw)
+                val i = sy * w + sx
+                pixels[y * tw + x] = when (format) {
+                    TexFormat.A8R8G8B8 -> {
+                        val o = i * 4
+                        argb(r.u8(o + 3), r.u8(o + 2), r.u8(o + 1), r.u8(o))
+                    }
+                    TexFormat.X8R8G8B8 -> {
+                        val o = i * 4
+                        argb(255, r.u8(o + 2), r.u8(o + 1), r.u8(o))
+                    }
+                    TexFormat.A8B8G8R8 -> {
+                        val o = i * 4
+                        argb(r.u8(o + 3), r.u8(o), r.u8(o + 1), r.u8(o + 2))
+                    }
+                    TexFormat.A1R5G5B5 -> {
+                        val v = r.u16(i * 2)
+                        val r5 = (v ushr 10) and 0x1F
+                        val g5 = (v ushr 5) and 0x1F
+                        val b5 = v and 0x1F
+                        argb(
+                            if (v and 0x8000 != 0) 255 else 0,
+                            (r5 shl 3) or (r5 ushr 2),
+                            (g5 shl 3) or (g5 ushr 2),
+                            (b5 shl 3) or (b5 ushr 2)
+                        )
+                    }
+                    TexFormat.R5G6B5 -> {
+                        val c = expand565(r.u16(i * 2))
+                        argb(255, c[0], c[1], c[2])
+                    }
+                    TexFormat.A4R4G4B4 -> {
+                        val v = r.u16(i * 2)
+                        argb(
+                            ((v ushr 12) and 0xF) * 17,
+                            ((v ushr 8) and 0xF) * 17,
+                            ((v ushr 4) and 0xF) * 17, (v and 0xF) * 17
+                        )
+                    }
+                    TexFormat.A8 -> argb(r.u8(i), 255, 255, 255)
+                    TexFormat.L8 -> {
+                        val v = r.u8(i)
+                        argb(255, v, v, v)
+                    }
+                    TexFormat.A8L8 -> {
+                        val l = r.u8(i * 2)
+                        argb(r.u8(i * 2 + 1), l, l, l)
+                    }
+                    else -> throw IllegalArgumentException(
+                        "Decode format ${format.label} belum didukung."
+                    )
+                }
+            }
+        }
+        return Triple(tw, th, pixels)
+    }
+
     /** Decode mip0 dari slice tanpa menyalin data teksturnya. */
     fun decodeMip0(
         format: TexFormat, width: Int, height: Int, data: Rsc7.Slice
@@ -1657,13 +2020,21 @@ internal object TexCodec {
             "Encode ke format ${format.label} belum didukung. " +
                 "Gunakan file DDS dengan format yang sama."
         }
-        val out = ByteArrayOutputStream()
+        // Output dialokasi tepat sebesar rantai mip: BAOS lama
+        // menggandakan array internal saat tumbuh lalu menyalin
+        // lagi di toByteArray, dan tiap level dibuat sebagai
+        // ByteArray terpisah dulu (paintjob besar OOM di RAM kecil).
+        val out = ByteArray(format.chainSize(width, height, levels).toInt())
+        var offset = 0
         var w = width
         var h = height
         var current = pixels
-        repeat(levels) {
-            out.write(encodeLevel(format, w, h, current))
-            if (w > 1 || h > 1) {
+        repeat(levels) { level ->
+            encodeLevelInto(format, w, h, current, out, offset)
+            offset += format.levelSize(w, h).toInt()
+            // Jangan downsample setelah level terakhir: hasilnya
+            // tidak dipakai, alokasinya murni membuang RAM.
+            if (level < levels - 1 && (w > 1 || h > 1)) {
                 val nw = max(1, w / 2)
                 val nh = max(1, h / 2)
                 current = downsample(current, w, h, nw, nh)
@@ -1671,7 +2042,103 @@ internal object TexCodec {
                 h = nh
             }
         }
-        return out.toByteArray()
+        return out
+    }
+
+    /** Satu piksel hasil resize bilinear premultiplied-alpha. */
+    private fun sampleResized(
+        pixels: IntArray, width: Int, height: Int,
+        newWidth: Int, newHeight: Int, x: Int, y: Int
+    ): Int {
+        val fy = if (newHeight == 1) 0.0
+            else y.toDouble() * (height - 1) / (newHeight - 1)
+        val y0 = fy.toInt().coerceIn(0, height - 1)
+        val y1 = min(height - 1, y0 + 1)
+        val ty = fy - y0
+        val fx = if (newWidth == 1) 0.0
+            else x.toDouble() * (width - 1) / (newWidth - 1)
+        val x0 = fx.toInt().coerceIn(0, width - 1)
+        val x1 = min(width - 1, x0 + 1)
+        val tx = fx - x0
+        var pa = 0.0; var pr = 0.0; var pg = 0.0; var pb = 0.0
+        val corners = arrayOf(
+            Triple(x0, y0, (1 - tx) * (1 - ty)),
+            Triple(x1, y0, tx * (1 - ty)),
+            Triple(x0, y1, (1 - tx) * ty),
+            Triple(x1, y1, tx * ty)
+        )
+        for ((sx, sy, wgt) in corners) {
+            val px = pixels[sy * width + sx]
+            val a = (px ushr 24).toDouble()
+            pa += a * wgt
+            pr += ((px ushr 16) and 0xFF) * a / 255.0 * wgt
+            pg += ((px ushr 8) and 0xFF) * a / 255.0 * wgt
+            pb += (px and 0xFF) * a / 255.0 * wgt
+        }
+        val aOut = pa.coerceIn(0.0, 255.0)
+        fun unpremul(v: Double): Int =
+            if (aOut < 0.5) 0
+            else (v * 255.0 / aOut).toInt().coerceIn(0, 255)
+        return argb(aOut.toInt(), unpremul(pr), unpremul(pg), unpremul(pb))
+    }
+
+    /**
+     * Encode dari piksel sumber ke dimensi target. Untuk target
+     * besar (>4 juta piksel, mis. paintjob 3464x3464) piksel
+     * target tidak pernah dibuat utuh: tiap level di-encode per
+     * strip setinggi blok dari sampel bilinear sumber, jadi RAM
+     * hanya piksel sumber + output. Target kecil memakai jalur
+     * lama persis (resize + downsample box per mip).
+     */
+    fun encodeResizedChain(
+        format: TexFormat, pixels: IntArray,
+        srcWidth: Int, srcHeight: Int,
+        dstWidth: Int, dstHeight: Int, levels: Int
+    ): ByteArray {
+        require(canEncode(format)) {
+            "Encode ke format ${format.label} belum didukung. " +
+                "Gunakan file DDS dengan format yang sama."
+        }
+        if (srcWidth == dstWidth && srcHeight == dstHeight) {
+            return encodeChain(format, dstWidth, dstHeight, levels, pixels)
+        }
+        if (dstWidth.toLong() * dstHeight <= 4_000_000L) {
+            return encodeChain(
+                format, dstWidth, dstHeight, levels,
+                resize(pixels, srcWidth, srcHeight, dstWidth, dstHeight)
+            )
+        }
+        val out = ByteArray(
+            format.chainSize(dstWidth, dstHeight, levels).toInt()
+        )
+        var offset = 0
+        var w = dstWidth
+        var h = dstHeight
+        repeat(levels) {
+            val stripH = when {
+                format.isAstc -> format.blockHeight
+                format.isBlock -> 4
+                else -> 1
+            }
+            var y = 0
+            while (y < h) {
+                val rows = min(stripH, h - y)
+                val strip = IntArray(w * rows)
+                for (ry in 0 until rows) {
+                    for (x in 0 until w) {
+                        strip[ry * w + x] = sampleResized(
+                            pixels, srcWidth, srcHeight, w, h, x, y + ry
+                        )
+                    }
+                }
+                encodeLevelInto(format, w, rows, strip, out, offset)
+                offset += format.levelSize(w, rows).toInt()
+                y += rows
+            }
+            w = max(1, w / 2)
+            h = max(1, h / 2)
+        }
+        return out
     }
 
     fun downsample(
@@ -1743,14 +2210,15 @@ internal object TexCodec {
         return out
     }
 
-    private fun encodeLevel(
-        format: TexFormat, width: Int, height: Int, pixels: IntArray
-    ): ByteArray {
+    private fun encodeLevelInto(
+        format: TexFormat, width: Int, height: Int, pixels: IntArray,
+        out: ByteArray, outOffset: Int
+    ) {
         if (format.isAstc) {
-            return Astc.encodeLevel(format, width, height, pixels)
+            Astc.encodeLevelInto(format, width, height, pixels, out, outOffset)
+            return
         }
         if (!format.isBlock) {
-            val out = ByteArray(format.levelSize(width, height).toInt())
             val w = BinWriter(out)
             for (i in 0 until width * height) {
                 val p = pixels[i]
@@ -1760,43 +2228,46 @@ internal object TexCodec {
                 val b = p and 0xFF
                 when (format) {
                     TexFormat.A8R8G8B8, TexFormat.X8R8G8B8 -> {
-                        out[i * 4] = b.toByte(); out[i * 4 + 1] = g.toByte()
-                        out[i * 4 + 2] = r.toByte(); out[i * 4 + 3] = a.toByte()
+                        val o = outOffset + i * 4
+                        out[o] = b.toByte(); out[o + 1] = g.toByte()
+                        out[o + 2] = r.toByte(); out[o + 3] = a.toByte()
                     }
                     TexFormat.A8B8G8R8 -> {
-                        out[i * 4] = r.toByte(); out[i * 4 + 1] = g.toByte()
-                        out[i * 4 + 2] = b.toByte(); out[i * 4 + 3] = a.toByte()
+                        val o = outOffset + i * 4
+                        out[o] = r.toByte(); out[o + 1] = g.toByte()
+                        out[o + 2] = b.toByte(); out[o + 3] = a.toByte()
                     }
                     TexFormat.A1R5G5B5 -> w.u16(
-                        i * 2,
+                        outOffset + i * 2,
                         (if (a >= 128) 0x8000 else 0) or
                             ((r ushr 3) shl 10) or ((g ushr 3) shl 5) or (b ushr 3)
                     )
                     TexFormat.R5G6B5 -> w.u16(
-                        i * 2, ((r ushr 3) shl 11) or ((g ushr 2) shl 5) or (b ushr 3)
+                        outOffset + i * 2,
+                        ((r ushr 3) shl 11) or ((g ushr 2) shl 5) or (b ushr 3)
                     )
                     TexFormat.A4R4G4B4 -> w.u16(
-                        i * 2,
+                        outOffset + i * 2,
                         ((a ushr 4) shl 12) or ((r ushr 4) shl 8) or
                             ((g ushr 4) shl 4) or (b ushr 4)
                     )
-                    TexFormat.A8 -> out[i] = a.toByte()
-                    TexFormat.L8 -> out[i] =
+                    TexFormat.A8 -> out[outOffset + i] = a.toByte()
+                    TexFormat.L8 -> out[outOffset + i] =
                         ((r * 299 + g * 587 + b * 114) / 1000).toByte()
                     TexFormat.A8L8 -> {
-                        out[i * 2] = ((r * 299 + g * 587 + b * 114) / 1000).toByte()
-                        out[i * 2 + 1] = a.toByte()
+                        out[outOffset + i * 2] =
+                            ((r * 299 + g * 587 + b * 114) / 1000).toByte()
+                        out[outOffset + i * 2 + 1] = a.toByte()
                     }
                     else -> throw IllegalArgumentException(
                         "Encode format ${format.label} belum didukung."
                     )
                 }
             }
-            return out
+            return
         }
         val blocksX = (width + 3) / 4
         val blocksY = (height + 3) / 4
-        val out = ByteArray(blocksX * blocksY * format.blockBytes)
         val w = BinWriter(out)
         for (by in 0 until blocksY) {
             for (bx in 0 until blocksX) {
@@ -1806,7 +2277,7 @@ internal object TexCodec {
                     val y = min(height - 1, by * 4 + i / 4)
                     block[i] = pixels[y * width + x]
                 }
-                val off = (by * blocksX + bx) * format.blockBytes
+                val off = outOffset + (by * blocksX + bx) * format.blockBytes
                 when (format) {
                     TexFormat.DXT1 -> encodeColorBlock(w, off, block, allowTransparent = true)
                     TexFormat.DXT3 -> {
@@ -1838,7 +2309,6 @@ internal object TexCodec {
                 }
             }
         }
-        return out
     }
 
     private fun quantize565(r: Int, g: Int, b: Int): Int =
@@ -2766,6 +3236,17 @@ internal object Astc {
         val blocksX = (width + bw - 1) / bw
         val blocksY = (height + bh - 1) / bh
         val out = ByteArray(blocksX * blocksY * 16)
+        encodeLevelInto(format, width, height, pixels, out, 0)
+        return out
+    }
+
+    fun encodeLevelInto(
+        format: TexFormat, width: Int, height: Int, pixels: IntArray,
+        out: ByteArray, outOffset: Int
+    ) {
+        val bw = format.blockWidth; val bh = format.blockHeight
+        val blocksX = (width + bw - 1) / bw
+        val blocksY = (height + bh - 1) / bh
         for (by in 0 until blocksY) {
             for (bx in 0 until blocksX) {
                 val blockPixels = IntArray(bw * bh)
@@ -2779,10 +3260,9 @@ internal object Astc {
                     }
                 }
                 encodeBlock(format, blockPixels, valid)
-                    .copyInto(out, (by * blocksX + bx) * 16)
+                    .copyInto(out, outOffset + (by * blocksX + bx) * 16)
             }
         }
-        return out
     }
 
     private fun getBit(data: ByteArray, pos: Int): Int =
@@ -2939,6 +3419,12 @@ internal object YtdConvert {
         tex.depth == 1 && (needsConvertFormat(tex.format) ||
             (tex.format == TexFormat.A8R8G8B8 && isPcStructTexture(tex)))
 
+    /** Seperti di atas dari metadata saja (tanpa parse graphics). */
+    fun needsConvertTexture(info: YtdTexInfo): Boolean =
+        info.depth == 1 && (needsConvertFormat(info.format) ||
+            (info.format == TexFormat.A8R8G8B8 &&
+                info.templateHead == 0xb6f0ee97L))
+
     fun needsConversion(incoming: YtdFile, original: YtdFile): Boolean =
         incoming.textures.any { needsConvertTexture(it) }
 
@@ -3027,11 +3513,9 @@ internal object YtdConvert {
                     targetLevels = tex.levels
                 }
             }
-            val pixels = TexCodec.resize(
-                decoded, tex.width, tex.height, targetWidth, targetHeight
-            )
-            val data = TexCodec.encodeChain(
-                target, targetWidth, targetHeight, targetLevels, pixels
+            val data = TexCodec.encodeResizedChain(
+                target, decoded, tex.width, tex.height,
+                targetWidth, targetHeight, targetLevels
             )
             require(
                 data.size.toLong() ==
@@ -3112,8 +3596,10 @@ internal object YtdConvert {
             original.buildInPlaceReplaceAll(inPlace, inPlaceRenames)
         } else null
         if (inPlaceBytes != null) {
-            val reparsedInPlace = YtdFile.parse(inPlaceBytes)
-            require(reparsedInPlace.textures.size == original.textures.size) {
+            // Verifikasi metadata saja: parse penuh menggandakan
+            // graphics segment besar di RAM.
+            val reparsedInPlace = YtdFile.summarize(inPlaceBytes)
+            require(reparsedInPlace.size == original.textures.size) {
                 "Verifikasi konversi .ytd gagal: jumlah tekstur berubah."
             }
             return Result(inPlaceBytes, converted, targetFormats)
@@ -3122,13 +3608,14 @@ internal object YtdConvert {
         // header dictionary Android tidak diganti versi PC.
         incoming.dictTemplate = original.dictTemplate.copyOf()
         val bytes = incoming.build()
-        // Verifikasi hasil bisa di-parse ulang dan tidak ada sisa DXT/ATI.
-        val reparsed = YtdFile.parse(bytes)
-        require(reparsed.textures.size == incoming.textures.size) {
+        // Verifikasi metadata hasil tulis dan tidak ada sisa DXT/ATI,
+        // tanpa parse graphics segment lagi.
+        val reparsed = YtdFile.summarize(bytes)
+        require(reparsed.size == incoming.textures.size) {
             "Verifikasi konversi .ytd gagal: jumlah tekstur berubah."
         }
         val before = incoming.textures.associateBy { it.name.lowercase(Locale.US) }
-        for (tex in reparsed.textures) {
+        for (tex in reparsed) {
             val old = before[tex.name.lowercase(Locale.US)]
             require(old != null && old.width == tex.width &&
                 old.height == tex.height && old.levels == tex.levels &&
@@ -3160,8 +3647,9 @@ internal object YtdConvert {
         val width = sameDims?.first ?: source.width
         val height = sameDims?.second ?: source.height
         val levels = sameDims?.third ?: source.levels
-        val pixels = TexCodec.resize(decoded, source.width, source.height, width, height)
-        val data = TexCodec.encodeChain(target, width, height, levels, pixels)
+        val data = TexCodec.encodeResizedChain(
+            target, decoded, source.width, source.height, width, height, levels
+        )
         return DdsTexture(target, width, height, source.depth, levels, data)
     }
 
@@ -3221,6 +3709,33 @@ internal object YtdPreviewClassify {
             // File baru tanpa file asli tujuan: tidak ada metadata
             // Android yang bisa diwarisi, jadi belum bisa dikonversi
             // dengan aman; replace file yang sudah ada.
+            hasPc && !hasOriginalTarget -> PreviewVerdict.CANNOT_CONVERT
+            hasPc && switchOn -> PreviewVerdict.MUST_CONVERT
+            hasPc -> PreviewVerdict.MUST_CONVERT_SWITCH_OFF
+            else -> PreviewVerdict.ALREADY_ANDROID
+        }
+    }
+
+    /** Klasifikasi dari metadata saja (pratinjau hemat RAM). */
+    fun classifyInfos(
+        isYtd: Boolean,
+        fileBytes: Long,
+        textures: List<YtdTexInfo>?,
+        switchOn: Boolean,
+        hasOriginalTarget: Boolean = true
+    ): PreviewVerdict {
+        if (!isYtd) return PreviewVerdict.NOT_YTD
+        if (textures == null) return PreviewVerdict.CANNOT_CONVERT
+        if (fileBytes > MAX_PREVIEW_BYTES) {
+            return PreviewVerdict.CANNOT_CONVERT
+        }
+        val hasPc = textures.any { YtdConvert.needsConvertTexture(it) }
+        val cannot = textures.any {
+            it.format == TexFormat.BC7 ||
+                (YtdConvert.needsConvertFormat(it.format) && it.depth != 1)
+        }
+        if (cannot) return PreviewVerdict.CANNOT_CONVERT
+        return when {
             hasPc && !hasOriginalTarget -> PreviewVerdict.CANNOT_CONVERT
             hasPc && switchOn -> PreviewVerdict.MUST_CONVERT
             hasPc -> PreviewVerdict.MUST_CONVERT_SWITCH_OFF

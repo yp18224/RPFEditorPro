@@ -205,12 +205,16 @@ internal object Lang {
         "← Batal" to "← Cancel",
         "Cari file…" to "Search files…",
         "Cari file di folder ini" to "Search files in this folder",
+        "Filter jenis file" to "File type filter",
+        "Pilih jenis file yang ditampilkan di folder ini. Pencarian nama file tetap berjalan bersamaan." to
+            "Choose which file type to show in this folder. File name search still works together with it.",
+        "Tampilkan lebih banyak tekstur" to "Show more textures",
         "Cari teks di XML…" to "Search text in XML…",
         "Cari teks di editor XML" to "Search text in the XML editor",
         "Isi file XML" to "XML file contents",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.37" to "Version 0.7.37",
+        "Versi 0.7.38" to "Version 0.7.38",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -1319,6 +1323,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var actionContainer: LinearLayout
     private lateinit var breadcrumbContainer: LinearLayout
     private lateinit var searchInput: EditText
+    private lateinit var filterButton: TextView
+    private var clothingFilter: ClothingFilter = ClothingFilter.ALL
     private var optionsDialog: AlertDialog? = null
     private lateinit var themeToggleButton: TextView
     private lateinit var autoSwitch: Switch
@@ -1349,6 +1355,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var ytdSearchInput: EditText
     private lateinit var ytdListContainer: LinearLayout
     private var ytdSearchQuery: String = ""
+    private var ytdVisibleLimit: Int = 40
+    private val ytdThumbBitmaps = mutableListOf<Bitmap>()
     private var suppressYtdSearchCallback: Boolean = false
     private var ytdEntry: Rpf7Entry? = null
     private var ytdStagedPath: String? = null
@@ -1809,13 +1817,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.37"
+            text = "0.7.38"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
             background = roundedBg(Theme.c(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.7.37"
+            contentDescription = "Versi 0.7.38"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
@@ -1845,8 +1853,14 @@ class MainActivity : ComponentActivity() {
         ).apply { marginStart = dp(6) })
         menuRow.addView(makeButton("☰ Menu pilihan", accent = false) {
             showOptionsDialog()
+        }.apply {
+            // Label harus terbaca penuh, tidak terpotong "Menu pili…".
+            textSize = 13f
+            maxLines = 2
+            ellipsize = null
+            setPadding(dp(10), dp(8), dp(10), dp(8))
         }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ).apply { marginStart = dp(8) })
         refreshLangChips()
         header.addView(menuRow, LinearLayout.LayoutParams(
@@ -1907,9 +1921,33 @@ class MainActivity : ComponentActivity() {
                 }
             })
         }
-        main.addView(searchInput, LinearLayout.LayoutParams(
+        // Pencarian nama file tetap ada; pilihan jenis file ringkas
+        // di sampingnya dan berjalan bersamaan dengan pencarian.
+        filterButton = makeButton("Filter: Semua jenis ▾", accent = false) {
+            showClothingFilterDialog()
+        }.apply {
+            // Label harus terbaca penuh, tidak terpotong
+            // "Filter: Semua j…": boleh dua baris.
+            textSize = 12.5f
+            maxLines = 2
+            ellipsize = null
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = "Filter jenis file"
+        }
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        searchRow.addView(searchInput, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f
+        ).apply { marginEnd = dp(8) })
+        searchRow.addView(filterButton, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f
+        ))
+        main.addView(searchRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(10) })
+        refreshFilterButton()
 
         // Daftar file (scroll) di tengah.
         entriesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -2137,6 +2175,7 @@ class MainActivity : ComponentActivity() {
                 override fun afterTextChanged(s: Editable?) {
                     if (suppressYtdSearchCallback) return
                     ytdSearchQuery = s?.toString()?.trim().orEmpty()
+                    ytdVisibleLimit = 40
                     renderYtdTextures()
                 }
             })
@@ -2379,6 +2418,7 @@ class MainActivity : ComponentActivity() {
             .putBoolean("lang_en", english).apply()
         refreshLangChips()
         Lang.refreshAll()
+        refreshFilterButton()
         // Render ulang daftar/aksi agar contentDescription kartu ikut ganti.
         if (::entriesContainer.isInitialized) renderEntries()
         if (::actionContainer.isInitialized) renderActions()
@@ -3297,9 +3337,9 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Ringkasan satu baris: "DXT5 (PC) 512×512" per format+dimensi. */
-    private fun textureBrief(doc: YtdFile): String {
-        if (doc.textures.isEmpty()) return "tidak dapat dibaca"
-        val parts = doc.textures.map { tex ->
+    private fun textureBrief(textures: List<YtdTexInfo>): String {
+        if (textures.isEmpty()) return "tidak dapat dibaca"
+        val parts = textures.map { tex ->
             val platform = when {
                 YtdConvert.isPcDecodable(tex.format) ||
                     tex.format == TexFormat.BC7 -> " (PC)"
@@ -3405,7 +3445,7 @@ class MainActivity : ComponentActivity() {
             targetBrief = if (targetEntry.storedSize > 256L * 1024 * 1024) {
                 ".ytd di atas 256 MB"
             } else try {
-                textureBrief(YtdFile.parse(extractEntryBytes(targetEntry)))
+                textureBrief(YtdFile.summarize(extractEntryBytes(targetEntry)))
             } catch (_: Throwable) {
                 "tidak dapat dibaca"
             }
@@ -3417,8 +3457,10 @@ class MainActivity : ComponentActivity() {
                 PreviewVerdict.CANNOT_CONVERT
             )
         }
-        val doc = try {
-            YtdFile.parse(file.readBytes())
+        // Pratinjau hanya butuh metadata: summarize tidak menahan
+        // graphics segment besar di RAM seperti parse penuh.
+        val infos = try {
+            YtdFile.summarize(file.readBytes())
         } catch (_: Throwable) {
             return ReplacePreview(
                 "$originalName\n" +
@@ -3426,10 +3468,10 @@ class MainActivity : ComponentActivity() {
                 PreviewVerdict.CANNOT_CONVERT
             )
         }
-        val incomingBrief = textureBrief(doc)
-        val verdict = YtdPreviewClassify.classify(
+        val incomingBrief = textureBrief(infos)
+        val verdict = YtdPreviewClassify.classifyInfos(
             isYtd = true, fileBytes = file.length(),
-            textures = doc.textures, switchOn = pcConvertEnabled,
+            textures = infos, switchOn = pcConvertEnabled,
             hasOriginalTarget = targetEntry != null
         )
         return ReplacePreview(
@@ -3546,14 +3588,14 @@ class MainActivity : ComponentActivity() {
         }
         // Parse awal: kegagalan tidak boleh ditelan diam-diam
         // (v0.7.0), agar file PC tidak terpasang tanpa peringatan.
-        val incomingParsed = try { YtdFile.parse(incomingBytes) } catch (e: Throwable) {
+        val incomingInfos = try { YtdFile.summarize(incomingBytes) } catch (e: Throwable) {
             throw IllegalStateException(
                 "File .ytd masuk tidak dapat dibaca untuk konversi PC→Android: " +
                     (e.message ?: e.javaClass.simpleName) +
                     " / Incoming .ytd could not be read for PC→Android conversion."
             )
         }
-        val incomingIsPc = incomingParsed.textures.any {
+        val incomingIsPc = incomingInfos.any {
             YtdConvert.needsConvertTexture(it)
         }
         if (!incomingIsPc) return file to false
@@ -3589,7 +3631,7 @@ class MainActivity : ComponentActivity() {
                     "be extracted; replace cancelled."
             )
         }
-        try { YtdFile.parse(originalBytes) } catch (e: Throwable) {
+        try { YtdFile.summarize(originalBytes) } catch (e: Throwable) {
             throw IllegalStateException(
                 "Konversi PC→Android gagal: file .ytd asli di arsip tidak " +
                     "dapat dibaca (${e.message ?: e.javaClass.simpleName}). " +
@@ -4870,6 +4912,143 @@ class MainActivity : ComponentActivity() {
         ).apply { topMargin = dp(8) })
     }
 
+    private fun refreshFilterButton() {
+        if (!::filterButton.isInitialized) return
+        val label = clothingFilter.label(Lang.en)
+        filterButton.text = "Filter: $label ▾"
+        filterButton.contentDescription =
+            Lang.tr("Filter jenis file") + ": " + label
+    }
+
+    /** Baris file di folder yang sedang dibuka (tanpa filter/cari). */
+    private fun currentFolderRows(parsed: Rpf7Archive): List<EntryRow> {
+        val allInFolder = parsed.entries
+            .filter { it.index != 0 }
+            .filter { entry ->
+                entry.displayPath.trim('/').substringBeforeLast('/', "") ==
+                    currentFolderPath
+            }
+        val stagedHere = stagedAdditions.keys
+            .filter { it.substringBeforeLast('/', "") == currentFolderPath }
+            .sorted()
+        val stagedFoldersHere = stagedNewFolders
+            .filter { it.substringBeforeLast('/', "") == currentFolderPath }
+            .sorted()
+        return allInFolder.map { EntryRow(it, null) } +
+            stagedFoldersHere.map { EntryRow(null, it, stagedFolder = true) } +
+            stagedHere.map { EntryRow(null, it) }
+    }
+
+    private fun rowName(row: EntryRow): String =
+        row.entry?.name ?: row.stagedPath!!.substringAfterLast('/')
+
+    private fun rowIsDirectory(row: EntryRow): Boolean =
+        row.stagedFolder || row.entry?.kind == RpfEntryKind.DIRECTORY
+
+    /**
+     * Pilihan jenis file pakaian dan sebagainya. Memilih satu
+     * jenis hanya menampilkan file jenis itu di folder yang sedang
+     * dibuka; Semua jenis menampilkan semua lagi. Pencarian nama
+     * file tetap berjalan bersamaan dengan pilihan ini.
+     */
+    private fun showClothingFilterDialog() {
+        val parsed = archive
+        val rows = if (parsed == null) emptyList() else currentFolderRows(parsed)
+        val filters = ClothingFilter.values()
+        val labels = filters.map { filter ->
+            val count = rows.count { row ->
+                filter.matches(rowName(row), rowIsDirectory(row))
+            }
+            filter.label(Lang.en) + " ($count)"
+        }.toTypedArray()
+        // Jangan gabungkan setMessage dengan setSingleChoiceItems:
+        // AlertDialog Android hanya menampilkan salah satunya (pesan
+        // menang, daftar pilihan disembunyikan), sehingga dialog
+        // tampil tanpa pilihan sama sekali. Daftar dibuat sebagai
+        // tampilan khusus yang bisa di-scroll, penjelasan di atasnya,
+        // dan tombol Batal tetap terlihat di bawah dialog.
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        container.addView(TrTextView(this).apply {
+            text = "Pilih jenis file yang ditampilkan di folder ini. " +
+                "Pencarian nama file tetap berjalan bersamaan."
+            textSize = 14f
+            setTextColor(Theme.c(203, 213, 225))
+            setPadding(0, 0, 0, dp(10))
+        })
+        val optionsList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        lateinit var dialog: AlertDialog
+        filters.forEachIndexed { index, filter ->
+            val selected = filter == clothingFilter
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(52)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                background = roundedBg(
+                    if (selected) Theme.c(124, 58, 237)
+                    else Theme.c(35, 39, 51), 14
+                )
+                isClickable = true
+                isFocusable = true
+                contentDescription = labels[index]
+                setOnClickListener {
+                    clothingFilter = filter
+                    visibleEntryLimit = 200
+                    refreshFilterButton()
+                    renderEntries()
+                    dialog.dismiss()
+                }
+            }
+            row.addView(TextView(this).apply {
+                text = if (selected) "◉" else "○"
+                textSize = 18f
+                setTextColor(
+                    if (selected) Color.WHITE else Theme.c(167, 139, 250)
+                )
+                setPadding(0, 0, dp(10), 0)
+            })
+            row.addView(TextView(this).apply {
+                text = labels[index]
+                textSize = 15f
+                if (selected) typeface = Typeface.DEFAULT_BOLD
+                setTextColor(
+                    if (selected) Color.WHITE else Theme.text()
+                )
+                maxLines = 2
+            }, LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ))
+            optionsList.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) })
+        }
+        val optionsScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = true
+            addView(optionsList)
+        }
+        // Tinggi daftar dibatasi supaya tombol Batal selalu terlihat;
+        // sisanya di-scroll.
+        val maxListHeight = minOf(
+            dp(460),
+            (resources.displayMetrics.heightPixels * 0.55f).toInt()
+        )
+        container.addView(optionsScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, maxListHeight
+        ))
+        dialog = darkAlertBuilder()
+            .setTitle("Filter jenis file")
+            .setView(container)
+            .setNegativeButton("← Batal", null)
+            .create()
+        dialog.showDark()
+    }
+
     private fun renderEntries() {
         entriesContainer.removeAllViews()
         renderBreadcrumb()
@@ -4886,24 +5065,36 @@ class MainActivity : ComponentActivity() {
         // streaming, tapi UI hanya me-render 200 kartu pertama per
         // folder (kartu lebih berat dari TextView lama). Arsip besar
         // >400MB dengan ribuan entry tetap ringan dibuka.
-        val allInFolder = parsed.entries
-            .filter { it.index != 0 }
-            .filter { entry -> entry.displayPath.trim('/').substringBeforeLast('/', "") == currentFolderPath }
-        val stagedHere = stagedAdditions.keys
-            .filter { it.substringBeforeLast('/', "") == currentFolderPath }
-            .sorted()
-        val stagedFoldersHere = stagedNewFolders
-            .filter { it.substringBeforeLast('/', "") == currentFolderPath }
-            .sorted()
-        val allRows = allInFolder.map { EntryRow(it, null) } +
-            stagedFoldersHere.map { EntryRow(null, it, stagedFolder = true) } +
-            stagedHere.map { EntryRow(null, it) }
-        val filtered = if (searchQuery.isEmpty()) allRows else allRows.filter { row ->
-            val name = row.entry?.name ?: row.stagedPath!!.substringAfterLast('/')
-            name.contains(searchQuery, ignoreCase = true)
+        val allRows = currentFolderRows(parsed)
+        // Filter jenis dan pencarian nama berjalan bersamaan:
+        // tampil yang cocok dengan keduanya.
+        val filtered = allRows.filter { row ->
+            val name = rowName(row)
+            clothingFilter.matches(name, rowIsDirectory(row)) &&
+                (searchQuery.isEmpty() ||
+                    name.contains(searchQuery, ignoreCase = true))
         }
         if (filtered.isEmpty()) {
-            if (searchQuery.isNotEmpty()) {
+            if (clothingFilter != ClothingFilter.ALL) {
+                emptyState(
+                    "⌕", "Tidak ada hasil",
+                    if (Lang.en) {
+                        "No " + clothingFilter.label(true) +
+                            " files in this folder" +
+                            (if (searchQuery.isNotEmpty()) {
+                                " matching \u201C" + searchQuery + "\u201D"
+                            } else "") +
+                            ". Choose All types to show everything."
+                    } else {
+                        "Tidak ada file " + clothingFilter.label(false) +
+                            " di folder ini" +
+                            (if (searchQuery.isNotEmpty()) {
+                                " yang cocok dengan \u201C" + searchQuery + "\u201D"
+                            } else "") +
+                            ". Pilih Semua jenis untuk menampilkan semua."
+                    }
+                )
+            } else if (searchQuery.isNotEmpty()) {
                 emptyState(
                     "⌕", "Tidak ada hasil",
                     "Tidak ada file yang cocok dengan \u201C" + searchQuery +
@@ -5771,6 +5962,7 @@ class MainActivity : ComponentActivity() {
                     ytdSearchInput.setText("")
                     suppressYtdSearchCallback = false
                     ytdSearchQuery = ""
+                    ytdVisibleLimit = 40
                     ytdInPlaceIndex = -1
                     ytdTitle.text = name
                     ytdPath.text = displayPath
@@ -5791,11 +5983,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Bebaskan bitmap thumbnail kartu yang sedang tampil. */
+    private fun recycleYtdThumbs() {
+        for (bitmap in ytdThumbBitmaps) {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+        ytdThumbBitmaps.clear()
+    }
+
     private fun clearYtdSearch() {
         suppressYtdSearchCallback = true
         if (::ytdSearchInput.isInitialized) ytdSearchInput.setText("")
         suppressYtdSearchCallback = false
         ytdSearchQuery = ""
+        ytdVisibleLimit = 40
         renderYtdTextures()
     }
 
@@ -5820,9 +6021,27 @@ class MainActivity : ComponentActivity() {
                 " · ada perubahan belum disimpan, tekan Simpan"
             } else ""
         }
+        // Hanya 40 kartu pertama yang dibuat: membuat kartu +
+        // thumbnail semua tekstur sekaligus (159 di skyline)
+        // membuang RAM di HP kecil. Pencarian mempersempit daftar.
         ytdListContainer.removeAllViews()
-        visible.forEach { (index, tex) ->
+        recycleYtdThumbs()
+        val shown = visible.take(ytdVisibleLimit)
+        shown.forEach { (index, tex) ->
             ytdListContainer.addView(makeTextureCard(index, tex))
+        }
+        if (visible.size > shown.size) {
+            val remaining = visible.size - shown.size
+            ytdListContainer.addView(makeButton(
+                "Tampilkan lebih banyak tekstur (sisa $remaining)",
+                accent = false
+            ) {
+                ytdVisibleLimit += 40
+                renderYtdTextures()
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
         }
         if (visible.isEmpty()) {
             ytdListContainer.addView(TrTextView(this).apply {
@@ -5860,19 +6079,21 @@ class MainActivity : ComponentActivity() {
         }
         val bitmap = try {
             if (TexCodec.canDecode(tex.format)) {
-                var level = 0
-                while (level < tex.levels - 1 &&
-                    maxOf(tex.width, tex.height) / (1 shl level) > 192
-                ) level++
-                val (w, h, pixels) = TexCodec.decodeLevel(
-                    tex.format, tex.width, tex.height, tex.levels, tex.dataSlice(), level
+                // Thumbnail tersampel maks 128px: tekstur 1-mip
+                // 3464x3464 tidak lagi di-decode penuh (48 MB).
+                val (w, h, pixels) = TexCodec.decodeThumbnail(
+                    tex.format, tex.width, tex.height, tex.levels,
+                    tex.dataSlice(), 128
                 )
                 Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
             } else null
         } catch (_: Throwable) {
             null
         }
-        if (bitmap != null) thumb.setImageBitmap(bitmap)
+        if (bitmap != null) {
+            thumb.setImageBitmap(bitmap)
+            ytdThumbBitmaps.add(bitmap)
+        }
         top.addView(thumb, LinearLayout.LayoutParams(dp(64), dp(64)).apply {
             marginEnd = dp(11)
         })
@@ -5970,8 +6191,12 @@ class MainActivity : ComponentActivity() {
                         pixels, tex.width, tex.height, Bitmap.Config.ARGB_8888
                     )
                     val out = ByteArrayOutputStream()
-                    require(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
-                        "Gagal membuat PNG."
+                    try {
+                        require(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                            "Gagal membuat PNG."
+                        }
+                    } finally {
+                        bitmap.recycle()
                     }
                     out.toByteArray()
                 } else {
@@ -5999,23 +6224,66 @@ class MainActivity : ComponentActivity() {
         targetFormat: TexFormat?,
         sameDims: Triple<Int, Int, Int>? = null
     ): DdsTexture {
-        val bytes = (contentResolver.openInputStream(uri)
+        // Intip 4 byte pertama saja untuk membedakan DDS vs gambar:
+        // gambar tidak lagi dibaca utuh ke ByteArray dulu.
+        val magic = ByteArray(4)
+        var magicRead = 0
+        (contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("File sumber tidak dapat dibuka.")).use { input ->
+            while (magicRead < 4) {
+                val n = input.read(magic, magicRead, 4 - magicRead)
+                if (n < 0) break
+                magicRead += n
+            }
+        }
+        val isDds = magicRead >= 4 &&
+            magic[0] == 'D'.code.toByte() && magic[1] == 'D'.code.toByte() &&
+            magic[2] == 'S'.code.toByte() && magic[3] == ' '.code.toByte()
+        if (isDds) {
+            val bytes = (contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("File sumber tidak dapat dibuka.")).use {
+                readCapped(it, 256 * 1024 * 1024)
+            }
+            return Dds.parse(bytes)
+        }
+        // Periksa dimensi dari header gambar sebelum decode penuh,
+        // supaya gambar raksasa ditolak jelas, bukan OOM.
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        (contentResolver.openInputStream(uri)
             ?: throw IllegalStateException("File sumber tidak dapat dibuka.")).use {
-            readCapped(it, 256 * 1024 * 1024)
+            BitmapFactory.decodeStream(it, null, bounds)
         }
-        val isDds = bytes.size >= 4 &&
-            bytes[0] == 'D'.code.toByte() && bytes[1] == 'D'.code.toByte() &&
-            bytes[2] == 'S'.code.toByte() && bytes[3] == ' '.code.toByte()
-        if (isDds) return Dds.parse(bytes)
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            ?: throw IllegalArgumentException(
-                "File ini bukan DDS atau gambar (PNG/JPG) yang valid."
+        require(bounds.outWidth in 1..16384 && bounds.outHeight in 1..16384) {
+            "File ini bukan DDS atau gambar (PNG/JPG) yang valid, " +
+                "atau ukurannya tidak valid: ${bounds.outWidth}x${bounds.outHeight}."
+        }
+        require(bounds.outWidth.toLong() * bounds.outHeight <= 64_000_000L) {
+            "Gambar terlalu besar untuk RAM HP: " +
+                "${bounds.outWidth}x${bounds.outHeight}. " +
+                "Kecilkan gambar paintjob-nya dulu, misalnya maks 4096x4096."
+        }
+        val bitmap = (contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("File sumber tidak dapat dibuka.")).use {
+            BitmapFactory.decodeStream(
+                it, null,
+                BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
             )
-        require(bitmap.width in 1..16384 && bitmap.height in 1..16384) {
-            "Ukuran gambar tidak valid: ${bitmap.width}x${bitmap.height}."
+        } ?: throw IllegalArgumentException(
+            "File ini bukan DDS atau gambar (PNG/JPG) yang valid."
+        )
+        val width = bitmap.width
+        val height = bitmap.height
+        val pixels = IntArray(width * height)
+        try {
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        } finally {
+            // Bitmap dibebaskan sebelum encode: dulu bitmap dan
+            // IntArray piksel ditahan bersamaan selama encode
+            // (paintjob 3464x3464 = 48 MB + 48 MB).
+            bitmap.recycle()
         }
-        val pixels = IntArray(bitmap.width * bitmap.height)
-        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         val format = targetFormat ?: if (pixels.any { (it ushr 24) < 255 }) {
             TexFormat.DXT5
         } else {
@@ -6026,10 +6294,10 @@ class MainActivity : ComponentActivity() {
                 "Gunakan file DDS dengan format yang sama."
         }
         val levels = if (sameDims != null &&
-            bitmap.width == sameDims.first && bitmap.height == sameDims.second
-        ) sameDims.third else TexFormat.fullMipCount(bitmap.width, bitmap.height)
-        val data = TexCodec.encodeChain(format, bitmap.width, bitmap.height, levels, pixels)
-        return DdsTexture(format, bitmap.width, bitmap.height, 1, levels, data)
+            width == sameDims.first && height == sameDims.second
+        ) sameDims.third else TexFormat.fullMipCount(width, height)
+        val data = TexCodec.encodeChain(format, width, height, levels, pixels)
+        return DdsTexture(format, width, height, 1, levels, data)
     }
 
     private fun applyTextureReplace(index: Int, uri: Uri) {
@@ -6247,6 +6515,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun closeYtdEditor() {
+        recycleYtdThumbs()
+        ytdVisibleLimit = 40
         suppressYtdSearchCallback = true
         if (::ytdSearchInput.isInitialized) ytdSearchInput.setText("")
         suppressYtdSearchCallback = false
@@ -6272,36 +6542,40 @@ class MainActivity : ComponentActivity() {
             return
         }
         showProgress("Menyimpan perubahan…")
+        // Bebaskan thumbnail sebelum simpan supaya RAM-nya bisa
+        // dipakai deflate; bila simpan gagal daftar dirender ulang.
+        recycleYtdThumbs()
         worker.execute {
+            var staged: File? = null
             try {
-                val bytes = if (ytdInPlaceIndex >= 0) {
-                    val tex = doc.textures[ytdInPlaceIndex]
-                    doc.buildInPlaceReplace(ytdInPlaceIndex, tex.data)
-                        ?: doc.build()
-                } else {
-                    doc.build()
-                }
-                // Verifikasi hasil tulis bisa dibaca ulang sebelum
-                // staged, tanpa menahan graphics segment lagi
-                // (parse penuh menggandakan segment besar).
-                require(YtdFile.verify(bytes) == doc.textures.size) {
-                    "Verifikasi .ytd gagal: jumlah tekstur berubah."
-                }
-                val staged = File(
+                staged = File(
                     cacheDir,
                     "ytd_edit_${System.nanoTime()}_" +
                         displayPath.substringAfterLast('/')
                             .replace(Regex("[^A-Za-z0-9._-]"), "_")
                 )
-                staged.writeBytes(bytes)
+                // Hasil .ytd ditulis streaming ke file staged dan
+                // diverifikasi dari file: tidak ada ByteArray hasil
+                // utuh + salinan BAOS di RAM.
+                staged.outputStream().buffered(256 * 1024).use { out ->
+                    val inPlaceOk = if (ytdInPlaceIndex >= 0) {
+                        val tex = doc.textures[ytdInPlaceIndex]
+                        doc.buildInPlaceReplaceTo(ytdInPlaceIndex, tex.data, out)
+                    } else false
+                    if (!inPlaceOk) doc.buildTo(out)
+                }
+                require(YtdFile.verifyFile(staged) == doc.textures.size) {
+                    "Verifikasi .ytd gagal: jumlah tekstur berubah."
+                }
+                val stagedFile = staged
                 runOnUiThread {
                     hideProgress()
                     if (stagedPath != null) {
-                        val old = stagedAdditions.put(stagedPath, staged)
-                        if (old != null && old != staged) old.delete()
+                        val old = stagedAdditions.put(stagedPath, stagedFile)
+                        if (old != null && old != stagedFile) old.delete()
                     } else {
-                        val old = stagedReplacements.put(displayPath, staged)
-                        if (old != null && old != staged) old.delete()
+                        val old = stagedReplacements.put(displayPath, stagedFile)
+                        if (old != null && old != stagedFile) old.delete()
                     }
                     stagedDeletions.remove(displayPath)
                     closeYtdEditor()
@@ -6319,8 +6593,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             } catch (e: Throwable) {
+                staged?.delete()
                 runOnUiThread {
                     hideProgress()
+                    // Thumbnail tadi dibebaskan sebelum simpan;
+                    // render ulang supaya pratinjau tampil lagi.
+                    if (ytdDoc != null) renderYtdTextures()
                     val message = describeError("Gagal menyiapkan file .ytd", e)
                     info.text = message
                     toast(message)
