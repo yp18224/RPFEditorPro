@@ -29,6 +29,8 @@ langsung dari HP, tanpa PC.
   DDS/PNG, replace tekstur dari DDS atau PNG/JPG, dan tambah tekstur
   baru, termasuk tekstur ASTC versi Android (ekstrak/replace dari DDS
   ASTC)
+- Ubah nama folder dan file di dalam RPF, misalnya folder `x64` menjadi
+  `android`
 - Buat folder baru di dalam RPF, termasuk folder kosong dan di dalam
   nested RPF
 - Tambah folder langsung dari penyimpanan: seluruh file dan subfolder
@@ -50,9 +52,15 @@ langsung dari HP, tanpa PC.
 - Perbaikan crash PageMap overflow pada file hasil konversi
 - Perbaikan crash saat ganti karakter setelah memasang banyak tato PC
 - Hapus folder di dalam RPF, termasuk isinya, dengan rebuild otomatis
-- File `.meta` bisa dibuka, diedit, ditambah, dan di-replace; `.meta`
-  biner PSO ditolak editor teks dengan pesan jelas, tetapi tetap bisa
-  di-replace dari penyimpanan
+- File `.meta` bisa dibuka, diedit, ditambah, dan di-replace; `.xml`
+  dan `.meta` biner PSO yang tidak terenkripsi tampil sebagai teks
+  terbaca dan nilainya bisa diedit langsung, strukturnya tetap sama
+- Entry terenkripsi bisa di-replace; yang datanya terbuka bisa dibuka
+  dan diedit, dan yang terenkripsi AES bisa dibuka dengan kunci AES
+  dari instalasi sendiri yang diimpor lewat Menu pilihan
+- Urutan folder dan file disusun menurut abjad sesudah ubah nama,
+  jadi folder hasil ubah nama, misalnya `x64` menjadi `android`,
+  ditemukan game dan mod kendaraan tidak crash
 - Panduan ON/OFF konversi `.ytd` dan `.ydd`: Import file mod tanpa
   aktifkan konversi. Jika mod gagal memuat/crash/terpotong gunakan
   file backup rpf yang belum di mod kemudian import mod dan
@@ -89,8 +97,9 @@ langsung dari HP, tanpa PC.
 
 - Selalu buat cadangan file RPF asli sebelum mengedit. Auto rebuild
   menimpa file aslinya.
-- Entry terenkripsi AES/NG tetap tidak bisa di-replace atau diekstrak,
-  dan arsip dengan TOC terenkripsi belum didukung.
+- Entry terenkripsi NG dan arsip dengan TOC terenkripsi belum
+  didukung. Entry terenkripsi AES sungguhan memerlukan kunci AES dari
+  instalasi sendiri, diimpor lewat Menu pilihan.
 - Resource `.ytd`, `.ymt`, `.ydd`, dan `.yft` didukung sampai batas
   1GB per file.
 - Jika file APK terunduh terbaca sebagai RAR/ZIP, jangan diekstrak.
@@ -98,8 +107,14 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.7.34 — urutan folder/file disusun menurut abjad setelah rename sehingga mod kendaraan add-on tidak crash lagi; file `.xml`/`.meta` biner PSO tidak terenkripsi bisa dibuka dan diedit nilainya; entry terenkripsi bisa di-replace.
+v0.7.35 — file .ytd besar di atas 16 MB dari mod buatan tool lain
+sekarang bisa dibuka di editor, dan tulisan kredit serta baris
+YouTube di layar utama bisa diklik untuk membuka Facebook dan
+channel YouTube Yudha Pratama.
 
-Panduan ON/OFF konversi `.ytd` dan `.ydd`: Import file mod tanpa aktifkan konversi. Jika mod gagal memuat/crash/terpotong gunakan file backup rpf yang belum di mod kemudian import mod dan aktifkan konversi ytd dan yddnya.
+Panduan ON/OFF konversi `.ytd` dan `.ydd`: Import file mod tanpa
+aktifkan konversi. Jika mod gagal memuat/crash/terpotong gunakan
+file backup rpf yang belum di mod kemudian import mod dan aktifkan
+konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.34
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.35
