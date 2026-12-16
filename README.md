@@ -5,6 +5,15 @@ Credit by : Yudha Pratama
 Aplikasi Android untuk mengedit file RPF GTA V (RPF7 Legacy NONE/OPEN)
 langsung dari HP, tanpa PC.
 
+**Unduh APK v0.7.37:**
+https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.37
+
+▶️ **YouTube: [RPF Editor Pro](https://www.youtube.com/@RPFEditorPro)**
+— tutorial pemasangan mod GTA V Android:
+
+- [Cara Pasang Mod Kendaraan Add-On GTA V Android](https://youtu.be/Y5TMByhGC-c)
+- [Cara Pasang Mod Kepala Franklin GTA V Android](https://youtu.be/e0oAbSbjGKw)
+
 ## Fitur
 
 - Buka file RPF besar di atas 400MB
