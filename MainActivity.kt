@@ -210,7 +210,7 @@ internal object Lang {
         "Isi file XML" to "XML file contents",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.36" to "Version 0.7.36",
+        "Versi 0.7.37" to "Version 0.7.37",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -379,6 +379,11 @@ internal object Lang {
         "Ekstrak PNG tidak tersedia untuk format ini. Gunakan Ekstrak DDS." to
             "PNG extraction is unavailable for this format. Use Extract DDS.",
         "⇄ Replace tekstur" to "⇄ Replace texture",
+        "Cari nama tekstur…" to "Search texture name…",
+        "Cari tekstur berdasarkan nama" to "Search textures by name",
+        "✕ Hapus pencarian" to "✕ Clear search",
+        "Tidak ada tekstur yang cocok dengan pencarian." to
+            "No textures match the search.",
         "Nama tekstur baru" to "New texture name",
         "TAMBAHKAN TEKSTUR" to "ADD TEXTURE",
         "Buang perubahan tekstur?" to "Discard texture changes?",
@@ -1341,7 +1346,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var ytdTitle: TextView
     private lateinit var ytdPath: TextView
     private lateinit var ytdStatus: TextView
+    private lateinit var ytdSearchInput: EditText
     private lateinit var ytdListContainer: LinearLayout
+    private var ytdSearchQuery: String = ""
+    private var suppressYtdSearchCallback: Boolean = false
     private var ytdEntry: Rpf7Entry? = null
     private var ytdStagedPath: String? = null
     private var ytdDoc: YtdFile? = null
@@ -1801,13 +1809,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.36"
+            text = "0.7.37"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
             background = roundedBg(Theme.c(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.7.36"
+            contentDescription = "Versi 0.7.37"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
@@ -2104,6 +2112,50 @@ class MainActivity : ComponentActivity() {
             if (!blockedByAutoRebuild()) chooseTextureAdd.launch(arrayOf("*/*"))
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        ).apply { topMargin = dp(10) })
+        // Pencarian tekstur berdasarkan nama: menyaring daftar saat
+        // mengetik tanpa menyentuh doc, jadi perubahan tekstur yang
+        // belum disimpan tidak hilang. Indeks asli tiap tekstur
+        // dipertahankan agar tombol pada hasil saringan tetap tepat.
+        val ytdSearchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        ytdSearchInput = TrEditText(this).apply {
+            hint = Lang.tr("Cari nama tekstur…")
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(Theme.text())
+            setHintTextColor(Theme.c(139, 148, 167))
+            background = roundedBg(Theme.c(26, 30, 40), 14, Theme.c(38, 44, 58))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            minHeight = dp(48)
+            contentDescription = "Cari tekstur berdasarkan nama"
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    if (suppressYtdSearchCallback) return
+                    ytdSearchQuery = s?.toString()?.trim().orEmpty()
+                    renderYtdTextures()
+                }
+            })
+        }
+        ytdSearchRow.addView(ytdSearchInput, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { marginEnd = dp(8) })
+        ytdSearchRow.addView(makeButton("✕ Hapus pencarian", accent = false) {
+            clearYtdSearch()
+        }.apply {
+            textSize = 13.5f
+            maxLines = 2
+            ellipsize = null
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        ytdContainer.addView(ytdSearchRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
         ytdListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -5715,6 +5767,10 @@ class MainActivity : ComponentActivity() {
                     ytdStagedPath = stagedPath
                     ytdDoc = doc
                     ytdDirty = false
+                    suppressYtdSearchCallback = true
+                    ytdSearchInput.setText("")
+                    suppressYtdSearchCallback = false
+                    ytdSearchQuery = ""
                     ytdInPlaceIndex = -1
                     ytdTitle.text = name
                     ytdPath.text = displayPath
@@ -5735,25 +5791,49 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun clearYtdSearch() {
+        suppressYtdSearchCallback = true
+        if (::ytdSearchInput.isInitialized) ytdSearchInput.setText("")
+        suppressYtdSearchCallback = false
+        ytdSearchQuery = ""
+        renderYtdTextures()
+    }
+
     private fun renderYtdTextures() {
         val doc = ytdDoc ?: return
+        val query = ytdSearchQuery
+        val visible = doc.textures.withIndex().filter { (_, tex) ->
+            query.isEmpty() || tex.name.contains(query, ignoreCase = true)
+        }
         ytdStatus.text = if (Lang.en) {
-            "${doc.textures.size} texture(s)" +
-                if (ytdDirty) " · unsaved changes, press Save" else ""
+            (if (query.isEmpty()) {
+                "${doc.textures.size} texture(s)"
+            } else {
+                "Showing ${visible.size} of ${doc.textures.size} texture(s)"
+            }) + if (ytdDirty) " · unsaved changes, press Save" else ""
         } else {
-            "${doc.textures.size} tekstur" +
-                if (ytdDirty) " · ada perubahan belum disimpan, tekan Simpan" else ""
+            (if (query.isEmpty()) {
+                "${doc.textures.size} tekstur"
+            } else {
+                "Menampilkan ${visible.size} dari ${doc.textures.size} tekstur"
+            }) + if (ytdDirty) {
+                " · ada perubahan belum disimpan, tekan Simpan"
+            } else ""
         }
         ytdListContainer.removeAllViews()
-        doc.textures.forEachIndexed { index, tex ->
+        visible.forEach { (index, tex) ->
             ytdListContainer.addView(makeTextureCard(index, tex))
         }
-        if (doc.textures.isEmpty()) {
+        if (visible.isEmpty()) {
             ytdListContainer.addView(TrTextView(this).apply {
-                text = if (Lang.en) {
-                    "No textures yet. Press Add texture."
+                text = if (doc.textures.isEmpty()) {
+                    if (Lang.en) {
+                        "No textures yet. Press Add texture."
+                    } else {
+                        "Belum ada tekstur. Tekan Tambah tekstur."
+                    }
                 } else {
-                    "Belum ada tekstur. Tekan Tambah tekstur."
+                    "Tidak ada tekstur yang cocok dengan pencarian."
                 }
                 textSize = 13f
                 setTextColor(Theme.c(139, 148, 167))
@@ -5785,7 +5865,7 @@ class MainActivity : ComponentActivity() {
                     maxOf(tex.width, tex.height) / (1 shl level) > 192
                 ) level++
                 val (w, h, pixels) = TexCodec.decodeLevel(
-                    tex.format, tex.width, tex.height, tex.levels, tex.data, level
+                    tex.format, tex.width, tex.height, tex.levels, tex.dataSlice(), level
                 )
                 Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
             } else null
@@ -5807,7 +5887,7 @@ class MainActivity : ComponentActivity() {
         })
         texts.addView(TrTextView(this).apply {
             text = "${tex.width}×${tex.height} · ${tex.format.label} · " +
-                "${tex.levels} mip · ${formatSize(tex.data.size.toLong())}" +
+                "${tex.levels} mip · ${formatSize(tex.dataSize.toLong())}" +
                 if (bitmap == null) {
                     " · " + Lang.tr("Pratinjau tidak tersedia untuk format ini.")
                 } else ""
@@ -5884,7 +5964,7 @@ class MainActivity : ComponentActivity() {
                         "Pratinjau tidak tersedia untuk format ini."
                     }
                     val pixels = TexCodec.decodeMip0(
-                        tex.format, tex.width, tex.height, tex.data
+                        tex.format, tex.width, tex.height, tex.dataSlice()
                     )
                     val bitmap = Bitmap.createBitmap(
                         pixels, tex.width, tex.height, Bitmap.Config.ARGB_8888
@@ -6002,7 +6082,7 @@ class MainActivity : ComponentActivity() {
                         source.height == tex.height &&
                         source.format == tex.format &&
                         effectiveLevels == tex.levels &&
-                        data.size == tex.data.size
+                        data.size == tex.dataSize
                     if (!ytdDirty && sameSize) ytdInPlaceIndex = index
                     else ytdInPlaceIndex = -1
                     if (source.width != tex.width ||
@@ -6167,6 +6247,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun closeYtdEditor() {
+        suppressYtdSearchCallback = true
+        if (::ytdSearchInput.isInitialized) ytdSearchInput.setText("")
+        suppressYtdSearchCallback = false
+        ytdSearchQuery = ""
         ytdContainer.visibility = View.GONE
         ytdEntry = null
         ytdStagedPath = null
@@ -6197,9 +6281,10 @@ class MainActivity : ComponentActivity() {
                 } else {
                     doc.build()
                 }
-                // Verifikasi hasil tulis bisa dibaca ulang sebelum staged.
-                val reparsed = YtdFile.parse(bytes)
-                require(reparsed.textures.size == doc.textures.size) {
+                // Verifikasi hasil tulis bisa dibaca ulang sebelum
+                // staged, tanpa menahan graphics segment lagi
+                // (parse penuh menggandakan segment besar).
+                require(YtdFile.verify(bytes) == doc.textures.size) {
                     "Verifikasi .ytd gagal: jumlah tekstur berubah."
                 }
                 val staged = File(
