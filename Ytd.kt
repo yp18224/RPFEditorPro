@@ -59,8 +59,8 @@ internal class BinWriter(val bytes: ByteArray) {
     }
 }
 
-internal class BinReader(val bytes: ByteArray) {
-    fun u8(off: Int): Int = bytes[off].toInt() and 0xFF
+internal class BinReader(val bytes: ByteArray, val base: Int = 0) {
+    fun u8(off: Int): Int = bytes[base + off].toInt() and 0xFF
     fun u16(off: Int): Int = u8(off) or (u8(off + 1) shl 8)
     fun u32(off: Int): Int =
         u8(off) or (u8(off + 1) shl 8) or (u8(off + 2) shl 16) or (u8(off + 3) shl 24)
@@ -72,9 +72,9 @@ internal class BinReader(val bytes: ByteArray) {
     fun cString(off: Int, limit: Int): String {
         require(off in 0 until limit) { "Pointer string di luar segment." }
         var end = off
-        while (end < limit && bytes[end].toInt() != 0) end++
+        while (end < limit && bytes[base + end].toInt() != 0) end++
         require(end < limit) { "String tidak diakhiri NUL." }
-        return String(bytes, off, end - off, Charsets.UTF_8)
+        return String(bytes, base + off, end - off, Charsets.UTF_8)
     }
 }
 
@@ -98,6 +98,31 @@ internal object Rsc7 {
         val bytes: ByteArray,
         val offsets: IntArray,
         val flagsNoVersion: Int
+    )
+
+    /**
+     * Rentang byte di dalam array yang sudah ada, tanpa menyalin.
+     * Dipakai agar data tekstur .ytd besar tidak digandakan di
+     * memori: tekstur menunjuk langsung ke graphics segment asli.
+     */
+    class Slice(val bytes: ByteArray, val offset: Int, val size: Int) {
+        constructor(bytes: ByteArray) : this(bytes, 0, bytes.size)
+    }
+
+    /** Satu potong keluaran layout: slice data, atau nol bila null. */
+    class LayoutSegment(val slice: Slice?, val size: Int)
+
+    /**
+     * Hasil page packing tanpa materialisasi byte segment: cukup
+     * offset tiap blok, flags, dan urutan potongan keluarannya,
+     * sehingga segment besar bisa di-deflate streaming dari data
+     * aslinya tanpa salinan segment utuh kedua.
+     */
+    class SectionLayout(
+        val offsets: IntArray,
+        val flagsNoVersion: Int,
+        val totalSize: Int,
+        val segments: List<LayoutSegment>
     )
 
     fun isRsc7(bytes: ByteArray): Boolean =
@@ -141,61 +166,124 @@ internal object Rsc7 {
         require(total in 0..MAX_INFLATED) {
             "Ukuran segment RSC7 tidak masuk akal: $total byte."
         }
-        val body = bytes.copyOfRange(16, bytes.size)
-        val inflated = inflateRaw(body, total.toInt())
-        val payload = when {
-            inflated != null -> inflated
-            body.size.toLong() == total -> body
-            else -> throw IllegalArgumentException(
-                "Isi RSC7 tidak dapat di-decompress (deflate rusak atau varian tidak dikenal)."
-            )
+        // Inflate langsung ke array system dan graphics masing-masing:
+        // tanpa salinan body dan tanpa payload gabungan yang lalu
+        // disalin lagi saat dipecah (hemat dua salinan segment besar).
+        val system = ByteArray(systemSize.toInt())
+        val graphics = ByteArray(graphicsSize.toInt())
+        if (!inflateInto(bytes, 16, system, graphics)) {
+            if ((bytes.size - 16).toLong() == total) {
+                bytes.copyInto(system, 0, 16, 16 + system.size)
+                bytes.copyInto(
+                    graphics, 0, 16 + system.size, 16 + total.toInt()
+                )
+            } else {
+                throw IllegalArgumentException(
+                    "Isi RSC7 tidak dapat di-decompress (deflate rusak atau varian tidak dikenal)."
+                )
+            }
         }
-        return Parts(
-            version, systemFlags, graphicsFlags,
-            payload.copyOfRange(0, systemSize.toInt()),
-            payload.copyOfRange(systemSize.toInt(), total.toInt())
-        )
+        return Parts(version, systemFlags, graphicsFlags, system, graphics)
     }
 
-    private fun inflateRaw(body: ByteArray, expected: Int): ByteArray? {
-        if (expected == 0) return ByteArray(0)
+    /**
+     * Inflate body deflate mentah mulai [inputOffset] berurutan ke
+     * [first] lalu [second]. True hanya bila tepat sebesar kedua
+     * array terisi penuh.
+     */
+    internal fun inflateInto(
+        input: ByteArray, inputOffset: Int,
+        first: ByteArray, second: ByteArray
+    ): Boolean {
+        val expected = first.size + second.size
+        if (expected == 0) return true
         val inflater = Inflater(true)
         return try {
-            inflater.setInput(body)
-            val out = ByteArray(expected)
+            inflater.setInput(input, inputOffset, input.size - inputOffset)
             var done = 0
             while (done < expected) {
-                val n = inflater.inflate(out, done, expected - done)
+                val n = if (done < first.size) {
+                    inflater.inflate(first, done, first.size - done)
+                } else {
+                    inflater.inflate(
+                        second, done - first.size, expected - done
+                    )
+                }
                 if (n == 0) {
                     if (inflater.finished() || inflater.needsInput() ||
                         inflater.needsDictionary()
                     ) break
                 } else done += n
             }
-            if (done == expected) out else null
+            done == expected
         } catch (_: Throwable) {
-            null
+            false
         } finally {
             inflater.end()
         }
     }
 
-    fun deflateRaw(data: ByteArray): ByteArray {
+    fun deflateRaw(data: ByteArray): ByteArray =
+        deflateSlices(listOf(Slice(data)))
+
+    /**
+     * Deflate streaming dari potongan-potongan data apa adanya:
+     * segment besar tidak perlu digabung/disalin menjadi satu
+     * payload dulu. Potongan null berarti byte nol sebanyak
+     * ukurannya (padding page). Tanpa flush di tengah, hasil
+     * decompress-nya persis rangkaian potongan itu.
+     */
+    fun deflateRaw(segments: List<LayoutSegment>): ByteArray {
+        val total = segments.sumOf { it.size.toLong() }
+        val out = ByteArrayOutputStream(
+            minOf(maxOf(total / 4, 64L * 1024), 32L * 1024 * 1024).toInt()
+        )
+        deflateInto(segments, out)
+        return out.toByteArray()
+    }
+
+    /** Deflate streaming langsung ke [out] yang sudah berisi header. */
+    fun deflateInto(segments: List<LayoutSegment>, out: ByteArrayOutputStream) {
         val deflater = Deflater(Deflater.BEST_COMPRESSION, true)
-        return try {
-            deflater.setInput(data)
-            deflater.finish()
-            val out = ByteArrayOutputStream()
+        try {
             val buffer = ByteArray(256 * 1024)
+            val zeros = ByteArray(256 * 1024)
+            fun drain() {
+                while (!deflater.needsInput()) {
+                    val n = deflater.deflate(buffer)
+                    if (n > 0) out.write(buffer, 0, n)
+                    if (n == 0) break
+                }
+            }
+            for (segment in segments) {
+                var remaining = segment.size
+                var pos = segment.slice?.offset ?: 0
+                while (remaining > 0) {
+                    val chunk = minOf(remaining, 8 * 1024 * 1024)
+                    if (segment.slice != null) {
+                        deflater.setInput(segment.slice.bytes, pos, chunk)
+                    } else {
+                        deflater.setInput(zeros, 0, minOf(chunk, zeros.size))
+                    }
+                    val fed = if (segment.slice != null) chunk
+                        else minOf(chunk, zeros.size)
+                    drain()
+                    pos += fed
+                    remaining -= fed
+                }
+            }
+            deflater.finish()
             while (!deflater.finished()) {
                 val n = deflater.deflate(buffer)
                 if (n > 0) out.write(buffer, 0, n)
             }
-            out.toByteArray()
         } finally {
             deflater.end()
         }
     }
+
+    fun deflateSlices(slices: List<Slice>): ByteArray =
+        deflateRaw(slices.map { LayoutSegment(it, it.size) })
 
     // Page packing: ukuran page = base * mult, base = 0x200 << shift,
     // mult di [256,128,64,32,16,8,4,2,1] dengan jumlah page per mult
@@ -210,9 +298,30 @@ internal object Rsc7 {
     // yang diturunkan game dari flags), jadi blok root harus berada
     // di page terbesar agar tetap di offset 0.
     fun packSection(blocks: List<ByteArray>, rootFirst: Boolean = true): PackedSection {
+        val layout = packLayout(blocks.map { Slice(it) }, rootFirst)
+        val bytes = ByteArray(layout.totalSize)
+        var cursor = 0
+        for (segment in layout.segments) {
+            if (segment.slice != null && segment.size > 0) {
+                segment.slice.bytes.copyInto(
+                    bytes, cursor, segment.slice.offset,
+                    segment.slice.offset + segment.size
+                )
+            }
+            cursor += segment.size
+        }
+        return PackedSection(bytes, layout.offsets, layout.flagsNoVersion)
+    }
+
+    /**
+     * Page packing yang sama persis dengan [packSection], tetapi
+     * hasilnya hanya layout (offset, flags, urutan potongan) tanpa
+     * menyalin isi blok ke array segment baru.
+     */
+    fun packLayout(blocks: List<Slice>, rootFirst: Boolean = true): SectionLayout {
         val offsets = IntArray(blocks.size) { -1 }
-        if (blocks.isEmpty() || blocks.all { it.isEmpty() }) {
-            return PackedSection(ByteArray(0), offsets, 0)
+        if (blocks.isEmpty() || blocks.all { it.size == 0 }) {
+            return SectionLayout(offsets, 0, 0, emptyList())
         }
         val largest = blocks.maxOf { align16(it.size) }
         for (shift in 0..14) {
@@ -232,8 +341,8 @@ internal object Rsc7 {
     }
 
     private fun tryPack(
-        blocks: List<ByteArray>, basePage: Int, shift: Int, rootFirst: Boolean
-    ): PackedSection? {
+        blocks: List<Slice>, basePage: Int, shift: Int, rootFirst: Boolean
+    ): SectionLayout? {
         val mults = intArrayOf(256, 128, 64, 32, 16, 8, 4, 2, 1)
         val caps = intArrayOf(1, 3, 15, 63, 127, 1, 1, 1, 1)
         val flagShifts = intArrayOf(4, 5, 7, 11, 17, 24, 25, 26, 27)
@@ -267,7 +376,7 @@ internal object Rsc7 {
         // supaya page root termasuk yang terbesar dan root tetap di 0
         // setelah page diurutkan menurun.
         var rootMultIndex = -1
-        if (rootFirst && blocks.isNotEmpty() && blocks[0].isNotEmpty()) {
+        if (rootFirst && blocks.isNotEmpty() && blocks[0].size > 0) {
             var maxMult = 1
             for (block in blocks) {
                 val need = align16(block.size)
@@ -322,38 +431,68 @@ internal object Rsc7 {
             }
             cursor += page.size
         }
-        if (rootFirst && blocks.isNotEmpty() && blocks[0].isNotEmpty() && offsets[0] != 0) {
+        if (rootFirst && blocks.isNotEmpty() && blocks[0].size > 0 && offsets[0] != 0) {
             return null
-        }
-        val bytes = ByteArray(cursor)
-        for (i in blocks.indices) {
-            if (offsets[i] >= 0 && blocks[i].isNotEmpty()) {
-                blocks[i].copyInto(bytes, offsets[i])
-            }
         }
         var flags = shift
         for (i in mults.indices) {
             flags = flags or (counts[i] shl flagShifts[i])
         }
         if (sizeFromFlags(flags) != cursor.toLong()) return null
-        return PackedSection(bytes, offsets, flags)
+        // Urutan keluaran: tiap page terbesar dulu, blok di dalam
+        // page menurut offset-nya, celah antarblok dan sisa page
+        // adalah nol — persis isi array hasil packing lama, tetapi
+        // tanpa menyalin datanya.
+        val segments = mutableListOf<LayoutSegment>()
+        for (page in sortedPages) {
+            var pos = 0
+            for ((index, within) in page.placements.sortedBy { it.second }) {
+                if (within > pos) {
+                    segments.add(LayoutSegment(null, within - pos))
+                }
+                val block = blocks[index]
+                segments.add(LayoutSegment(block, block.size))
+                pos = within + block.size
+            }
+            if (page.size > pos) {
+                segments.add(LayoutSegment(null, page.size - pos))
+            }
+        }
+        return SectionLayout(offsets, flags, cursor, segments)
     }
 
     fun buildFromSections(
         version: Int, system: PackedSection, graphics: PackedSection
+    ): ByteArray = buildFromSegments(
+        version, system.flagsNoVersion, graphics.flagsNoVersion,
+        listOf(
+            LayoutSegment(Slice(system.bytes), system.bytes.size),
+            LayoutSegment(Slice(graphics.bytes), graphics.bytes.size)
+        )
+    )
+
+    /** Bangun RSC7 dengan deflate streaming dari potongan data. */
+    fun buildFromSegments(
+        version: Int,
+        systemFlagsNoVersion: Int,
+        graphicsFlagsNoVersion: Int,
+        segments: List<LayoutSegment>
     ): ByteArray {
-        val systemFlags = system.flagsNoVersion or ((version ushr 4 and 0xF) shl 28)
-        val graphicsFlags = graphics.flagsNoVersion or ((version and 0xF) shl 28)
-        val payload = system.bytes + graphics.bytes
-        val compressed = deflateRaw(payload)
-        val out = ByteArray(16 + compressed.size)
-        val w = BinWriter(out)
+        val systemFlags = systemFlagsNoVersion or ((version ushr 4 and 0xF) shl 28)
+        val graphicsFlags = graphicsFlagsNoVersion or ((version and 0xF) shl 28)
+        val total = segments.sumOf { it.size.toLong() }
+        val out = ByteArrayOutputStream(
+            minOf(maxOf(total / 4, 64L * 1024), 32L * 1024 * 1024).toInt() + 16
+        )
+        val header = ByteArray(16)
+        val w = BinWriter(header)
         w.u32(0, MAGIC)
         w.u32(4, version)
         w.u32(8, systemFlags)
         w.u32(12, graphicsFlags)
-        compressed.copyInto(out, 16)
-        return out
+        out.write(header)
+        deflateInto(segments, out)
+        return out.toByteArray()
     }
 
     /** Bangun RSC7 dari satu blok system (+ satu blok graphics). */
@@ -528,7 +667,7 @@ internal class YtdTexture(
     var depth: Int,
     var format: TexFormat,
     var levels: Int,
-    var data: ByteArray,
+    initialData: ByteArray,
     // Struct grcTexture asli/default. Ukurannya TIDAK selalu 144:
     // port Android GTA V memakai struct 176 byte (fixture
     // ped_sp_overlay_txds.rpf: dict 64 + struct 176, hash di 240).
@@ -540,9 +679,52 @@ internal class YtdTexture(
     // ASTC 6x6 358px asli stride-nya 160, bukan 960 hasil rumus
     // blok, jadi stride asli wajib dipertahankan bila dimensi
     // dan format tidak berubah.
-    var stride: Int = 0
+    var stride: Int = 0,
+    // Data tekstur hasil parse tidak disalin: tekstur menunjuk
+    // rentang di graphics segment asli (backing). Menyalin data
+    // tiap tekstur menggandakan segment besar di memori (skyline
+    // .ytd: 159 tekstur, graphics ±165 MB, salinannya ±165 MB
+    // lagi) sampai simpan kehabisan memori.
+    backing: ByteArray? = null,
+    backingOffset: Int = 0,
+    backingSize: Int = 0
 ) {
     val hash: Int get() = joaatHash(name)
+
+    private var ownData: ByteArray? = if (backing == null) initialData else null
+    private var backingRef: ByteArray? = backing
+    private val backingOff: Int = backingOffset
+    private val backingLen: Int = backingSize
+
+    /**
+     * Data tekstur. Untuk tekstur hasil parse yang belum diganti,
+     * ini salinan sesaat dari backing (tidak ditahan), jadi
+     * pemanggil yang hanya butuh ukuran/slice pakai [dataSize]
+     * atau [dataSlice] agar tidak menyalin.
+     */
+    var data: ByteArray
+        get() = ownData
+            ?: backingRef!!.copyOfRange(backingOff, backingOff + backingLen)
+        set(value) {
+            ownData = value
+            backingRef = null
+        }
+
+    val dataSize: Int get() = ownData?.size ?: backingLen
+
+    fun dataSlice(): Rsc7.Slice = ownData?.let { Rsc7.Slice(it) }
+        ?: Rsc7.Slice(backingRef!!, backingOff, backingLen)
+
+    /** Bandingkan isi data tanpa menyalin tekstur backing. */
+    fun dataEquals(other: YtdTexture): Boolean {
+        if (dataSize != other.dataSize) return false
+        val a = dataSlice()
+        val b = other.dataSlice()
+        for (i in 0 until a.size) {
+            if (a.bytes[a.offset + i] != b.bytes[b.offset + i]) return false
+        }
+        return true
+    }
 }
 
 internal class YtdFile(
@@ -587,13 +769,13 @@ internal class YtdFile(
         // terbaca sampah (rambut v0.7.25 diffuse).
         val pagesInfoIndex = sysBlocks.size
         sysBlocks.add(ByteArray(16))
-        val gfxBlocks = sorted.map { it.data }
+        // Graphics segment tidak dimaterialisasi: cukup layout-nya,
+        // data tekstur di-deflate streaming dari backing aslinya.
+        // Dulu build menyalin seluruh data tekstur ke array packed
+        // lalu menyalinnya lagi jadi payload gabungan.
+        val gfxBlocks = sorted.map { it.dataSlice() }
         val sys = Rsc7.packSection(sysBlocks, rootFirst = true)
-        val gfx = if (gfxBlocks.isEmpty() || gfxBlocks.all { it.isEmpty() }) {
-            Rsc7.PackedSection(ByteArray(0), IntArray(count) { -1 }, 0)
-        } else {
-            Rsc7.packSection(gfxBlocks, rootFirst = false)
-        }
+        val gfx = Rsc7.packLayout(gfxBlocks, rootFirst = false)
         // Patch pointer di segment hasil packing.
         val sw = BinWriter(sys.bytes)
         val dictOff = sys.offsets[0]
@@ -634,7 +816,57 @@ internal class YtdFile(
             sw.u8(off + 0x5D, tex.levels)
             sw.u64(off + 0x70, Rsc7.GRAPHICS_BASE + max(0, gfx.offsets[i]))
         }
-        return Rsc7.buildFromSections(version, sys, gfx)
+        return Rsc7.buildFromSegments(
+            version, sys.flagsNoVersion, gfx.flagsNoVersion,
+            listOf(
+                Rsc7.LayoutSegment(Rsc7.Slice(sys.bytes), sys.bytes.size)
+            ) + gfx.segments
+        )
+    }
+
+    /**
+     * Rangkai RSC7 dari segment asli dengan beberapa rentang
+     * graphics ditimpa, deflate streaming per potongan: segment
+     * asli tidak disalin dan payload gabungan tidak dibuat.
+     * Isi hasil decompress persis sama dengan cara salin lama.
+     */
+    private fun buildInPlace(
+        system: ByteArray,
+        replacements: List<Triple<Int, ByteArray, Int>>
+    ): ByteArray {
+        val segments = mutableListOf<Rsc7.LayoutSegment>()
+        segments.add(Rsc7.LayoutSegment(Rsc7.Slice(system), system.size))
+        var pos = 0
+        for ((offset, newData, _) in replacements.sortedBy { it.first }) {
+            if (offset > pos) {
+                segments.add(
+                    Rsc7.LayoutSegment(
+                        Rsc7.Slice(originalGraphics, pos, offset - pos),
+                        offset - pos
+                    )
+                )
+            }
+            segments.add(
+                Rsc7.LayoutSegment(Rsc7.Slice(newData), newData.size)
+            )
+            pos = offset + newData.size
+        }
+        if (pos < originalGraphics.size) {
+            segments.add(
+                Rsc7.LayoutSegment(
+                    Rsc7.Slice(
+                        originalGraphics, pos, originalGraphics.size - pos
+                    ),
+                    originalGraphics.size - pos
+                )
+            )
+        }
+        return Rsc7.buildFromSegments(
+            version,
+            originalSystemFlags and 0x0FFFFFFF,
+            originalGraphicsFlags and 0x0FFFFFFF,
+            segments
+        )
     }
 
     /**
@@ -645,20 +877,11 @@ internal class YtdFile(
     fun buildInPlaceReplace(index: Int, newData: ByteArray): ByteArray? {
         if (index !in textures.indices) return null
         val offset = originalDataOffsets.getOrNull(index) ?: return null
-        if (offset < 0 || newData.size != textures[index].data.size) return null
+        if (offset < 0 || newData.size != textures[index].dataSize) return null
         if (offset + newData.size > originalGraphics.size) return null
-        val graphics = originalGraphics.copyOf()
-        newData.copyInto(graphics, offset)
-        val payload = originalSystem + graphics
-        val compressed = Rsc7.deflateRaw(payload)
-        val out = ByteArray(16 + compressed.size)
-        val w = BinWriter(out)
-        w.u32(0, Rsc7.MAGIC)
-        w.u32(4, version)
-        w.u32(8, originalSystemFlags)
-        w.u32(12, originalGraphicsFlags)
-        compressed.copyInto(out, 16)
-        return out
+        return buildInPlace(
+            originalSystem, listOf(Triple(offset, newData, index))
+        )
     }
 
     /**
@@ -672,7 +895,10 @@ internal class YtdFile(
         renames: Map<Int, String> = emptyMap()
     ): ByteArray? {
         if (replacements.isEmpty()) return null
-        val system = originalSystem.copyOf()
+        // System hanya disalin bila ada rename; tanpa rename segment
+        // asli dipakai apa adanya sebagai potongan deflate.
+        val system = if (renames.isEmpty()) originalSystem
+            else originalSystem.copyOf()
         // Ganti nama tekstur sama-panjang di tempat + hash-nya
         // (diffuse rambut hair_diff_003 -> hair_diff_004 yang
         // dirujuk shader model), system lain byte demi byte asli.
@@ -701,24 +927,24 @@ internal class YtdFile(
                 w.u32(hashOff + index * 4, joaatHash(newName))
             }
         }
-        val graphics = originalGraphics.copyOf()
+        val patches = mutableListOf<Triple<Int, ByteArray, Int>>()
         for ((index, newData) in replacements) {
             if (index !in textures.indices) return null
             val offset = originalDataOffsets.getOrNull(index) ?: return null
-            if (offset < 0 || newData.size != textures[index].data.size) return null
-            if (offset + newData.size > graphics.size) return null
-            newData.copyInto(graphics, offset)
+            if (offset < 0 || newData.size != textures[index].dataSize) return null
+            if (offset + newData.size > originalGraphics.size) return null
+            patches.add(Triple(offset, newData, index))
         }
-        val payload = system + graphics
-        val compressed = Rsc7.deflateRaw(payload)
-        val out = ByteArray(16 + compressed.size)
-        val w = BinWriter(out)
-        w.u32(0, Rsc7.MAGIC)
-        w.u32(4, version)
-        w.u32(8, originalSystemFlags)
-        w.u32(12, originalGraphicsFlags)
-        compressed.copyInto(out, 16)
-        return out
+        // Rentang data tekstur yang tumpang tindih tidak bisa
+        // ditimpa per potongan; jatuh ke rewrite biasa.
+        val sortedPatches = patches.sortedBy { it.first }
+        for (i in 1 until sortedPatches.size) {
+            val prev = sortedPatches[i - 1]
+            if (prev.first + prev.second.size > sortedPatches[i].first) {
+                return null
+            }
+        }
+        return buildInPlace(system, patches)
     }
 
     companion object {
@@ -818,15 +1044,18 @@ internal class YtdFile(
                     textures.add(
                         YtdTexture(
                             name, width, height, depth, format, levels,
-                            graphics.copyOfRange(
-                                dataOffset.toInt(), (dataOffset + dataSize).toInt()
-                            ),
+                            ByteArray(0),
                             system.copyOfRange(
                                 structOff,
                                 minOf(system.size, structOff + templateSize(structOff))
                             ),
                             formatCode,
-                            r.u16(structOff + 0x56)
+                            r.u16(structOff + 0x56),
+                            // Tanpa salinan: tekstur menunjuk
+                            // graphics segment asli.
+                            backing = graphics,
+                            backingOffset = dataOffset.toInt(),
+                            backingSize = dataSize.toInt()
                         )
                     )
                 }
@@ -838,6 +1067,139 @@ internal class YtdFile(
                 system, graphics, dataOffsets,
                 parts.systemFlags, parts.graphicsFlags
             )
+        }
+
+        /**
+         * Verifikasi hasil tulis tanpa menahan graphics segment:
+         * inflate system segment saja untuk memeriksa dictionary
+         * dan rentang data tiap tekstur, lalu sisa stream di-inflate
+         * dibuang per potongan untuk memastikan deflate-nya utuh
+         * dan ukurannya persis. Mengembalikan jumlah tekstur.
+         * Dipakai setelah Simpan editor, menggantikan parse penuh
+         * yang menggandakan segment besar di memori.
+         */
+        fun verify(bytes: ByteArray): Int {
+            require(bytes.size >= 16) { "File resource terlalu kecil." }
+            val header = BinReader(bytes)
+            require(header.u32(0) == Rsc7.MAGIC) {
+                "Bukan resource RSC7 (magic tidak cocok)."
+            }
+            val version = header.u32(4)
+            require(version == 13) {
+                "Versi resource .ytd $version belum didukung " +
+                    "(editor ini untuk GTA V Legacy versi 13)."
+            }
+            val systemFlags = header.u32(8)
+            val graphicsFlags = header.u32(12)
+            require((systemFlags ushr 28) != 9 && (graphicsFlags ushr 28) != 9) {
+                "Resource terenkripsi belum didukung."
+            }
+            val systemSize = Rsc7.sizeFromFlags(systemFlags)
+            val graphicsSize = Rsc7.sizeFromFlags(graphicsFlags)
+            val total = systemSize + graphicsSize
+            require(systemSize in 64..Int.MAX_VALUE.toLong() &&
+                graphicsSize in 0..Int.MAX_VALUE.toLong()
+            ) { "Ukuran segment RSC7 tidak masuk akal: $total byte." }
+            val system = ByteArray(systemSize.toInt())
+            val inflater = Inflater(true)
+            var inflatedTotal = 0L
+            try {
+                inflater.setInput(bytes, 16, bytes.size - 16)
+                var done = 0
+                while (done < system.size) {
+                    val n = inflater.inflate(system, done, system.size - done)
+                    if (n == 0) break
+                    done += n
+                }
+                inflatedTotal = done.toLong()
+                if (done == system.size) {
+                    // Buang graphics per potongan, jangan ditahan.
+                    val discard = ByteArray(256 * 1024)
+                    while (inflatedTotal < total) {
+                        val want = minOf(
+                            discard.size.toLong(), total - inflatedTotal
+                        ).toInt()
+                        val n = inflater.inflate(discard, 0, want)
+                        if (n == 0) break
+                        inflatedTotal += n
+                    }
+                }
+            } catch (_: Throwable) {
+                inflatedTotal = -1
+            } finally {
+                inflater.end()
+            }
+            if (inflatedTotal != total) {
+                // Mungkin body tidak terkompresi seperti jalur parse.
+                if ((bytes.size - 16).toLong() == total) {
+                    bytes.copyInto(system, 0, 16, 16 + system.size)
+                } else {
+                    throw IllegalArgumentException(
+                        "Isi RSC7 tidak dapat di-decompress (deflate rusak atau varian tidak dikenal)."
+                    )
+                }
+            }
+            val r = BinReader(system)
+            fun systemOffset(pointer: Long, what: String): Int {
+                val offset = pointer - Rsc7.SYSTEM_BASE
+                require(offset in 0 until system.size.toLong()) {
+                    "Pointer $what di luar system segment."
+                }
+                return offset.toInt()
+            }
+            val hashCount = r.u16(0x28)
+            val textureCount = r.u16(0x38)
+            require(hashCount == textureCount) {
+                "Jumlah hash ($hashCount) tidak sama dengan jumlah tekstur ($textureCount)."
+            }
+            require(textureCount <= 10000) { "Terlalu banyak tekstur: $textureCount." }
+            if (textureCount > 0) {
+                val hashOff = systemOffset(r.u64(0x20), "daftar hash")
+                require(hashOff + textureCount * 4 <= system.size) {
+                    "Daftar hash melewati system segment."
+                }
+                val ptrOff = systemOffset(r.u64(0x30), "daftar tekstur")
+                require(ptrOff + textureCount * 8 <= system.size) {
+                    "Daftar tekstur melewati system segment."
+                }
+                for (i in 0 until textureCount) {
+                    val structOff = systemOffset(
+                        r.u64(ptrOff + i * 8), "tekstur $i"
+                    )
+                    require(structOff + 144 <= system.size) {
+                        "Struct tekstur $i melewati system segment."
+                    }
+                    val nameOff = systemOffset(
+                        r.u64(structOff + 0x28), "nama tekstur $i"
+                    )
+                    val name = r.cString(nameOff, system.size)
+                    val width = r.u16(structOff + 0x50)
+                    val height = r.u16(structOff + 0x52)
+                    val depth = max(1, r.u16(structOff + 0x54))
+                    val formatCode = r.u32(structOff + 0x58)
+                    val levels = max(1, r.u8(structOff + 0x5D))
+                    require(width > 0 && height > 0) {
+                        "Tekstur '$name' berukuran tidak valid ${width}x$height."
+                    }
+                    require(levels <= 16) {
+                        "Tekstur '$name' mip levels tidak valid: $levels."
+                    }
+                    val format = TexFormat.fromCode(formatCode)
+                        ?: throw IllegalArgumentException(
+                            "Tekstur '$name' memakai format tidak dikenal " +
+                                "(kode 0x${formatCode.toString(16)}), belum didukung editor .ytd."
+                        )
+                    val dataOffset = r.u64(structOff + 0x70) -
+                        Rsc7.GRAPHICS_BASE
+                    val dataSize = format.chainSize(width, height, levels, depth)
+                    require(dataOffset >= 0 &&
+                        dataOffset + dataSize <= graphicsSize
+                    ) {
+                        "Data tekstur '$name' berada di luar graphics segment."
+                    }
+                }
+            }
+            return textureCount
         }
     }
 }
@@ -857,7 +1219,7 @@ internal object Dds {
     fun write(tex: YtdTexture): ByteArray {
         val dx10 = tex.format == TexFormat.BC7
         val headerSize = if (dx10) 148 else 128
-        val out = ByteArray(headerSize + tex.data.size)
+        val out = ByteArray(headerSize + tex.dataSize)
         val w = BinWriter(out)
         out[0] = 'D'.code.toByte(); out[1] = 'D'.code.toByte()
         out[2] = 'S'.code.toByte(); out[3] = ' '.code.toByte()
@@ -925,7 +1287,10 @@ internal object Dds {
         var caps = 0x1000 // TEXTURE
         if (tex.levels > 1) caps = caps or 0x400000 or 0x8 // MIPMAP|COMPLEX
         w.u32(108, caps)
-        tex.data.copyInto(out, headerSize)
+        val slice = tex.dataSlice()
+        slice.bytes.copyInto(
+            out, headerSize, slice.offset, slice.offset + slice.size
+        )
         return out
     }
 
@@ -1066,6 +1431,13 @@ internal object TexCodec {
     fun decodeLevel(
         format: TexFormat, width: Int, height: Int, levels: Int,
         data: ByteArray, level: Int
+    ): Triple<Int, Int, IntArray> =
+        decodeLevel(format, width, height, levels, Rsc7.Slice(data), level)
+
+    /** Seperti [decodeLevel] tetapi membaca dari slice tanpa salinan. */
+    fun decodeLevel(
+        format: TexFormat, width: Int, height: Int, levels: Int,
+        data: Rsc7.Slice, level: Int
     ): Triple<Int, Int, IntArray> {
         var offset = 0L
         var w = width
@@ -1078,19 +1450,27 @@ internal object TexCodec {
         }
         val size = format.levelSize(w, h).toInt()
         require(offset + size <= data.size) { "Data mip level tidak lengkap." }
-        val slice = data.copyOfRange(offset.toInt(), offset.toInt() + size)
-        return Triple(w, h, decodeMip0(format, w, h, slice))
+        return Triple(
+            w, h,
+            decodeMip0(format, w, h, data.bytes, data.offset + offset.toInt())
+        )
     }
+
+    /** Decode mip0 dari slice tanpa menyalin data teksturnya. */
+    fun decodeMip0(
+        format: TexFormat, width: Int, height: Int, data: Rsc7.Slice
+    ): IntArray = decodeMip0(format, width, height, data.bytes, data.offset)
 
     /** Decode mip0. Mengembalikan piksel ARGB width*height. */
     fun decodeMip0(
-        format: TexFormat, width: Int, height: Int, data: ByteArray
+        format: TexFormat, width: Int, height: Int, data: ByteArray,
+        dataOffset: Int = 0
     ): IntArray {
         require(canDecode(format)) {
             "Pratinjau format ${format.label} belum didukung."
         }
         val pixels = IntArray(width * height)
-        val r = BinReader(data)
+        val r = BinReader(data, dataOffset)
         if (format.isBlock) {
             val blocksX = (width + 3) / 4
             val blocksY = (height + 3) / 4
@@ -2586,7 +2966,7 @@ internal object YtdConvert {
             if (!needsConvertTexture(tex)) continue
             val preserveName = tex.format == TexFormat.A8R8G8B8 &&
                 isPcStructTexture(tex)
-            val decoded = TexCodec.decodeMip0(tex.format, tex.width, tex.height, tex.data)
+            val decoded = TexCodec.decodeMip0(tex.format, tex.width, tex.height, tex.dataSlice())
             val hasAlpha = decoded.any { (it ushr 24) < 255 }
             var matched = originalByName[tex.name.lowercase(Locale.US)]
             if (matched == null && incoming.textures.size == 1 &&
@@ -2679,7 +3059,7 @@ internal object YtdConvert {
                     targetWidth == matched.width &&
                     targetHeight == matched.height &&
                     targetLevels == matched.levels &&
-                    data.size == matched.data.size &&
+                    data.size == matched.dataSize &&
                     (!preserveName ||
                         tex.name.length == matched.name.length)
                 ) {
@@ -2718,7 +3098,7 @@ internal object YtdConvert {
                 if (matched == null || matched.format != tex.format ||
                     matched.width != tex.width || matched.height != tex.height ||
                     matched.levels != tex.levels ||
-                    !matched.data.contentEquals(tex.data)
+                    !matched.dataEquals(tex)
                 ) {
                     inPlacePossible = false
                     break
