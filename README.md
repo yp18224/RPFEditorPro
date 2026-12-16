@@ -107,13 +107,13 @@ langsung dari HP, tanpa PC.
 
 ## Versi terakhir
 
-v0.7.36 — tombol per tekstur di editor .ytd disusun dua baris,
-jadi keterangan Ekstrak DDS, Ekstrak PNG, dan Replace tekstur
-terbaca utuh, tidak terpotong lagi.
+v0.7.37 — editor .ytd besar hemat memori, tidak lagi kehabisan
+memori saat membuka dan menyimpan .ytd besar seperti skyline.ytd
+dengan 159 tekstur, dan ada pencarian nama tekstur di editor .ytd.
 
 Panduan ON/OFF konversi `.ytd` dan `.ydd`: Import file mod tanpa
 aktifkan konversi. Jika mod gagal memuat/crash/terpotong gunakan
 file backup rpf yang belum di mod kemudian import mod dan aktifkan
 konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.36
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.37
