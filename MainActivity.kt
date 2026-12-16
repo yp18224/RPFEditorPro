@@ -210,7 +210,7 @@ internal object Lang {
         "Isi file XML" to "XML file contents",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.35" to "Version 0.7.35",
+        "Versi 0.7.36" to "Version 0.7.36",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -375,6 +375,9 @@ internal object Lang {
         "＋ Tambah tekstur" to "＋ Add texture",
         "⇩ Ekstrak DDS" to "⇩ Extract DDS",
         "⇩ Ekstrak PNG" to "⇩ Extract PNG",
+        "⇩ Ekstrak PNG tidak tersedia" to "⇩ Extract PNG unavailable",
+        "Ekstrak PNG tidak tersedia untuk format ini. Gunakan Ekstrak DDS." to
+            "PNG extraction is unavailable for this format. Use Extract DDS.",
         "⇄ Replace tekstur" to "⇄ Replace texture",
         "Nama tekstur baru" to "New texture name",
         "TAMBAHKAN TEKSTUR" to "ADD TEXTURE",
@@ -1798,13 +1801,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.35"
+            text = "0.7.36"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
             background = roundedBg(Theme.c(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.7.35"
+            contentDescription = "Versi 0.7.36"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
@@ -5814,22 +5817,55 @@ class MainActivity : ComponentActivity() {
         })
         top.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         card.addView(top)
+        // Dua baris agar keterangan tombol terbaca utuh, tidak terpotong
+        // jadi "Ekstr..."/"Repla..." di layar HP maupun font besar:
+        // baris 1 Ekstrak DDS | Ekstrak PNG, baris 2 Replace selebar kartu.
+        // Teks boleh membungkus ke baris kedua, tidak di-ellipsize.
+        fun textureButton(label: String, accent: Boolean, action: () -> Unit) =
+            makeButton(label, accent = accent, action = action).apply {
+                textSize = 14f
+                maxLines = 2
+                ellipsize = null
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+            }
         val buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             setPadding(0, dp(10), 0, 0)
         }
-        buttons.addView(makeButton("⇩ Ekstrak DDS", accent = false) {
+        val extractRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        extractRow.addView(textureButton("⇩ Ekstrak DDS", accent = false) {
             extractTexture(index, asPng = false)
-        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
-        buttons.addView(makeButton("⇩ Ekstrak PNG", accent = false) {
-            extractTexture(index, asPng = true)
-        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
-        buttons.addView(makeButton("⇄ Replace tekstur", accent = true) {
+        }, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { marginEnd = dp(6) })
+        val pngAvailable = TexCodec.canDecode(tex.format)
+        extractRow.addView(textureButton(
+            if (pngAvailable) "⇩ Ekstrak PNG" else "⇩ Ekstrak PNG tidak tersedia",
+            accent = false
+        ) {
+            if (pngAvailable) {
+                extractTexture(index, asPng = true)
+            } else {
+                toast("Ekstrak PNG tidak tersedia untuk format ini. " +
+                    "Gunakan Ekstrak DDS.")
+            }
+        }.apply {
+            if (!pngAvailable) alpha = 0.55f
+        }, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        buttons.addView(extractRow)
+        buttons.addView(textureButton("⇄ Replace tekstur", accent = true) {
             if (!blockedByAutoRebuild()) {
                 pendingYtdReplaceIndex = index
                 chooseTextureReplace.launch(arrayOf("*/*"))
             }
-        }, LinearLayout.LayoutParams(0, dp(48), 1.2f))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
         card.addView(buttons)
         card.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
