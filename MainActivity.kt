@@ -210,7 +210,7 @@ internal object Lang {
         "Isi file XML" to "XML file contents",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.34" to "Version 0.7.34",
+        "Versi 0.7.35" to "Version 0.7.35",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -1723,7 +1723,27 @@ class MainActivity : ComponentActivity() {
             text = "Credit by : Yudha Pratama"
             textSize = 12.5f
             setTextColor(Theme.c(167, 139, 250))
-            setPadding(0, dp(2), 0, 0)
+            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
+            setPadding(0, dp(2), 0, dp(2))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Credit by : Yudha Pratama — buka Facebook"
+            setOnClickListener {
+                openLink("https://www.facebook.com/share/1AN6QG2Gcv/")
+            }
+        }
+        val youtube = TrTextView(this).apply {
+            text = "YouTube : RPF Editor Pro"
+            textSize = 12.5f
+            setTextColor(Theme.c(248, 113, 113))
+            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
+            setPadding(0, 0, 0, dp(2))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "YouTube : RPF Editor Pro — buka YouTube"
+            setOnClickListener {
+                openLink("https://www.youtube.com/@RPFEditorPro")
+            }
         }
         // Baris paling atas: judul + kredit di kiri (boleh membungkus,
         // tidak terpotong), tombol pengubah tema di pojok kanan atas
@@ -1739,6 +1759,9 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         titleColumn.addView(credit, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        titleColumn.addView(youtube, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         topRow.addView(titleColumn, LinearLayout.LayoutParams(
@@ -1775,13 +1798,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.34"
+            text = "0.7.35"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
             background = roundedBg(Theme.c(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.7.34"
+            contentDescription = "Versi 0.7.35"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
@@ -7143,6 +7166,15 @@ class MainActivity : ComponentActivity() {
             bytes >= 1_000L ->
                 String.format(id, "%.1f KB", bytes / 1_000.0)
             else -> "$bytes B"
+        }
+    }
+
+    /** Buka tautan kredit/YouTube di aplikasi tujuan atau browser. */
+    private fun openLink(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: Exception) {
+            toast("Tidak dapat membuka tautan. Salin alamat ini: " + url)
         }
     }
 
