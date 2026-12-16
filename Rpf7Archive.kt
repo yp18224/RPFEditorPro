@@ -295,12 +295,18 @@ data class Rpf7Archive(
             val bounded = ExactSizeOutputStream(output, entry.storedSize)
             if (entry.storedSize >= 0xFFFFFFL) {
                 // Header tersimpan membawa ukuran tersamar di byte
-                // [7],[14],[5],[2]; pulihkan header RSC7 asli: magic,
-                // byte versi [5]/[7]=0 (versi <256), flags dari TOC.
-                val header = readAt(pfd, entry.dataOffset, 16).array()
+                // [7],[14],[5],[2], dan byte sisanya pada arsip buatan
+                // tool lain bisa nol atau sampah (mis. skyline.ytd:
+                // versi terbaca 9502912). Jangan percaya byte
+                // tersimpan: bangun ulang seluruh header 16 byte dari
+                // TOC seperti CodeWalker. Versi resource tersimpan di
+                // nibble atas kedua flags.
+                val version = ((entry.systemFlags ushr 28) shl 4) or
+                    (entry.graphicsFlags ushr 28)
+                val header = ByteArray(16)
                 header[0] = 0x52; header[1] = 0x53; header[2] = 0x43; header[3] = 0x37
-                header[5] = 0; header[7] = 0
                 for (i in 0 until 4) {
+                    header[4 + i] = ((version shr (8 * i)) and 0xFF).toByte()
                     header[8 + i] = ((entry.systemFlags shr (8 * i)) and 0xFF).toByte()
                     header[12 + i] = ((entry.graphicsFlags shr (8 * i)) and 0xFF).toByte()
                 }
