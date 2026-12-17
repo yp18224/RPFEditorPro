@@ -293,7 +293,24 @@ data class Rpf7Archive(
                 }
             }
             val bounded = ExactSizeOutputStream(output, entry.storedSize)
-            if (entry.storedSize >= 0xFFFFFFL) {
+            // v0.7.49: resource asli patchday (mis.
+            // s_f_y_stripper_01/02.ydd di patchday4ng.rpf)
+            // tersimpan dengan 16 byte header tersamar: magic
+            // RSC7 tidak ada, tetapi payload deflate mulai tepat
+            // di offset +16 dan flags segment ada di TOC.
+            // Ekstrak apa adanya membuat file asli tidak dapat
+            // dibaca sebagai template konversi .ydd (parse RSC7
+            // gagal di magic), sehingga hasil konversi memakai
+            // vtable build lama dan game crash Invalid fixup
+            // (uji v0.7.47/v0.7.48 identik byte-per-byte).
+            // Header dibangun ulang dari TOC bila magic tidak
+            // cocok, sama seperti resource besar di bawah.
+            val storedHeader = readAt(pfd, entry.dataOffset, 16).array()
+            val magicOk = storedHeader[0] == 0x52.toByte() &&
+                storedHeader[1] == 0x53.toByte() &&
+                storedHeader[2] == 0x43.toByte() &&
+                storedHeader[3] == 0x37.toByte()
+            if (entry.storedSize >= 0xFFFFFFL || !magicOk) {
                 // Header tersimpan membawa ukuran tersamar di byte
                 // [7],[14],[5],[2], dan byte sisanya pada arsip buatan
                 // tool lain bisa nol atau sampah (mis. skyline.ytd:
