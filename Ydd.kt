@@ -2,7 +2,112 @@ package com.example.rpfeditor
 
 import java.util.Locale
 
-// ===== Konversi model .ydd PC -> Android (v0.7.29) =====
+// ===== Konversi model .ydd PC -> Android (v0.7.46) =====
+// v0.7.46: uji perangkat v0.7.45 bagian atas tudung hoodie
+// ESSENTIAL sudah aman, hanya bagian dalam tudung masih
+// putih/tembus. Bedah spec tertanam hair_spec_002 (pinjaman
+// tekstur rambut): format DXT5 256x256 sama seperti spec
+// Kappa dan pasangan teruji uppr_012, RGB konstan (24,29,57)
+// mirip daerah uppr_012 (21,29,57), jadi warna/format spec
+// bukan bedanya. Satu-satunya kanal yang beda: alpha spec
+// ESSENTIAL konstan 255, sedangkan spec template uppr_012
+// alpha 56 dan jeans ped_enveff alpha 89; Kappa alpha 255
+// tetapi shader-nya wrinkle, bukan ped_enveff sederhana.
+// Satu variabel: pada jalur keepSimpleShader pakaian
+// stride-72, spec slot 0x500 DXT5 yang alpha-nya konstan
+// 255 dan namanya tidak cocok template dinormalkan alpha-nya
+// ke alpha spec template; RGB, format, ukuran, nama, normal,
+// diffuse, shader, geometry, Colour0 tidak disentuh. Jeans
+// alpha spec-nya bukan 255, Nike/Kappa jalur wrinkle, dan
+// rambut stride-64 tidak berubah.
+// v0.7.45: uji perangkat v0.7.44 bagian dalam tudung hoodie
+// ESSENTIAL masih putih/bolong; dugaan ENVEFF_Gray juga bukan
+// penyebabnya (slot 0x600 kosong pun sama). ENVEFF ternyata
+// efek kotoran/salju (SnowSampler), bukan refleksi. Bedah
+// pencahayaan vs Kappa (tudung benar) dan pasangan teruji
+// uppr_012: spec ESSENTIAL konstan (24,29,57,255) mirip
+// Kappa, normal daerah tudung moderat, diffuse tudung gelap,
+// winding/tangent konsisten. Satu-satunya nilai shader yang
+// unik nol: vektor 0xbb01 (umGlobalParams) z,w = 0,0,
+// sedangkan Kappa 0,379, uppr_012/feet/jeans/Nike 7,7 atau
+// 5,5. Satu variabel: pada jalur keepSimpleShader, bila
+// 0xbb01 z,w PC nol dan template tidak nol, z,w diisi dari
+// template (xy PC dipertahankan); spec, normal, diffuse,
+// shader hash, geometry, Colour0 tidak disentuh. Jeans
+// z,w-nya sudah 7,7 sehingga tidak berubah; Nike/Kappa
+// jalur wrinkle dan rambut tidak berubah.
+// v0.7.44: uji perangkat v0.7.43 lengan hoodie ESSENTIAL
+// sudah benar dan samping benar, hanya bagian dalam tudung
+// masih putih seperti bolong. Bedah geometry: tudung punya
+// lapisan dalam lengkap (2056 segitiga menghadap ke dalam,
+// normal ke dalam, UV diffuse gelap opak, bone/tangent sama
+// dengan lapisan luar) dan hasil konversi mempertahankan
+// semua 27278 segitiga + winding persis aslinya, jadi bukan
+// permukaan hilang. Yang ditambah konversi terhadap mod PC
+// aslinya hanya slot 0x600 ENVEFF: shader PC ped
+// (0x34d90761) tidak punya ENVEFF sama sekali, sisipan
+// placeholder ENVEFF_Gray diduga membuat refleksi lingkungan
+// putih di permukaan dalam tudung yang menghadap kamera dari
+// bawah. Kappa yang tampil benar slot 0x600-nya kosong.
+// Satu variabel: pada jalur keepSimpleShader untuk hash PC
+// yang aslinya tanpa ENVEFF, slot 0x600 sisipan dikosongkan
+// (null) seperti Kappa; hash/parameter lain, diffuse, spec,
+// normal, geometry, Colour0 tidak disentuh. Jeans yang hash
+// PC-nya sudah ped+ENVEFF tetap memakai ENVEFF_Gray.
+// v0.7.43: uji perangkat v0.7.42 hoodie ESSENTIAL masih
+// bolong di lengan/tudung; dugaan Colour0 juga bukan
+// penyebabnya. Bedah file hasil replace Yudha vs pasangan
+// teruji uppr_012: diffuse/geometry/blend bersih, tetapi
+// tekstur normal tertanam slot 0x400 (hair_normal_002)
+// tertinggal DXT5 PC karena namanya tidak cocok template,
+// sedangkan normal template pakaian ATI2. Rencana satu
+// variabel yang disetujui Yudha: hanya normal tertanam
+// slot 0x400 pakaian stride-72 beralpha opak yang namanya
+// tidak cocok template dikonversi DXT5 -> ATI2 mengikuti
+// format/ukuran/mip normal template; nama, spec, diffuse,
+// shader, geometry, blend, Colour0 tidak disentuh. Rambut
+// stride-64 tetap jalur lama slotless.
+// v0.7.42: uji perangkat v0.7.41 hoodie ESSENTIAL masih
+// bolong seperti renda di lengan/tudung, dugaan wrinkle
+// v0.7.41 terbukti bukan penyebabnya. Perbandingan dengan
+// pasangan teruji uppr_012_u.ydd + uppr_diff_012_a_uni.ytd
+// (dan Nike/jeans/feet/lowr): diffuse ESSENTIAL opak dan
+// bersih, normal/spec tertanam polos, segitiga hasil
+// konversi identik aslinya. Satu-satunya data vertex yang
+// menyimpang dari semua pembanding adalah Colour0 putih
+// penuh (255,255,255,255) di semua vertex; pakaian vanilla
+// dan mod yang tampil utuh memakai Colour0 oranye sekitar
+// (255,128,0,255) karena Colour0 adalah data pencahayaan
+// ped, bukan warna kain. Hijau/biru penuh diduga dibaca
+// shader Android sebagai mask efek lingkungan/salju
+// sehingga lengan dan tudung berbintik putih. Perbaikan
+// satu variabel: Colour0 putih penuh pada geometry pakaian
+// stride-72 dinormalkan ke oranye vanilla (255,128,0,255).
+// Rambut stride-64 tidak disentuh (biru 255 sah di sana),
+// Colour0 lain yang sudah berpola oranye tidak berubah.
+// v0.7.41: uji perangkat v0.7.40 hoodie ESSENTIAL tampil
+// tanpa crash tetapi lengan dan tudung kepala bolong seperti
+// renda. Penyebab: mod PC shader ped sederhana (12 parameter,
+// tanpa slot wrinkle ma/mb/wa/wb) dinaikkan ke shader template
+// ped_wrinkle_enveff (20 parameter) dengan mask wrinkle
+// placeholder givemechecker; kekuatan wrinkle adalah dot
+// bobot animasi dengan isi mask, jadi checker membuat normal
+// ekstrem bintik-bintik di area wrinkle aktif (lengan/tudung),
+// badan depan yang bobotnya nol tampil utuh. Perbaikan: bila
+// PC tidak punya slot wrinkle tetapi template punya dan varian
+// Android shader PC dikenal (0x34d90761 -> ped+ENVEFF seperti
+// feet asli Android, 14 parameter), shader PC dipertahankan
+// apa adanya hanya disisipi slot 0x200 kosong + 0x600 ENVEFF,
+// hash mengikuti varian, bukan template wrinkle. Jalur
+// placeholder givemechecker v0.7.40 hanya tersisa untuk varian
+// tidak dikenal.
+// v0.7.40: slot tekstur detail template (ma/mb/wa/wb) yang
+// hilang di mod PC shader sederhana (uppr_030 ESSENTIAL,
+// lowr_020) diisi placeholder givemechecker mengikuti pola
+// file Android asli, bukan lagi ditolak.
+// v0.7.39: batas jumlah bone geometry dilonggarkan 1..64
+// menjadi 0..256 (uppr_007_r.ydd ditolak di v0.7.37);
+// pointer bone id dan tiap id tetap divalidasi.
 // v0.7.29: screenshot Yudha sesudah rilis v0.7.28: tekstur
 // celana tidak termuat full dan ada model memanjang di antara
 // sepatu, padahal pakaian normal di v0.7.20. Bedah fixture:
@@ -610,6 +715,30 @@ internal object YddConvert {
      * berbobot nol dinolkan, jumlah bobot dinormalkan tepat 255
      * (skala proporsional largest-remainder, urutan bobot terjaga).
      */
+    /**
+     * Normalkan Colour0 putih penuh geometry pakaian stride-72
+     * ke oranye vanilla (255,128,0,255). Colour0 ped adalah
+     * data pencahayaan, bukan warna kain: vanilla dan mod yang
+     * tampil utuh memakai hijau sekitar 128 dan biru sekitar 0,
+     * sedangkan hoodie ESSENTIAL putih penuh di semua vertex
+     * dan tampil berbintik putih di lengan/tudung sesudah
+     * konversi. Hanya nilai persis putih penuh yang diubah;
+     * Colour0 berpola lain dan rambut stride-64 tidak disentuh.
+     */
+    private fun normalizeWhiteColour0(
+        bytes: ByteArray, off: Int, stride: Int
+    ) {
+        if (stride != 72) return
+        if (bytes[off + 32] == 0xFF.toByte() &&
+            bytes[off + 33] == 0xFF.toByte() &&
+            bytes[off + 34] == 0xFF.toByte() &&
+            bytes[off + 35] == 0xFF.toByte()
+        ) {
+            bytes[off + 33] = 128.toByte()
+            bytes[off + 34] = 0
+        }
+    }
+
     private fun permuteBlendVertex(
         src: ByteArray, srcOff: Int, dst: ByteArray, dstOff: Int
     ) {
@@ -827,6 +956,20 @@ internal object YddConvert {
             o += 8
         }
         val geomPlans = LinkedHashMap<Int, GeomPlan>()
+        // Ada geometry besar yang akan dipecah? Bila ya, hasil
+        // wajib page <= 256 KiB, jadi geometry kecil yang data
+        // vertex/index-nya melintasi batas grid 256 KiB juga
+        // harus ikut dipecah/dipindah (lowr_020 jeans: geometry
+        // kedua 3.248 vertex datanya melintasi batas, repack
+        // page gagal dan hasil ditolak verifikasi).
+        val anyLargeGeometry = parsed.models.any { model ->
+            model.geometryOffsets.any { go ->
+                go + 0xa0 <= sys.size &&
+                    (r.u16(go + 0x60) > MAX_CHUNK_VERTICES ||
+                        (r.u32(go + 0x58).toLong() and 0xFFFFFFFFL) >
+                        MAX_CHUNK_INDICES)
+            }
+        }
         fun planGeometry(geomOff: Int): GeomPlan {
             geomPlans[geomOff]?.let { return it }
             if (geomOff + 0xa0 > sys.size ||
@@ -837,14 +980,28 @@ internal object YddConvert {
                     "Unknown .ydd geometry structure, conversion refused."
                 )
             }
+            // v0.7.39: laporan uppr_007_r.ydd (model raced,
+            // lengan + tangan) ditolak batas lama 1..64. Palet
+            // bone pakaian PC bisa lebih dari 64 (mis. 128),
+            // dan geometry kaku bisa 0 bone tanpa pointer.
+            // Index blend vertex hanya 1 byte, jadi batas aman
+            // 256; pointer dan tiap bone id tetap diperiksa.
             val boneCount = r.u16(geomOff + 0x72)
-            val boneIdsOff = optSysPtr(r, geomOff + 0x68, sys.size) ?: -1
-            if (boneCount !in 1..64 || boneIdsOff < 0 ||
+            var boneIdsOff = optSysPtr(r, geomOff + 0x68, sys.size) ?: -1
+            if (boneCount == 0 && boneIdsOff < 0) {
+                // Geometry kaku: tidak ada daftar bone id.
+                // Arahkan ke posisi inline kosong sesudah struct
+                // agar penyalinan 0 byte dan guard tetap valid.
+                boneIdsOff = geomOff + 0xa0
+            }
+            if (boneCount !in 0..256 || boneIdsOff < 0 ||
                 boneIdsOff + boneCount * 2 > sys.size
             ) {
                 reject(
-                    "Jumlah bone geometry .ydd tidak masuk akal, konversi ditolak.",
-                    "Implausible .ydd geometry bone count, conversion refused."
+                    "Jumlah bone geometry .ydd tidak masuk akal " +
+                        "($boneCount), konversi ditolak.",
+                    "Implausible .ydd geometry bone count " +
+                        "($boneCount), conversion refused."
                 )
             }
             for (b in 0 until boneCount) {
@@ -942,8 +1099,16 @@ internal object YddConvert {
                     v++
                 }
             }
+            fun crossesGrid(off: Int, size: Long): Boolean =
+                size > 0 && off / 262144 !=
+                    ((off + size - 1) / 262144).toInt()
             val large = vertexCount > MAX_CHUNK_VERTICES ||
-                indexCount > MAX_CHUNK_INDICES
+                indexCount > MAX_CHUNK_INDICES ||
+                (anyLargeGeometry && knownLayout &&
+                    pageSizesFromFlags(parts.systemFlags)
+                        .any { it > 262144 } &&
+                    (crossesGrid(vDataOff, vDataSize) ||
+                        crossesGrid(iDataOff, iDataSize)))
             if (large && !knownLayout) {
                 reject(
                     "Geometry .ydd besar (vertex $vertexCount, index " +
@@ -981,6 +1146,7 @@ internal object YddConvert {
                     val srcOff = vDataOff + orig * stride
                     val bytes = sys.copyOfRange(srcOff, srcOff + stride)
                     permuteBlendVertex(sys, srcOff, bytes, 0)
+                    normalizeWhiteColour0(bytes, 0, stride)
                     return bytes
                 }
                 // Peta vertex unik global lebih dulu. v0.7.28:
@@ -1170,7 +1336,11 @@ internal object YddConvert {
             val oldValue: Long,
             val placeholderName: String? = null,
             val templateStruct: ByteArray? = null,
-            val vectorBytes: ByteArray? = null
+            val vectorBytes: ByteArray? = null,
+            // v0.7.45: 8 byte z,w vektor lama yang ditimpa di
+            // tempat (0xbb01 umGlobalParams), tanpa blok baru
+            // agar layout hasil tidak bergeser.
+            val patchZw: ByteArray? = null
         ) {
             var newValue: Long = oldValue
         }
@@ -1179,7 +1349,11 @@ internal object YddConvert {
             val params: List<ParamPlan>,
             val inserted: Int,
             val useTemplate: Boolean,
-            val insertedEnveff: Boolean
+            val insertedEnveff: Boolean,
+            // Shader PC sederhana dipertahankan (tidak dinaikkan
+            // ke shader wrinkle template); hash mengikuti varian
+            // Android yang dikenal, bukan hash template.
+            val keepSimpleShader: Boolean = false
         ) {
             var newArrayOff: Int = -1
         }
@@ -1214,7 +1388,26 @@ internal object YddConvert {
                 )
             }
             val templateShader = template?.shader
-            val useTemplate = templateShader != null &&
+            // v0.7.41: jangan naikkan shader PC sederhana ke
+            // shader wrinkle template. Slot wrinkle sisipan yang
+            // diisi givemechecker membuat lengan/tudung bolong
+            // seperti renda di perangkat (ESSENTIAL uppr_030).
+            // Bila varian Android shader PC dikenal, pertahankan
+            // shader PC + sisipan 0x200/0x600 seperti feet asli.
+            val pcHasWrinkle = ref.types.any { it in 0x700L..0xC00L }
+            val templateHasWrinkle = templateShader?.types
+                ?.any { it in 0x700L..0xC00L } == true
+            val pcGroupHash = r.u64(sgOff + 0x58)
+            val keepSimpleShader = templateHasWrinkle &&
+                !pcHasWrinkle &&
+                (SHADER_VARIANT_MAP.containsKey(pcGroupHash) ||
+                    // lowr_020 jeans: hash PC sudah persis varian
+                    // Android ped+ENVEFF (0xdb41829e).
+                    SHADER_VARIANT_MAP.values.any {
+                        it.first == pcGroupHash
+                    })
+            val useTemplate = !keepSimpleShader &&
+                templateShader != null &&
                 templateShader.types.containsAll(ref.types) &&
                 templateShader.types.size >= ref.types.size
             val plans = mutableListOf<ParamPlan>()
@@ -1223,6 +1416,21 @@ internal object YddConvert {
             if (useTemplate) {
                 val tSys = template!!.parsed.parts.system
                 val tReader = BinReader(tSys)
+                // Struct placeholder template (bila ada) untuk
+                // mengisi slot tekstur detail yang hilang di PC.
+                var tPlaceholderStruct: ByteArray? = null
+                for ((ti2, type2) in templateShader!!.types.withIndex()) {
+                    if (type2 and 0xFFL != 0L) continue
+                    val v2 = templateShader.values[ti2]
+                    val o2 = (v2 - Rsc7.SYSTEM_BASE).toInt()
+                    if (v2 != 0L && o2 in 0 until tSys.size - 0x50 &&
+                        tReader.u64(o2) == 0x1406187f8L
+                    ) {
+                        tPlaceholderStruct =
+                            tSys.copyOfRange(o2, o2 + 0x50)
+                        break
+                    }
+                }
                 var pcIndex = 0
                 for ((ti, type) in templateShader!!.types.withIndex()) {
                     if (pcIndex < ref.types.size && ref.types[pcIndex] == type) {
@@ -1308,6 +1516,34 @@ internal object YddConvert {
                                     )
                                 )
                             }
+                            // v0.7.40: slot tekstur detail template
+                            // (0x700..0xc00 ma/mb/wa/wb) berisi
+                            // tekstur tertanam asli, tetapi mod PC
+                            // shader sederhana (uppr_030 ESSENTIAL,
+                            // lowr_020) tidak punya slot itu sama
+                            // sekali. Dulu ditolak. File Android
+                            // asli sendiri mengisi slot detail yang
+                            // tidak dipakai dengan placeholder
+                            // givemechecker (lowr_013 slot
+                            // 0x900/0xa00/0xc00), jadi slot sisipan
+                            // diisi placeholder yang sama mengikuti
+                            // struct template; jumlah/jenis
+                            // parameter dan hash shader tetap persis
+                            // template. Diffuse 0x0 selalu ada di PC
+                            // (divalidasi di atas) sehingga tidak
+                            // pernah masuk jalur ini.
+                            tOff in 0 until tSys.size - 0x50 &&
+                                tReader.u64(tOff) == 0x140617568L -> {
+                                plans.add(
+                                    ParamPlan(
+                                        type, 0L,
+                                        placeholderName =
+                                            if (type == 0x600L) "ENVEFF_Gray"
+                                            else "givemechecker",
+                                        templateStruct = tPlaceholderStruct
+                                    )
+                                )
+                            }
                             else -> reject(
                                 "Parameter shader yang hilang tidak dapat dibuat, konversi ditolak.",
                                 "Missing shader parameter cannot be created, conversion refused."
@@ -1325,14 +1561,75 @@ internal object YddConvert {
                 // Tanpa template: sisipkan slot 0x200 kosong sesudah
                 // diffuse dan 0x600 ENVEFF sesudah 0x500 bila hilang.
                 for ((i, type) in ref.types.withIndex()) {
-                    plans.add(ParamPlan(type, ref.values[i]))
+                    // v0.7.45: satu variabel untuk tudung dalam
+                    // ESSENTIAL yang masih putih. Vektor 0xbb01
+                    // (umGlobalParams) z,w PC-nya 0,0, unik nol
+                    // dibanding Kappa 0,379 dan template Android
+                    // 7,7; ENVEFF adalah efek kotoran/salju, jadi
+                    // z,w nol diduga membuat lapisan salju putih
+                    // di permukaan dalam tudung pada shader
+                    // ped_enveff hasil konversi. Isi z,w dari
+                    // template saja, xy PC dipertahankan. Jeans
+                    // z,w-nya sudah tidak nol, tidak berubah.
+                    var patchZw: ByteArray? = null
+                    if (type == 0xbb01L && keepSimpleShader &&
+                        templateShader != null
+                    ) {
+                        val pcOff = (ref.values[i] -
+                            Rsc7.SYSTEM_BASE).toInt()
+                        val tIdx = templateShader.types
+                            .indexOf(0xbb01L)
+                        if (tIdx >= 0 &&
+                            pcOff in 0 until sys.size - 16
+                        ) {
+                            val tSys = template!!.parsed.parts.system
+                            val tOff = (templateShader.values[tIdx] -
+                                Rsc7.SYSTEM_BASE).toInt()
+                            if (tOff in 0 until tSys.size - 16) {
+                                val tReader = BinReader(tSys)
+                                val pcZ = f32(r, pcOff + 8)
+                                val pcW = f32(r, pcOff + 12)
+                                val tZ = f32(tReader, tOff + 8)
+                                val tW = f32(tReader, tOff + 12)
+                                if (pcZ == 0f && pcW == 0f &&
+                                    (tZ != 0f || tW != 0f)
+                                ) {
+                                    patchZw = tSys.copyOfRange(
+                                        tOff + 8, tOff + 16
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    plans.add(
+                        ParamPlan(
+                            type, ref.values[i], patchZw = patchZw
+                        )
+                    )
                     if (type == 0L && 0x200L !in ref.types) {
                         plans.add(ParamPlan(0x200L, 0L))
                         inserted++
                     }
                     if (type == 0x500L && 0x600L !in ref.types) {
+                        // v0.7.44: shader PC yang aslinya tanpa
+                        // ENVEFF (hash kunci SHADER_VARIANT_MAP,
+                        // mis. ped 0x34d90761 ESSENTIAL) slot
+                        // 0x600 sisipannya dikosongkan seperti
+                        // Kappa yang tampil benar; placeholder
+                        // ENVEFF_Gray diduga memantulkan refleksi
+                        // lingkungan putih di bagian dalam
+                        // tudung. Hash yang sudah ped+ENVEFF
+                        // (jeans) dan jalur tanpa template tetap
+                        // memakai placeholder seperti sebelumnya.
+                        val emptyEnveff = keepSimpleShader &&
+                            SHADER_VARIANT_MAP.containsKey(pcGroupHash)
                         plans.add(
-                            ParamPlan(0x600L, 0L, placeholderName = "ENVEFF_Gray")
+                            ParamPlan(
+                                0x600L, 0L,
+                                placeholderName =
+                                    if (emptyEnveff) null
+                                    else "ENVEFF_Gray"
+                            )
                         )
                         inserted++
                         insertedEnveff = true
@@ -1340,7 +1637,10 @@ internal object YddConvert {
                 }
             }
             shaderPlans.add(
-                ShaderPlan(ref, plans, inserted, useTemplate, insertedEnveff)
+                ShaderPlan(
+                    ref, plans, inserted, useTemplate, insertedEnveff,
+                    keepSimpleShader
+                )
             )
         }
 
@@ -1348,7 +1648,14 @@ internal object YddConvert {
         class TexPlan(
             val tex: EmbeddedTex,
             val data: ByteArray,
-            val templateTex: EmbeddedTex?
+            val templateTex: EmbeddedTex?,
+            // v0.7.43: normal tertanam slot 0x400 yang namanya
+            // tidak cocok template tetapi datanya dikonversi
+            // mengikuti format/ukuran/mip normal template.
+            // Hanya field format/ukuran/mip struct yang
+            // ditulis dari sini; nama dan field lain tetap
+            // milik tekstur asli (bukan jalur templateTex).
+            val normalOverride: EmbeddedTex? = null
         ) {
             var newDataOffset: Int = -1
         }
@@ -1390,6 +1697,191 @@ internal object YddConvert {
                 tex.name.lowercase(Locale.US)
             )
             if (templateTex == null) {
+                // v0.7.43: satu variabel untuk hoodie ESSENTIAL.
+                // Normal tertanam slot 0x400 pakaian stride-72
+                // yang namanya tidak cocok template (mis.
+                // hair_normal_002 vs uppr_normal_012) selama ini
+                // tertinggal DXT5 PC, sedangkan normal template
+                // pakaian ATI2. Konversi hanya tekstur itu ke
+                // ATI2 mengikuti ukuran/mip normal template,
+                // dan hanya bila alpha-nya opak penuh (normal
+                // rambut alpha cutout tidak disentuh; rambut
+                // stride-64 juga tersaring gate stride).
+                val templateNormal = template?.shader?.let { ts ->
+                    ts.types.indices.firstOrNull {
+                        ts.types[it] == 0x400L
+                    }?.let { idx ->
+                        template.parsed.embeddedTextures.firstOrNull {
+                            Rsc7.SYSTEM_BASE + it.offset == ts.values[idx]
+                        }
+                    }
+                }
+                val isSlotNormal = parsed.shaders.any { ref ->
+                    ref.types.indices.any { i ->
+                        ref.types[i] == 0x400L &&
+                            ref.values[i] ==
+                            Rsc7.SYSTEM_BASE + tex.offset
+                    }
+                }
+                if (format == TexFormat.DXT5 && isSlotNormal &&
+                    templateNormal != null &&
+                    TexFormat.fromCode(templateNormal.formatCode) ==
+                    TexFormat.ATI2 &&
+                    geomPlans.values.isNotEmpty() &&
+                    geomPlans.values.all { it.stride == 72 }
+                ) {
+                    val decoded = try {
+                        TexCodec.decodeMip0(
+                            format, tex.width, tex.height, pcData
+                        )
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    if (decoded != null &&
+                        decoded.all { (it ushr 24) == 0xFF }
+                    ) {
+                        val pixels = TexCodec.resize(
+                            decoded, tex.width, tex.height,
+                            templateNormal.width, templateNormal.height
+                        )
+                        val data = TexCodec.encodeChain(
+                            TexFormat.ATI2,
+                            templateNormal.width, templateNormal.height,
+                            templateNormal.levels, pixels
+                        )
+                        val expected = TexFormat.ATI2.chainSize(
+                            templateNormal.width, templateNormal.height,
+                            templateNormal.levels
+                        )
+                        if (data.size.toLong() != expected) {
+                            reject(
+                                "Hasil konversi normal tertanam .ydd " +
+                                    "'${tex.name}' tidak valid.",
+                                "Converted embedded .ydd normal " +
+                                    "'${tex.name}' is invalid."
+                            )
+                        }
+                        texPlans.add(
+                            TexPlan(tex, data, null, templateNormal)
+                        )
+                        continue
+                    }
+                }
+                // v0.7.46: satu variabel untuk hoodie ESSENTIAL.
+                // Spec tertanam slot 0x500 pakaian stride-72 jalur
+                // shader sederhana yang namanya tidak cocok
+                // template (hair_spec_002 vs uppr_spec_012) format
+                // dan RGB-nya sama seperti spec template/Kappa,
+                // tetapi alpha-nya konstan 255 sedangkan alpha
+                // spec template 56. Normalkan hanya alpha ke
+                // alpha spec template; RGB, format DXT5, ukuran,
+                // dan nama dipertahankan. Jeans alpha spec-nya
+                // bukan 255, Kappa/Nike jalur wrinkle, dan rambut
+                // stride-64 tersaring gate di bawah.
+                val templateSpec = template?.shader?.let { ts ->
+                    ts.types.indices.firstOrNull {
+                        ts.types[it] == 0x500L
+                    }?.let { idx ->
+                        template.parsed.embeddedTextures.firstOrNull {
+                            Rsc7.SYSTEM_BASE + it.offset == ts.values[idx]
+                        }
+                    }
+                }
+                val isSlotSpecKeepSimple = shaderPlans.any { plan ->
+                    plan.keepSimpleShader &&
+                        plan.ref.types.indices.any { i ->
+                            plan.ref.types[i] == 0x500L &&
+                                plan.ref.values[i] ==
+                                Rsc7.SYSTEM_BASE + tex.offset
+                        }
+                }
+                if (format == TexFormat.DXT5 && isSlotSpecKeepSimple &&
+                    templateSpec != null &&
+                    geomPlans.values.isNotEmpty() &&
+                    geomPlans.values.all { it.stride == 72 }
+                ) {
+                    val decoded = try {
+                        TexCodec.decodeMip0(
+                            format, tex.width, tex.height, pcData
+                        )
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    val templateFormat = TexFormat.fromCode(
+                        templateSpec.formatCode
+                    )
+                    val templateAlpha = if (templateFormat != null &&
+                        TexCodec.canDecode(templateFormat)
+                    ) {
+                        try {
+                            val tData = template!!.parsed.parts.graphics
+                            val tChain = templateFormat.chainSize(
+                                templateSpec.width, templateSpec.height,
+                                templateSpec.levels
+                            )
+                            if (templateSpec.dataOffset >= 0 &&
+                                templateSpec.dataOffset + tChain <=
+                                tData.size
+                            ) {
+                                val tPixels = TexCodec.decodeMip0(
+                                    templateFormat,
+                                    templateSpec.width,
+                                    templateSpec.height,
+                                    tData.copyOfRange(
+                                        templateSpec.dataOffset,
+                                        (templateSpec.dataOffset + tChain)
+                                            .toInt()
+                                    )
+                                )
+                                val alphas = tPixels
+                                    .map { it ushr 24 }.sorted()
+                                alphas[alphas.size / 2]
+                            } else null
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    } else null
+                    if (decoded != null &&
+                        decoded.all { (it ushr 24) == 0xFF } &&
+                        templateAlpha != null &&
+                        templateAlpha in 1..254
+                    ) {
+                        val full = TexFormat.fullMipCount(
+                            tex.width, tex.height
+                        )
+                        val capped = minOf(
+                            tex.levels, maxOf(1, full - 2)
+                        )
+                        // Timpa hanya byte alpha tiap blok DXT5
+                        // (endpoint + indeks); byte warna blok
+                        // dipertahankan persis dari file PC.
+                        val data = pcData.copyOf(
+                            TexFormat.DXT5.chainSize(
+                                tex.width, tex.height, capped
+                            ).toInt()
+                        )
+                        var block = 0
+                        while (block + 16 <= data.size) {
+                            data[block] = templateAlpha.toByte()
+                            data[block + 1] = templateAlpha.toByte()
+                            for (k in 2..7) data[block + k] = 0
+                            block += 16
+                        }
+                        val expected = TexFormat.DXT5.chainSize(
+                            tex.width, tex.height, capped
+                        )
+                        if (data.size.toLong() != expected) {
+                            reject(
+                                "Hasil normalisasi alpha spec tertanam " +
+                                    ".ydd '${tex.name}' tidak valid.",
+                                "Normalized embedded .ydd spec alpha " +
+                                    "for '${tex.name}' is invalid."
+                            )
+                        }
+                        texPlans.add(TexPlan(tex, data, null))
+                        continue
+                    }
+                }
                 val full = TexFormat.fullMipCount(tex.width, tex.height)
                 val capped = minOf(tex.levels, maxOf(1, full - 2))
                 val cappedSize = format.chainSize(tex.width, tex.height, capped)
@@ -1790,6 +2282,14 @@ internal object YddConvert {
 
         // ---- Alokasi data chunk: first-fit ruang lama + slack ----
         var chunkDataWithin256k = !anyChunked
+        // v0.7.39: uppr_007_r.ydd (Kappa) system PC 2 MiB satu
+        // page dan hampir penuh data vertex; data chunk tidak
+        // muat di grid page 256 KiB pola Android, sehingga
+        // hasil mempertahankan page raksasa lalu ditolak
+        // verifikasi. Bila perlu system segment diperbesar
+        // seminimal mungkin (kelipatan 256 KiB) agar data
+        // chunk muat tanpa melintasi batas page.
+        var grownSysSize = sys.size
         if (anyChunked) {
             class DataBlock(
                 val size: Int,
@@ -1824,7 +2324,7 @@ internal object YddConvert {
                 freeSeed.add(Range(appendBase, sys.size))
             }
             freeSeed.sortBy { it.start }
-            val merged = mutableListOf<Range>()
+            var merged = mutableListOf<Range>()
             for (range in freeSeed) {
                 val last = merged.lastOrNull()
                 if (last != null && range.start <= last.end) {
@@ -1907,6 +2407,47 @@ internal object YddConvert {
                 return true
             }
             if (tryAllocate(true, gridBoundaries)) {
+                chunkDataWithin256k = true
+            } else if (pageSizesFromFlags(parts.systemFlags)
+                    .any { it > 262144 } &&
+                run {
+                    // Perbesar system segment seminimal mungkin
+                    // sampai data chunk muat di grid 256 KiB.
+                    val baseMerged = merged.map {
+                        Range(it.start, it.end)
+                    }
+                    var extra = 262144
+                    var fitted = false
+                    while (!fitted && extra <= 262144 * 16) {
+                        merged = baseMerged.map {
+                            Range(it.start, it.end)
+                        }.toMutableList()
+                        val tail = merged.lastOrNull()
+                        if (tail != null && tail.end >= sys.size) {
+                            merged[merged.lastIndex] =
+                                Range(tail.start, sys.size + extra)
+                        } else {
+                            merged.add(
+                                Range(sys.size, sys.size + extra)
+                            )
+                        }
+                        val gridExt = mutableListOf<Int>()
+                        var g = 262144
+                        while (g < sys.size + extra) {
+                            gridExt.add(g)
+                            g += 262144
+                        }
+                        if (tryAllocate(true, gridExt) &&
+                            splitPageLayout(sys.size + extra) != null
+                        ) {
+                            grownSysSize = sys.size + extra
+                            fitted = true
+                        }
+                        extra += 262144
+                    }
+                    fitted
+                }
+            ) {
                 chunkDataWithin256k = true
             } else if (!tryAllocate(true, originalBoundaries) &&
                 !tryAllocate(false, originalBoundaries)
@@ -2105,11 +2646,18 @@ internal object YddConvert {
                 crosses256k(Range(it.offset, it.offset + it.bytes.size))
             }
         ) {
-            splitPageLayout(sys.size)
+            splitPageLayout(grownSysSize)
         } else {
             null
         }
-        val sysLayout = if (appendBase <= sys.size) {
+        val sysLayout = if (grownSysSize > sys.size) {
+            splitLayout ?: reject(
+                "Page layout system .ydd hasil perbesaran tidak " +
+                    "dapat dibuat, konversi ditolak.",
+                "Enlarged .ydd system page layout cannot be " +
+                    "built, conversion refused."
+            )
+        } else if (appendBase <= sys.size) {
             splitLayout ?: layoutFromFlags(parts.systemFlags)
         } else choosePageLayout(appendBase, parts.systemFlags)
             ?: reject(
@@ -2179,6 +2727,7 @@ internal object YddConvert {
             for (v in 0 until plan.vertexCount) {
                 val off = plan.vertexDataOff + v * plan.stride
                 permuteBlendVertex(newSys, off, newSys, off)
+                normalizeWhiteColour0(newSys, off, plan.stride)
             }
         }
         // Rentang data hasil: dikecualikan dari scan vtable/
@@ -2316,6 +2865,15 @@ internal object YddConvert {
 
         // Shader: array baru, count, field ukuran template, hash.
         for (plan in shaderPlans) {
+            // v0.7.45: timpa z,w vektor 0xbb01 di tempat.
+            for (param in plan.params) {
+                val zw = param.patchZw ?: continue
+                val vecOff = (param.oldValue -
+                    Rsc7.SYSTEM_BASE).toInt()
+                if (vecOff in 0 until newSys.size - 16) {
+                    zw.copyInto(newSys, vecOff + 8)
+                }
+            }
             val shaderOff = plan.ref.shaderOffset
             if (plan.newArrayOff >= 0) {
                 nw.u64(shaderOff, Rsc7.SYSTEM_BASE + plan.newArrayOff)
@@ -2349,7 +2907,8 @@ internal object YddConvert {
             val groupOff = plan.ref.groupOffset
             val pcGroupHash = nr.u64(groupOff + 0x58)
             val variant = SHADER_VARIANT_MAP[pcGroupHash]
-            if (template != null && template.shaderGroupHash != 0L &&
+            if (!plan.keepSimpleShader && template != null &&
+                template.shaderGroupHash != 0L &&
                 template.shaderGroupHash != pcGroupHash
             ) {
                 nw.u64(groupOff + 0x58, template.shaderGroupHash)
@@ -2566,6 +3125,17 @@ internal object YddConvert {
                     newSys, texOff + 0x78,
                     templateTex.offset + 0x78, templateTex.offset + 0x90
                 )
+            } else if (plan.normalOverride != null) {
+                // v0.7.43: hanya field format/ukuran/mip normal
+                // hasil konversi yang ditulis mengikuti normal
+                // template; nama dan field struct lain tetap
+                // milik tekstur asli.
+                val o = plan.normalOverride
+                nw.u16(texOff + 0x50, o.width)
+                nw.u16(texOff + 0x52, o.height)
+                nw.u16(texOff + 0x56, o.stride)
+                nw.u32(texOff + 0x58, o.formatCode)
+                nw.u8(texOff + 0x5D, o.levels)
             } else {
                 val format = TexFormat.fromCode(plan.tex.formatCode)!!
                 val full = TexFormat.fullMipCount(plan.tex.width, plan.tex.height)
@@ -2667,8 +3237,13 @@ internal object YddConvert {
         }
         fun mapRange(range: Range): Range =
             Range(mapOffset(range.start), mapOffset(range.end))
+        // Pemadatan hanya bila layout system hasil memang
+        // sudah page <= 256 KiB; memaksakan split layout dari
+        // page raksasa membuat data hidup yang melintasi batas
+        // grid tidak valid (lowr_020 jeans).
         if (anyChunked &&
-            geomPlans.values.any { it.highDuplication }
+            geomPlans.values.any { it.highDuplication } &&
+            sysLayout.pageSizes.all { it <= 262144 }
         ) {
             var guard = 0
             while (guard++ < 16) {
@@ -3088,6 +3663,7 @@ internal object YddConvert {
         }
         for (plan in texPlans) {
             val expectedFormat = plan.templateTex?.formatCode
+                ?: plan.normalOverride?.formatCode
                 ?: plan.tex.formatCode
             if (cr.u32(mapOffset(plan.tex.offset) + 0x58) != expectedFormat) {
                 invalid(
