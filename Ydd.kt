@@ -2,7 +2,27 @@ package com.example.rpfeditor
 
 import java.util.Locale
 
-// ===== Konversi model .ydd PC -> Android (v0.7.46) =====
+// ===== Konversi model .ydd PC -> Android (v0.7.47) =====
+// v0.7.47: mod ped utuh s_f_y_stripper_01/02 (7 drawable)
+// ditolak "struktur shader tidak dikenal". Bedah file asli:
+// satu komponen shader-nya 10 parameter (diffuse/spec/
+// ENVEFF + 7 vektor, hash 0x44789aa6) dengan field ukuran
+// shader+0x14 = 272. Rumus validasi lama menganggap
+// +0x14 >= 128 + 16*parameter (288), padahal pola semua
+// shader yang dikenal adalah +0x14 = 16*(parameter +
+// parameter vektor): pakaian 12/8=320, sederhana 14/8=352,
+// wrinkle 20/8=448, rambut 18/14=512, komponen ini
+// 10/7=272. Validasi dilonggarkan ke rumus itu. Selain
+// itu template shader sekarang dicocokkan per drawable
+// (indeks sama bila jumlah shader template sama), bukan
+// shader pertama untuk semua komponen, agar hash/ukuran
+// tiap komponen mengikuti komponen aslinya; file satu
+// drawable (pakaian/rambut) tidak berubah. Sesudah itu
+// masih ada tiga penghalang file ped utuh: blok struct
+// hasil pecah melewati slack ekor (system diperbesar
+// kelipatan 256 KiB), alokasi shader-index lama ternyata
+// array u16 (gc*8 menolak pointer LOD sah), dan decl
+// 16 byte yang langsung diikuti data vertex.
 // v0.7.46: uji perangkat v0.7.45 bagian atas tudung hoodie
 // ESSENTIAL sudah aman, hanya bagian dalam tudung masih
 // putih/tembus. Bedah spec tertanam hair_spec_002 (pinjaman
@@ -527,6 +547,17 @@ internal object YddConvert {
     private fun boundsCount(geomCount: Int): Int =
         if (geomCount == 1) 1 else geomCount + 1
 
+    // v0.7.47: alokasi shader-index lama di file PC adalah
+    // array u16 per geometry, minimum 16 byte, dibulatkan
+    // 16: gc3/gc5 = 16 byte (alokasi berikutnya langsung
+    // sesudahnya, mis. array LOD drawable s_f_y_stripper),
+    // gc11 = 32 byte. Menganggapnya gc*8 membuat guard
+    // menolak pointer LOD yang sah dan penolakan rentang
+    // tumpang tindih, serta penolan lama bisa menghapus
+    // struktur hidup sesudahnya.
+    private fun shaderIndexAllocSize(geomCount: Int): Int =
+        align16(maxOf(16, geomCount * 2))
+
     // ---- Template file Android asli tujuan ----
 
     private class Template(
@@ -543,7 +574,10 @@ internal object YddConvert {
         // Vertex declaration template utuh 0x20 byte. Blok decl
         // hasil hanya 16 byte sebelumnya, byte +0x10.. terisi
         // struct berikutnya (rambut v0.7.23 botak).
-        val declBytes: ByteArray?
+        val declBytes: ByteArray?,
+        // v0.7.47: semua shader template per drawable, untuk
+        // file ped utuh multi-drawable.
+        val shaders: List<ShaderRef> = emptyList()
     )
 
     private fun templateOf(originalBytes: ByteArray?): Template? {
@@ -620,7 +654,8 @@ internal object YddConvert {
                             sys.copyOfRange(decl, decl + 0x20)
                         } else null
                     }
-                }
+                },
+                parsed.shaders
             )
         } catch (_: Throwable) {
             null
@@ -1316,7 +1351,7 @@ internal object YddConvert {
             }
             val gcOrig = model.geometryOffsets.size
             if (model.boundsOffset + boundsCount(gcOrig) * 0x20 > sys.size ||
-                model.shaderIndexOffset + gcOrig * 8 > sys.size
+                model.shaderIndexOffset + shaderIndexAllocSize(gcOrig) > sys.size
             ) {
                 reject(
                     "Bounds/shader-index model .ydd terpotong, konversi ditolak.",
@@ -1353,22 +1388,29 @@ internal object YddConvert {
             // Shader PC sederhana dipertahankan (tidak dinaikkan
             // ke shader wrinkle template); hash mengikuti varian
             // Android yang dikenal, bukan hash template.
-            val keepSimpleShader: Boolean = false
+            val keepSimpleShader: Boolean = false,
+            // v0.7.47: shader template komponen ini sendiri.
+            val templateShader: ShaderRef? = null,
+            val templateGroupHash: Long = 0L
         ) {
             var newArrayOff: Int = -1
         }
         val shaderPlans = mutableListOf<ShaderPlan>()
-        for (ref in parsed.shaders) {
+        for ((shaderIndex, ref) in parsed.shaders.withIndex()) {
             val sgOff = ref.groupOffset
             val shaderOff = ref.shaderOffset
-            // shader+0x14 = 128 + 16*parameter pada pola pakaian;
-            // shader rambut PC lebih besar 80 byte (parameter vektor
-            // ekstra c001..bc01). Terima kelipatan 16 yang tidak
-            // lebih kecil; bila template ada field disalin persis
-            // dari template, tanpa template selisih dipertahankan.
+            // shader+0x14 = 16*(parameter + parameter vektor)
+            // pada semua pola yang dikenal: pakaian 12/8=320,
+            // sederhana 14/8=352, wrinkle 20/8=448, rambut
+            // 18/14=512, komponen ped s_f_y_stripper 10/7=272
+            // (v0.7.47; rumus lama 128+16*parameter menolaknya).
+            // Terima kelipatan 16 yang tidak lebih kecil; bila
+            // template ada field disalin persis dari template,
+            // tanpa template selisih dipertahankan.
             val shaderSizeField = r.u16(shaderOff + 0x14)
+            val vectorCount = ref.types.count { it and 0xFFL != 0L }
             if (shaderOff != sgOff + 0x50 ||
-                shaderSizeField < ref.types.size * 16 + 128 ||
+                shaderSizeField < (ref.types.size + vectorCount) * 16 ||
                 shaderSizeField % 16 != 0 ||
                 r.u16(shaderOff + 0x16) <= shaderSizeField
             ) {
@@ -1387,7 +1429,26 @@ internal object YddConvert {
                     "Unknown .ydd shader parameter pattern, conversion refused."
                 )
             }
-            val templateShader = template?.shader
+            // v0.7.47: file ped utuh multi-drawable dicocokkan
+            // per komponen (indeks drawable sama) bila jumlah
+            // shader template sama; selain itu perilaku lama
+            // shader pertama (pakaian/rambut satu drawable).
+            val templateShader = if (template != null &&
+                template.shaders.size == parsed.shaders.size &&
+                template.shaders.isNotEmpty()
+            ) {
+                template.shaders[shaderIndex]
+            } else {
+                template?.shader
+            }
+            val templateGroupHash = if (template != null &&
+                templateShader != null
+            ) {
+                BinReader(template.parsed.parts.system)
+                    .u64(templateShader.groupOffset + 0x58)
+            } else {
+                0L
+            }
             // v0.7.41: jangan naikkan shader PC sederhana ke
             // shader wrinkle template. Slot wrinkle sisipan yang
             // diisi givemechecker membuat lengan/tudung bolong
@@ -1639,7 +1700,8 @@ internal object YddConvert {
             shaderPlans.add(
                 ShaderPlan(
                     ref, plans, inserted, useTemplate, insertedEnveff,
-                    keepSimpleShader
+                    keepSimpleShader, templateShader,
+                    templateGroupHash
                 )
             )
         }
@@ -2058,14 +2120,11 @@ internal object YddConvert {
                 plan.newArrayOff = arrayBlock.offset
             }
         }
-        if (anyChunked && appendBase > sys.size) {
-            reject(
-                "Blok geometry hasil pecah .ydd tidak muat di slack " +
-                    "system segment asli, konversi ditolak.",
-                "Split .ydd geometry blocks do not fit the original " +
-                    "system segment slack, conversion refused."
-            )
-        }
+        // v0.7.47: blok struct hasil pecah boleh melewati slack
+        // ekor (mod ped utuh s_f_y_stripper: banyak model/chunk,
+        // slack tidak cukup). System segment diperbesar
+        // kelipatan 256 KiB seperti jalur data chunk Kappa
+        // v0.7.39, bukan ditolak.
 
         // ---- Rentang terlindung: tumpang tindih & pointer asing ----
         class Range(val start: Int, val end: Int) {
@@ -2091,7 +2150,8 @@ internal object YddConvert {
             structRanges.add(
                 Range(
                     model.shaderIndexOffset,
-                    model.shaderIndexOffset + model.geometryOffsets.size * 8
+                    model.shaderIndexOffset +
+                        shaderIndexAllocSize(model.geometryOffsets.size)
                 )
             )
         }
@@ -2102,7 +2162,9 @@ internal object YddConvert {
             structRanges.add(Range(plan.vbOffset, plan.vbOffset + 0x80))
             structRanges.add(Range(plan.ibOffset, plan.ibOffset + 0x60))
             if (plan.declOffset >= 0) {
-                structRanges.add(Range(plan.declOffset, plan.declOffset + 0x20))
+                // Decl dikenal hanya 16 byte; data vertex bisa
+                // langsung sesudahnya (s_f_y_stripper_02).
+                structRanges.add(Range(plan.declOffset, plan.declOffset + 0x10))
             }
         }
         for (off in parsed.drawableOffsets) {
@@ -2226,7 +2288,8 @@ internal object YddConvert {
                 setOf(model.offset + 0x18)
             )
             addGuard(
-                model.shaderIndexOffset, model.shaderIndexOffset + gcOrig * 8,
+                model.shaderIndexOffset,
+                model.shaderIndexOffset + shaderIndexAllocSize(gcOrig),
                 setOf(model.offset + 0x20)
             )
         }
@@ -2289,7 +2352,11 @@ internal object YddConvert {
         // verifikasi. Bila perlu system segment diperbesar
         // seminimal mungkin (kelipatan 256 KiB) agar data
         // chunk muat tanpa melintasi batas page.
-        var grownSysSize = sys.size
+        var grownSysSize = if (appendBase > sys.size) {
+            (appendBase + 262143) / 262144 * 262144
+        } else {
+            sys.size
+        }
         if (anyChunked) {
             class DataBlock(
                 val size: Int,
@@ -2320,8 +2387,8 @@ internal object YddConvert {
             // sesudah blok struct baru.
             val freeSeed = chunkedDataRanges
                 .map { Range(it.start, it.end) }.toMutableList()
-            if (appendBase < sys.size) {
-                freeSeed.add(Range(appendBase, sys.size))
+            if (appendBase < grownSysSize) {
+                freeSeed.add(Range(appendBase, grownSysSize))
             }
             freeSeed.sortBy { it.start }
             var merged = mutableListOf<Range>()
@@ -2345,7 +2412,7 @@ internal object YddConvert {
             // Android asli; data chunk tidak melintasinya.
             val gridBoundaries = mutableListOf<Int>()
             var grid = 262144
-            while (grid < sys.size) {
+            while (grid < grownSysSize) {
                 gridBoundaries.add(grid)
                 grid += 262144
             }
@@ -2408,27 +2475,30 @@ internal object YddConvert {
             }
             if (tryAllocate(true, gridBoundaries)) {
                 chunkDataWithin256k = true
-            } else if (pageSizesFromFlags(parts.systemFlags)
-                    .any { it > 262144 } &&
+            } else if ((pageSizesFromFlags(parts.systemFlags)
+                    .any { it > 262144 } || appendBase > sys.size) &&
                 run {
                     // Perbesar system segment seminimal mungkin
                     // sampai data chunk muat di grid 256 KiB.
                     val baseMerged = merged.map {
                         Range(it.start, it.end)
                     }
-                    var extra = 262144
+                    var extra = grownSysSize - sys.size + 262144
                     var fitted = false
-                    while (!fitted && extra <= 262144 * 16) {
+                    while (!fitted && extra <= 262144 * 32) {
                         merged = baseMerged.map {
                             Range(it.start, it.end)
                         }.toMutableList()
                         val tail = merged.lastOrNull()
-                        if (tail != null && tail.end >= sys.size) {
+                        if (tail != null && tail.end >= grownSysSize) {
                             merged[merged.lastIndex] =
                                 Range(tail.start, sys.size + extra)
                         } else {
                             merged.add(
-                                Range(sys.size, sys.size + extra)
+                                Range(
+                                    maxOf(appendBase, sys.size),
+                                    sys.size + extra
+                                )
                             )
                         }
                         val gridExt = mutableListOf<Int>()
@@ -2830,7 +2900,10 @@ internal object YddConvert {
                 )
             )
             zeroRanges.add(
-                Range(model.shaderIndexOffset, model.shaderIndexOffset + gcOrig * 8)
+                Range(
+                    model.shaderIndexOffset,
+                    model.shaderIndexOffset + shaderIndexAllocSize(gcOrig)
+                )
             )
         }
         for (plan in geomPlans.values) {
@@ -2895,12 +2968,14 @@ internal object YddConvert {
                     )
                 }
             }
-            if (plan.useTemplate && template?.shader != null) {
+            if (plan.useTemplate && template != null &&
+                plan.templateShader != null
+            ) {
                 // Field ukuran shader persis template Android
                 // (feet +0x14=352, +0x16=448; bukan 432 hasil
                 // penjumlahan per slot sisipan).
                 val tReader = BinReader(template.parsed.parts.system)
-                val tShaderOff = template.shader.shaderOffset
+                val tShaderOff = plan.templateShader.shaderOffset
                 nw.u16(shaderOff + 0x14, tReader.u16(tShaderOff + 0x14))
                 nw.u16(shaderOff + 0x16, tReader.u16(tShaderOff + 0x16))
             }
@@ -2908,11 +2983,11 @@ internal object YddConvert {
             val pcGroupHash = nr.u64(groupOff + 0x58)
             val variant = SHADER_VARIANT_MAP[pcGroupHash]
             if (!plan.keepSimpleShader && template != null &&
-                template.shaderGroupHash != 0L &&
-                template.shaderGroupHash != pcGroupHash
+                plan.templateGroupHash != 0L &&
+                plan.templateGroupHash != pcGroupHash
             ) {
-                nw.u64(groupOff + 0x58, template.shaderGroupHash)
-                template.shader?.let { tShader ->
+                nw.u64(groupOff + 0x58, plan.templateGroupHash)
+                plan.templateShader?.let { tShader ->
                     val tReader = BinReader(template.parsed.parts.system)
                     nw.u64(shaderOff + 0x08, tReader.u64(tShader.shaderOffset + 0x08))
                     nw.u32(shaderOff + 0x18, tReader.u32(tShader.shaderOffset + 0x18))
@@ -3640,9 +3715,11 @@ internal object YddConvert {
                     "Converted .ydd shader parameters are invalid, replace cancelled."
                 )
             }
-            if (plan.useTemplate && template?.shader != null) {
+            if (plan.useTemplate && template != null &&
+                plan.templateShader != null
+            ) {
                 val tReader = BinReader(template.parsed.parts.system)
-                val tShaderOff = template.shader.shaderOffset
+                val tShaderOff = plan.templateShader.shaderOffset
                 if (cr.u16(mapOffset(plan.ref.shaderOffset) + 0x14) !=
                     tReader.u16(tShaderOff + 0x14) ||
                     cr.u16(mapOffset(plan.ref.shaderOffset) + 0x16) !=
