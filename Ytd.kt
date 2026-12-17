@@ -544,6 +544,19 @@ internal class TexFormat(
     // pratinjau dan encode dari gambar belum didukung.
     val opaqueBlock: Boolean = false
 ) {
+    // v0.7.47: format ASTC normal ANxx dibuat baru tiap
+    // fromCode() (bukan singleton seperti ASxx), jadi
+    // perbandingan == antar instance selalu gagal dan
+    // verifikasi konversi .ytd menolak tekstur normal
+    // Android (lowr_normal_000/accs_normal_000 mod
+    // s_f_y_stripper) sebagai "berubah" padahal kode
+    // formatnya sama persis. Kesetaraan format ditentukan
+    // kode formatnya.
+    override fun equals(other: Any?): Boolean =
+        other is TexFormat && other.code == code
+
+    override fun hashCode(): Int = code
+
     val isBlock: Boolean get() = blockBytes > 0
 
     // ASTC sRGB ("AS55") maupun unorm/normal ("AN55", dipakai
