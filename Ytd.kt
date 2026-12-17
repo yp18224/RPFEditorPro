@@ -3694,6 +3694,7 @@ internal enum class PreviewVerdict {
     MUST_CONVERT_SWITCH_OFF, // .ytd PC, saklar mati: tetap HARUS, beri peringatan
     CANNOT_CONVERT,        // BC7 / depth>1 / >256MB / tidak terbaca / tanpa target asli
     ALREADY_ANDROID,       // sudah format Android
+    PED_AS_IS,             // v0.7.54: ped utuh, dipasang apa adanya
     NOT_YTD                // bukan .ytd
 }
 

@@ -12,6 +12,7 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -214,7 +215,7 @@ internal object Lang {
         "Isi file XML" to "XML file contents",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.47" to "Version 0.7.47",
+        "Versi 0.7.54" to "Version 0.7.54",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -241,6 +242,11 @@ internal object Lang {
         "Tema terang aktif" to "Light theme on",
         "☀ Tema terang" to "☀ Light theme",
         "☾ Tema gelap" to "☾ Dark theme",
+        "Mode malam aktif, ketuk untuk tema terang" to
+            "Night mode on, tap for light theme",
+        "Mode terang aktif, ketuk untuk tema gelap" to
+            "Light mode on, tap for dark theme",
+        "Logo RPF Editor Pro" to "RPF Editor Pro logo",
         "Menu pilihan" to "Options",
         "Bersihkan cache" to "Clear cache",
         "Entry terenkripsi AES" to "AES-encrypted entries",
@@ -1401,7 +1407,10 @@ class MainActivity : ComponentActivity() {
         val replaced: List<String>,
         val added: List<String>,
         val skipped: List<String>,
-        val foldersCreated: List<String> = emptyList()
+        val foldersCreated: List<String> = emptyList(),
+        // v0.7.54: ped utuh dipasang apa adanya walau
+        // konversi .ydd ON (terbukti jalan di perangkat).
+        val fullPedAsIs: List<String> = emptyList()
     )
     private var pendingImportResult: ImportResult? = null
     private var stagedAdditions = linkedMapOf<String, File>()
@@ -1719,7 +1728,7 @@ class MainActivity : ComponentActivity() {
         // terlihat di bawah. Semua view programmatic, tanpa library baru.
         val main = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(12))
+            setPadding(dp(14), dp(12), dp(14), dp(10))
             setBackgroundColor(Theme.c(17, 19, 24))
         }
 
@@ -1732,7 +1741,7 @@ class MainActivity : ComponentActivity() {
         }
         val title = TrTextView(this).apply {
             text = "RPF Editor Pro"
-            textSize = 22f
+            textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.text())
             // Tanpa maxLines/ellipsize: judul tidak boleh terpotong;
@@ -1740,10 +1749,10 @@ class MainActivity : ComponentActivity() {
         }
         val credit = TrTextView(this).apply {
             text = "Credit by : Yudha Pratama"
-            textSize = 12.5f
+            textSize = 12f
             setTextColor(Theme.c(167, 139, 250))
             paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
-            setPadding(0, dp(2), 0, dp(2))
+            setPadding(0, dp(1), 0, dp(1))
             isClickable = true
             isFocusable = true
             contentDescription = "Credit by : Yudha Pratama — buka Facebook"
@@ -1753,10 +1762,10 @@ class MainActivity : ComponentActivity() {
         }
         val youtube = TrTextView(this).apply {
             text = "YouTube : RPF Editor Pro"
-            textSize = 12.5f
+            textSize = 12f
             setTextColor(Theme.c(248, 113, 113))
             paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
-            setPadding(0, 0, 0, dp(2))
+            setPadding(0, 0, 0, dp(1))
             isClickable = true
             isFocusable = true
             contentDescription = "YouTube : RPF Editor Pro — buka YouTube"
@@ -1764,13 +1773,21 @@ class MainActivity : ComponentActivity() {
                 openLink("https://www.youtube.com/@RPFEditorPro")
             }
         }
-        // Baris paling atas: judul + kredit di kiri (boleh membungkus,
-        // tidak terpotong), tombol pengubah tema di pojok kanan atas
-        // dengan label teks terbaca (permintaan Yudha v0.7.26).
+        // Baris paling atas (v0.7.54): logo kubus di kiri
+        // tulisan RPF Editor Pro, judul + kredit di tengah
+        // (boleh membungkus, tidak terpotong), tombol tema
+        // simbol saja di pojok kanan atas (permintaan Yudha:
+        // bulan saat mode malam, matahari saat mode terang;
+        // keterangan tetap ada di contentDescription).
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.TOP
+            gravity = Gravity.CENTER_VERTICAL
         }
+        topRow.addView(LogoView().apply {
+            contentDescription = "Logo RPF Editor Pro"
+        }, LinearLayout.LayoutParams(dp(46), dp(46)).apply {
+            marginEnd = dp(10)
+        })
         val titleColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -1786,13 +1803,23 @@ class MainActivity : ComponentActivity() {
         topRow.addView(titleColumn, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
-        // Pojok kanan atas: tombol pengubah tema berlabel teks
-        // (koreksi Yudha v0.7.26); Menu pilihan tetap di baris bahasa.
+        // Pojok kanan atas: tombol tema simbol saja
+        // (v0.7.54, permintaan Yudha); tetap besar dan jelas
+        // ditekan, keterangan di contentDescription.
         themeToggleButton = makeButton(
-            if (Theme.light) "☾ Tema gelap" else "☀ Tema terang",
+            if (Theme.light) "☀" else "☾",
             accent = false
         ) {
             setThemeLight(!Theme.light)
+        }.apply {
+            textSize = 20f
+            minWidth = dp(48)
+            minimumHeight = dp(48)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            contentDescription = if (Theme.light)
+                "Mode terang aktif, ketuk untuk tema gelap"
+            else
+                "Mode malam aktif, ketuk untuk tema terang"
         }
         topRow.addView(themeToggleButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1804,7 +1831,7 @@ class MainActivity : ComponentActivity() {
         val metaRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, 0)
+            setPadding(0, dp(2), 0, 0)
         }
         fileName = TrTextView(this).apply {
             text = "Belum ada file RPF dipilih"
@@ -1817,13 +1844,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.47"
+            text = "0.7.54"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
             background = roundedBg(Theme.c(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.7.47"
+            contentDescription = "Versi 0.7.54"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
@@ -1836,7 +1863,7 @@ class MainActivity : ComponentActivity() {
         val menuRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            setPadding(0, dp(6), 0, 0)
+            setPadding(0, dp(4), 0, 0)
         }
         // Bahasa tetap di layar awal; saklar lain di Menu pilihan.
         menuRow.addView(TrTextView(this).apply {
@@ -1884,7 +1911,7 @@ class MainActivity : ComponentActivity() {
             maxLines = 3
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Theme.c(154, 163, 178))
-            setPadding(0, dp(10), 0, dp(4))
+            setPadding(0, dp(6), 0, dp(2))
         }
         main.addView(info)
 
@@ -1892,7 +1919,7 @@ class MainActivity : ComponentActivity() {
         breadcrumbContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6), 0, dp(6))
+            setPadding(0, dp(3), 0, dp(5))
         }
         main.addView(HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -1908,7 +1935,7 @@ class MainActivity : ComponentActivity() {
             setHintTextColor(Theme.c(139, 148, 167))
             background = roundedBg(Theme.c(26, 30, 40), 14, Theme.c(38, 44, 58))
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            minHeight = dp(48)
+            minHeight = dp(46)
             contentDescription = "Cari file di folder ini"
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -1946,7 +1973,7 @@ class MainActivity : ComponentActivity() {
         ))
         main.addView(searchRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(10) })
+        ).apply { bottomMargin = dp(8) })
         refreshFilterButton()
 
         // Daftar file (scroll) di tengah.
@@ -2459,6 +2486,56 @@ class MainActivity : ComponentActivity() {
         return this
     }
 
+    /**
+     * v0.7.54: logo kubus resource seperti foto profil
+     * YouTube/ikon launcher (wireframe cyan, titik violet,
+     * latar navy), digambar kode agar tanpa resource baru.
+     */
+    private inner class LogoView : View(this) {
+        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(15, 23, 42)
+        }
+        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(34, 211, 238)
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(167, 139, 250)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val r = w * 0.22f
+            canvas.drawRoundRect(0f, 0f, w, h, r, r, bgPaint)
+            // Kubus di zona aman tengah, proporsi ikon 108dp:
+            // titik (54,28) (77,41) (77,67) (54,80) (31,67)
+            // (31,41), tengah (54,54), garis 5.
+            fun x(v: Float) = w * v / 108f
+            fun y(v: Float) = h * v / 108f
+            linePaint.strokeWidth = w * 5f / 108f
+            val pts = arrayOf(
+                54f to 28f, 77f to 41f, 77f to 67f,
+                54f to 80f, 31f to 67f, 31f to 41f
+            )
+            for (i in pts.indices) {
+                val a = pts[i]
+                val b = pts[(i + 1) % pts.size]
+                canvas.drawLine(
+                    x(a.first), y(a.second),
+                    x(b.first), y(b.second), linePaint
+                )
+            }
+            canvas.drawLine(x(31f), y(41f), x(54f), y(54f), linePaint)
+            canvas.drawLine(x(77f), y(41f), x(54f), y(54f), linePaint)
+            canvas.drawLine(x(54f), y(54f), x(54f), y(80f), linePaint)
+            canvas.drawCircle(x(54f), y(54f), w * 6.5f / 108f, dotPaint)
+        }
+    }
+
     private fun makeButton(label: String, accent: Boolean = true, action: () -> Unit) = TrTextView(this).apply {
         text = label
         textSize = 15f
@@ -2783,7 +2860,8 @@ class MainActivity : ComponentActivity() {
         var file: File,
         val originalName: String,
         val targetPath: String,
-        var convertedYtd: Boolean = false
+        var convertedYtd: Boolean = false,
+        var fullPedAsIs: Boolean = false
     )
 
     private fun cleanFileName(raw: String): String {
@@ -2847,6 +2925,9 @@ class MainActivity : ComponentActivity() {
                         "untuk memasang apa adanya (berisiko tidak tampil/crash)."
                 PreviewVerdict.ALREADY_ANDROID ->
                     "Tidak perlu konversi, sudah format Android"
+                PreviewVerdict.PED_AS_IS ->
+                    "Ped utuh terdeteksi — dipasang apa adanya, " +
+                        "konversi .ydd dilewati"
                 PreviewVerdict.NOT_YTD -> "Tidak perlu konversi"
             }
             return "$head\nKesimpulan: $conclusion"
@@ -3018,9 +3099,11 @@ class MainActivity : ComponentActivity() {
         if (::actionContainer.isInitialized) renderActions()
         refreshLangChips()
         if (::themeToggleButton.isInitialized) {
-            themeToggleButton.text =
-                if (light) "☾ Tema gelap" else "☀ Tema terang"
-            themeToggleButton.contentDescription = themeToggleButton.text
+            themeToggleButton.text = if (light) "☀" else "☾"
+            themeToggleButton.contentDescription = if (light)
+                "Mode terang aktif, ketuk untuk tema gelap"
+            else
+                "Mode malam aktif, ketuk untuk tema terang"
         }
         toast(if (light) "Tema terang aktif" else "Tema gelap aktif")
     }
@@ -3390,9 +3473,11 @@ class MainActivity : ComponentActivity() {
             targetPath.endsWith(".ydd", ignoreCase = true)
         if (isYdd) {
             var targetBrief = "file baru, belum ada di arsip"
+            var targetBytes: ByteArray? = null
             if (targetEntry != null) {
                 targetBrief = try {
-                    val info = YddConvert.inspect(extractEntryBytes(targetEntry))
+                    targetBytes = extractEntryBytes(targetEntry)
+                    val info = YddConvert.inspect(targetBytes!!)
                     when {
                         info == null -> "tidak dapat dibaca"
                         info.isPc -> "model .ydd PC"
@@ -3409,10 +3494,17 @@ class MainActivity : ComponentActivity() {
                     PreviewVerdict.CANNOT_CONVERT, PreviewKind.YDD
                 )
             }
-            val info = try {
-                YddConvert.inspect(file.readBytes())
+            val incomingBytes = try {
+                file.readBytes()
             } catch (_: Throwable) {
                 null
+            }
+            val info = incomingBytes?.let {
+                try {
+                    YddConvert.inspect(it)
+                } catch (_: Throwable) {
+                    null
+                }
             }
             return when {
                 info == null -> ReplacePreview(
@@ -3420,6 +3512,15 @@ class MainActivity : ComponentActivity() {
                         "File masuk: model .ydd tidak dapat dibaca → Tujuan: $targetBrief",
                     PreviewVerdict.CANNOT_CONVERT, PreviewKind.YDD
                 )
+                // v0.7.54: ped utuh dipasang apa adanya walau
+                // konversi .ydd ON, sama seperti hasil import.
+                info.isPc && incomingBytes != null &&
+                    YddConvert.isFullPed(incomingBytes, targetBytes) ->
+                    ReplacePreview(
+                        "$originalName\n" +
+                            "File masuk: model .ydd PC ped utuh → Tujuan: $targetBrief",
+                        PreviewVerdict.PED_AS_IS, PreviewKind.YDD
+                    )
                 info.isPc -> ReplacePreview(
                     "$originalName\n" +
                         "File masuk: model .ydd PC → Tujuan: $targetBrief",
@@ -3498,20 +3599,22 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 hideProgress()
                 if (autoRebuildRunning) {
-                    converted.first.delete()
+                    converted.file.delete()
                     toast("Rebuild berjalan, tunggu sampai selesai…")
                     return@runOnUiThread
                 }
-                val stagedFile = converted.first
+                val stagedFile = converted.file
                 val oldStaged = stagedReplacements.put(entry.displayPath, stagedFile)
                 if (oldStaged != null && oldStaged != stagedFile) oldStaged.delete()
                 stagedDeletions.remove(entry.displayPath)
                 val result = ImportResult(
-                    converted = if (converted.second) listOf(entry.name)
+                    converted = if (converted.converted) listOf(entry.name)
                         else emptyList(),
                     replaced = listOf(entry.name),
                     added = emptyList(),
-                    skipped = emptyList()
+                    skipped = emptyList(),
+                    fullPedAsIs = if (converted.fullPedAsIs)
+                        listOf(entry.name) else emptyList()
                 )
                 val needAutoSave = presentImportResult(result)
                 refreshStatus()
@@ -3531,13 +3634,22 @@ class MainActivity : ComponentActivity() {
      * dilempar agar replace ditolak dengan alasan jelas, bukan diam-diam
      * memasang file PC yang membuat game crash.
      */
-    private fun convertYtdIfNeeded(file: File, entry: Rpf7Entry?): Pair<File, Boolean> {
+    private data class ConvertOutcome(
+        val file: File,
+        val converted: Boolean,
+        val fullPedAsIs: Boolean = false
+    )
+
+    private fun convertYtdIfNeeded(
+        file: File,
+        entry: Rpf7Entry?
+    ): ConvertOutcome {
         // v0.7.12: model .ydd PC dikonversi dengan saklarnya sendiri,
         // terpisah dari saklar .ytd. Saklar .ydd mati = apa adanya.
         val isYddFile = file.name.endsWith(".ydd", ignoreCase = true) ||
             entry?.name?.endsWith(".ydd", ignoreCase = true) == true
         if (isYddFile) {
-            if (!yddConvertEnabled) return file to false
+            if (!yddConvertEnabled) return ConvertOutcome(file, false)
             if (file.length() > 256L * 1024 * 1024) {
                 throw IllegalStateException(
                     "File .ydd di atas 256 MB belum bisa dikonversi " +
@@ -3556,7 +3668,7 @@ class MainActivity : ComponentActivity() {
                             "not be read for PC→Android conversion."
                     )
                 }
-                return file to false
+                return ConvertOutcome(file, false)
             }
             val originalBytes = if (entry != null &&
                 entry.kind == RpfEntryKind.RESOURCE &&
@@ -3564,8 +3676,16 @@ class MainActivity : ComponentActivity() {
             ) {
                 try { extractEntryBytes(entry) } catch (_: Throwable) { null }
             } else null
+            // v0.7.54: ped utuh terdeteksi kuat dipasang
+            // byte-per-byte apa adanya walau konversi .ydd ON
+            // (terbukti tampil utuh; hasil konversi crash).
+            // Per file: pakaian/rambut tetap dikonversi, .ytd
+            // tetap mengikuti pilihannya sendiri.
+            if (YddConvert.isFullPed(incomingBytes, originalBytes)) {
+                return ConvertOutcome(file, false, fullPedAsIs = true)
+            }
             val result = YddConvert.convertIfNeeded(incomingBytes, originalBytes)
-                ?: return file to false
+                ?: return ConvertOutcome(file, false)
             val converted = File(
                 cacheDir,
                 "staged_${System.nanoTime()}_converted_" +
@@ -3573,18 +3693,18 @@ class MainActivity : ComponentActivity() {
             )
             converted.writeBytes(result)
             file.delete()
-            return converted to true
+            return ConvertOutcome(converted, true)
         }
-        if (!pcConvertEnabled) return file to false
-        if (entry == null || entry.kind != RpfEntryKind.RESOURCE) return file to false
-        if (!entry.name.endsWith(".ytd", ignoreCase = true)) return file to false
+        if (!pcConvertEnabled) return ConvertOutcome(file, false)
+        if (entry == null || entry.kind != RpfEntryKind.RESOURCE) return ConvertOutcome(file, false)
+        if (!entry.name.endsWith(".ytd", ignoreCase = true)) return ConvertOutcome(file, false)
         val cap = 256L * 1024 * 1024
-        if (file.length() > cap || entry.storedSize > cap) return file to false
+        if (file.length() > cap || entry.storedSize > cap) return ConvertOutcome(file, false)
         // v0.7.12: saklar ON mengonversi semua .ytd PC
         // DXT1/DXT3/DXT5/ATI tanpa pengecualian pakaian/kendaraan/
         // tato; saklar OFF (di atas) memasang semua apa adanya.
         val incomingBytes = try { file.readBytes() } catch (_: Throwable) {
-            return file to false
+            return ConvertOutcome(file, false)
         }
         // Parse awal: kegagalan tidak boleh ditelan diam-diam
         // (v0.7.0), agar file PC tidak terpasang tanpa peringatan.
@@ -3598,7 +3718,7 @@ class MainActivity : ComponentActivity() {
         val incomingIsPc = incomingInfos.any {
             YtdConvert.needsConvertTexture(it)
         }
-        if (!incomingIsPc) return file to false
+        if (!incomingIsPc) return ConvertOutcome(file, false)
         val nestedSource = currentArchiveFile
         val topUri = selectedUri
         val originalBytes = try {
@@ -3640,7 +3760,7 @@ class MainActivity : ComponentActivity() {
             )
         }
         val result = YtdConvert.convertIfNeeded(incomingBytes, originalBytes)
-            ?: return file to false
+            ?: return ConvertOutcome(file, false)
         val converted = File(
             cacheDir,
             "staged_${System.nanoTime()}_converted_" +
@@ -3648,7 +3768,7 @@ class MainActivity : ComponentActivity() {
         )
         converted.writeBytes(result.bytes)
         file.delete()
-        return converted to true
+        return ConvertOutcome(converted, true)
     }
 
     /** Dialog ringkasan hasil import di tengah layar (v0.7.31). */
@@ -3660,6 +3780,13 @@ class MainActivity : ComponentActivity() {
         }
         val message = buildString {
             append(group("✓ Berhasil dikonversi", result.converted))
+            if (result.fullPedAsIs.isNotEmpty()) {
+                append("\n\n")
+                append(group(
+                    "🧍 Ped utuh dipasang apa adanya",
+                    result.fullPedAsIs
+                ))
+            }
             append("\n\n")
             append(group("⇄ Direplace", result.replaced))
             append("\n\n")
@@ -3937,8 +4064,9 @@ class MainActivity : ComponentActivity() {
                         }
                         try {
                             val converted = convertYtdIfNeeded(candidate.file, existing)
-                            candidate.file = converted.first
-                            candidate.convertedYtd = converted.second
+                            candidate.file = converted.file
+                            candidate.convertedYtd = converted.converted
+                            candidate.fullPedAsIs = converted.fullPedAsIs
                             kept.add(candidate)
                         } catch (e: Throwable) {
                             candidate.file.delete()
@@ -4037,6 +4165,9 @@ class MainActivity : ComponentActivity() {
         val result = ImportResult(
             converted = appliedValues.filter { it.candidate.convertedYtd }
                 .map { it.candidate.originalName },
+            fullPedAsIs = appliedValues
+                .filter { it.candidate.fullPedAsIs }
+                .map { it.candidate.originalName },
             replaced = appliedValues.filter { it.isReplace }
                 .map { it.candidate.originalName },
             added = appliedValues.filter { !it.isReplace }
@@ -4062,6 +4193,7 @@ class MainActivity : ComponentActivity() {
         val isReplace: Boolean,
         val note: String?,
         var convertedYtd: Boolean = false,
+        var fullPedAsIs: Boolean = false,
         val preview: ReplacePreview? = null,
         val needsConversion: Boolean = false
     )
@@ -4285,8 +4417,9 @@ class MainActivity : ComponentActivity() {
                         }
                     } else null
                     val converted = convertYtdIfNeeded(item.file, targetEntry)
-                    item.file = converted.first
-                    item.convertedYtd = converted.second
+                    item.file = converted.file
+                    item.convertedYtd = converted.converted
+                    item.fullPedAsIs = converted.fullPedAsIs
                     finalPlan.add(item)
                 } catch (e: Throwable) {
                     item.file.delete()
@@ -4316,6 +4449,7 @@ class MainActivity : ComponentActivity() {
         val replacedNames = mutableListOf<String>()
         val addedNames = mutableListOf<String>()
         val convertedNames = mutableListOf<String>()
+        val fullPedNames = mutableListOf<String>()
         val finalSkipped = skipped.toMutableList()
         for (item in plan) {
             // Nama file tidak boleh bentrok dengan folder baru staged.
@@ -4348,13 +4482,15 @@ class MainActivity : ComponentActivity() {
                 addedNames.add(item.originalName)
             }
             if (item.convertedYtd) convertedNames.add(item.originalName)
+            if (item.fullPedAsIs) fullPedNames.add(item.originalName)
         }
         val needAutoSave = presentImportResult(
             ImportResult(
                 converted = convertedNames,
                 replaced = replacedNames,
                 added = addedNames,
-                skipped = finalSkipped
+                skipped = finalSkipped,
+                fullPedAsIs = fullPedNames
             )
         )
         renderEntries()
@@ -4374,7 +4510,8 @@ class MainActivity : ComponentActivity() {
         val originalName: String,
         val targetPath: String,
         val isReplace: Boolean,
-        val convertedYtd: Boolean = false
+        val convertedYtd: Boolean = false,
+        val fullPedAsIs: Boolean = false
     )
 
     private data class FolderImportPlan(
@@ -4599,11 +4736,12 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                     itemsByKey[key] = FolderImportItem(
-                                        file = converted.first,
+                                        file = converted.file,
                                         originalName = name,
                                         targetPath = canonical,
                                         isReplace = existing != null,
-                                        convertedYtd = converted.second
+                                        convertedYtd = converted.converted,
+                                        fullPedAsIs = converted.fullPedAsIs
                                     )
                                 } catch (e: Throwable) {
                                     staged?.delete()
@@ -4753,6 +4891,7 @@ class MainActivity : ComponentActivity() {
         val replacedNames = mutableListOf<String>()
         val addedNames = mutableListOf<String>()
         val convertedNames = mutableListOf<String>()
+        val fullPedNames = mutableListOf<String>()
         val finalSkipped = plan.skipped.toMutableList()
         for (item in plan.items) {
             if (stagedNewFolders.any { it.equals(item.targetPath, ignoreCase = true) }) {
@@ -4780,6 +4919,7 @@ class MainActivity : ComponentActivity() {
                 addedNames.add(item.targetPath)
             }
             if (item.convertedYtd) convertedNames.add(item.targetPath)
+            if (item.fullPedAsIs) fullPedNames.add(item.targetPath)
         }
         val needAutoSave = presentImportResult(
             ImportResult(
@@ -4787,7 +4927,8 @@ class MainActivity : ComponentActivity() {
                 replaced = replacedNames,
                 added = addedNames,
                 skipped = finalSkipped,
-                foldersCreated = foldersCreatedNames
+                foldersCreated = foldersCreatedNames,
+                fullPedAsIs = fullPedNames
             )
         )
         renderEntries()
@@ -5161,8 +5302,8 @@ class MainActivity : ComponentActivity() {
                 if (selected) Theme.c(42, 36, 64) else Theme.c(26, 30, 40), 16,
                 if (selected) Theme.c(124, 58, 237) else Theme.c(38, 44, 58)
             )
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            minimumHeight = dp(64)
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            minimumHeight = dp(66)
             isClickable = true
             isFocusable = true
             alpha = if (deleted) 0.55f else 1f
@@ -5190,7 +5331,7 @@ class MainActivity : ComponentActivity() {
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(TrTextView(this).apply {
             text = name
-            textSize = 14.5f
+            textSize = 15.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.text())
             maxLines = 1
@@ -5219,7 +5360,7 @@ class MainActivity : ComponentActivity() {
         }
         texts.addView(TrTextView(this).apply {
             text = subText
-            textSize = 12f
+            textSize = 12.5f
             setTextColor(Theme.c(139, 148, 167))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -5293,7 +5434,7 @@ class MainActivity : ComponentActivity() {
         }
         val params = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(8) }
+        ).apply { bottomMargin = dp(7) }
         card.layoutParams = params
         return card
     }

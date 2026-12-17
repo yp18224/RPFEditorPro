@@ -2,7 +2,114 @@ package com.example.rpfeditor
 
 import java.util.Locale
 
-// ===== Konversi model .ydd PC -> Android (v0.7.47) =====
+// ===== Konversi model .ydd PC -> Android (v0.7.54) =====
+// v0.7.54: uji perangkat membuktikan file ped utuh PC
+// (s_f_y_stripper 7 drawable, skeleton 128 tulang) jalan
+// apa adanya dengan konversi .ydd OFF dan tampil utuh,
+// sedangkan hasil konversi crash Invalid fixup di
+// crSkeletonData walau tulang dipangkas <=127 (v0.7.53).
+// Dugaan batas tulang gugur; yang bermasalah
+// restrukturisasi besar konverter pada ped utuh.
+// Perbaikan: ped utuh terdeteksi kuat dari isi (drawable
+// >=4, skeleton tubuh lengkap pelvis/spine/head/arms/
+// hands/legs/feet, tulang besar, dua field jumlah
+// tulang sama, template tujuan multi-drawable bila ada)
+// dipasang byte-per-byte apa adanya walaupun konversi
+// .ydd ON; .ytd tetap mengikuti pilihannya sendiri.
+// Struktur meragukan mengikuti ON/OFF lama.
+// v0.7.53: basis layout v0.7.50 (relokasi skeleton
+// v0.7.51/v0.7.52 dibatalkan; pemindahan tulang ke ekor
+// file terbukti memicu penunjuk rusak baru ptr=0x150400
+// walau data tulang utuh 128). Bedah offline hasil
+// v0.7.50 melawan file asli patchday: semua bagian
+// bersih kecuali skeleton mod 128 tulang/191 bucket
+// hash/148 pasang, sedangkan asli Android 104/107/120
+// dan pakaian/rambut terbukti jalan 8-24 tulang; crash
+// selalu di konstruktor crSkeletonData. Calon penyebab:
+// jumlah tulang/bucket melewati batas 127. Perbaikan
+// khusus pola ped utuh (template ada, jumlah drawable
+// beda, drawable >1) bila tulang atau bucket >127:
+// tulang tanpa bobot vertex sama sekali di semua
+// geometry dibuang (stripper_02: 20 tulang, tersisa
+// 108 berbobot; stripper_01: 16 tulang, tersisa 112
+// karena 20/21/100/101 berbobot di file itu), palet
+// bone geometry, index blend vertex, field model
+// 256+palet, data tulang 0x50/tulang, dua matriks,
+// array induk (induk terdekat yang dipertahankan),
+// pasangan tulang, dan tabel hash nama (bucket prima
+// <=127) di-remap di tempat sebelum konversi biasa.
+// Nama/induk/pasangan/matriks tulang terpakai
+// diverifikasi tidak berubah; hasil akhir diverifikasi
+// tulang/bucket <=127. Pakaian/rambut dan tanpa
+// template tidak disentuh.
+// v0.7.50: uji perangkat v0.7.49 masih crash Invalid fixup
+// yang sama persis (ptr sama), padahal isi file hasil
+// replace terbukti berubah dari v0.7.47 (241 qword vtable
+// di stripper_01): jalur template patchday sudah terpicu,
+// jadi vtable bukan penyebabnya. Bedah ulang shader:
+// parse() hanya membaca shader pertama tiap drawable
+// (sg+0x40), padahal drawable ped utuh punya 2 shader
+// (array di sg+0x10, jumlah di sg+0x18). Shader kedua
+// stripper_02 drawable 1 dan 5 tertinggal persis PC:
+// tanpa slot 0x200 yang selalu ada di semua shader file
+// Android asli backup (13 parameter, hash 0x34d90761
+// tetap, +0x14=336, +0x16=432), sedangkan shader pertama
+// hasil konversi lama malah 14 parameter dengan slot
+// 0x600 ENVEFF dan hash varian 0xdb41829e yang tidak ada
+// di ped Android asli. Perbaikan satu pola shader ped
+// utuh (template ada, jumlah drawable beda, drawable >1):
+// semua shader tiap drawable dibaca dan dikonversi,
+// sisipan hanya slot 0x200 kosong seperti aslinya, hash
+// shader/group dipertahankan, field ukuran mengikuti
+// aslinya (shader ped 0x34d90761: +0x14 +16, +0x16 +32).
+// Pakaian/rambut satu drawable tidak berubah: shader
+// tunggalnya tetap jalur template/keepSimple lama.
+// v0.7.49: uji perangkat v0.7.48 crash Invalid fixup yang
+// sama persis, dan file hasil replace yang dikirim Yudha
+// identik byte-per-byte dengan hasil v0.7.47. Bedah file
+// backup asli patchday4ng: 16 byte pertama
+// s_f_y_stripper_01/02.ydd tersamar (magic RSC7 tidak ada),
+// payload deflate mulai di offset +16 dan inflate-nya
+// memberi dictionary vtable build patchday 0x140571048.
+// Di aplikasi, template diambil lewat extractEntryBytes
+// yang menyalin byte tersimpan apa adanya, jadi
+// templateOf() gagal di Rsc7.parse (magic tidak cocok),
+// template selalu null, dan perbaikan vtable v0.7.48 tidak
+// pernah terpicu di perangkat; uji konverter v0.7.48 lolos
+// karena header template direkonstruksi manual di harness.
+// Bukti harness: template tersamar menghasilkan output
+// identik v0.7.47, template berheader rekonstruksi
+// menghasilkan vtable patchday (dictionary 0x140571048,
+// skeleton 0x140613d68, dst). Perbaikan: extractResource
+// membangun ulang header RSC7 dari flags TOC bila magic
+// tersimpan tidak cocok (seperti resource besar), dan
+// templateOf() menerima header tersamar langsung sebagai
+// cadangan (inflate payload, seluruhnya system segment).
+// v0.7.48: uji perangkat v0.7.47, mod ped utuh
+// s_f_y_stripper_01/02 berhasil di-import ke patchday4ng
+// tetapi game crash Invalid fixup di crSkeletonData.
+// Bedah file sesudah replace vs backup asli patchday4ng:
+// file asli patchday memakai vtable build lain (dictionary
+// 0x140571048, skeleton 0x140613d68, dst), sedangkan
+// parse() hanya menerima vtable dictionary Android lama
+// 0x140571578, sehingga templateOf() mengembalikan null
+// dan hasil konversi memakai vtable lama untuk semua
+// struct, termasuk skeleton. File hasil replace terbukti
+// identik byte-per-byte dengan konversi tanpa template.
+// Perbaikan: parse menerima vtable dictionary Android
+// build lain (rentang 0x140000000..0x141000000) dan versi
+// resource template berapa pun; templateOf mengambil
+// vtable per peran dari template (skeleton dicari di semua
+// drawable, bukan hanya drawable pertama yang pada ped
+// utuh tidak punya skeleton; placeholder dari parameter
+// shader; tekstur tertanam dari struct-nya, atau diturunkan
+// dari placeholder bila template tidak punya tekstur
+// tertanam; texture dictionary dicari di semua shader
+// group). Bila jumlah drawable template beda dengan mod
+// (ped utuh 7 vs asli 16/20), shader/bounds/nama drawable
+// pertama template tidak diterapkan ke semua komponen,
+// hanya vtable-nya yang diikuti. Pakaian/rambut satu
+// drawable tidak berubah.
 // v0.7.47: mod ped utuh s_f_y_stripper_01/02 (7 drawable)
 // ditolak "struktur shader tidak dikenal". Bedah file asli:
 // satu komponen shader-nya 10 parameter (diffuse/spec/
@@ -282,7 +389,11 @@ internal object YddConvert {
         val groupOffset: Int,
         val shaderOffset: Int,
         val types: List<Long>,
-        val values: List<Long>
+        val values: List<Long>,
+        // v0.7.50: posisi shader di dalam group-nya dan
+        // drawable pemiliknya (ped utuh 2 shader/drawable).
+        val indexInGroup: Int = 0,
+        val drawableIndex: Int = 0
     )
 
     private class Parsed(
@@ -295,18 +406,30 @@ internal object YddConvert {
         val shaders: List<ShaderRef>
     )
 
-    private fun parse(bytes: ByteArray): Parsed {
-        val parts = Rsc7.parse(bytes)
-        require(parts.version == 165) {
+    private fun parse(
+        bytes: ByteArray,
+        allowAnyVersion: Boolean = false
+    ): Parsed = parseParts(Rsc7.parse(bytes), allowAnyVersion)
+
+    private fun parseParts(
+        parts: Rsc7.Parts,
+        allowAnyVersion: Boolean = false
+    ): Parsed {
+        require(allowAnyVersion || parts.version == 165) {
             "Versi resource .ydd ${parts.version} belum didukung konversi (hanya 165)."
         }
         val sys = parts.system
         require(sys.size >= 64) { "System segment .ydd terlalu kecil." }
         val r = BinReader(sys)
         val dictVtable = r.u64(0)
-        val isPc = when (dictVtable) {
-            PC_DICT_VTABLE -> true
-            ANDROID_DICT_VTABLE -> false
+        // v0.7.48: file Android asli dari build lain (mis.
+        // patchday4ng) vtable dictionary-nya beda dari pola
+        // lama 0x140571578 tetapi tetap alamat vtable Android
+        // 0x140xxxxxx; terima sebagai Android agar template
+        // tidak gugur dan vtable-nya bisa diikuti hasil.
+        val isPc = when {
+            dictVtable == PC_DICT_VTABLE -> true
+            dictVtable in 0x140000000L until 0x141000000L -> false
             else -> throw IllegalArgumentException(
                 "Struktur .ydd tidak dikenal (vtable dictionary " +
                     "0x${dictVtable.toString(16)}), konversi ditolak."
@@ -322,16 +445,37 @@ internal object YddConvert {
             val drawableOff = sysPtr(r, arrayOff + i * 8, sys.size)
             drawableOffsets.add(drawableOff)
             require(drawableOff + 0xd0 <= sys.size) { "Drawable .ydd terpotong." }
-            // Shader group di drawable+0x10, shader inline di +0x50
-            // dari group, array parameter ditunjuk shader+0x00.
+            // Shader group di drawable+0x10. Array pointer
+            // shader di group+0x10, jumlahnya di group+0x18;
+            // shader inline sesudah array itu (+0x50 untuk
+            // 1-2 shader, +0x60 untuk 3 shader), array
+            // parameter ditunjuk shader+0x00. v0.7.50: baca
+            // semua shader, bukan hanya yang pertama; shader
+            // kedua ped utuh dulu tertinggal persis PC.
             optSysPtr(r, drawableOff + 0x10, sys.size)?.let { sgOff ->
                 if (sgOff + 0x60 <= sys.size) {
-                    optSysPtr(r, sgOff + 0x40, sys.size)?.let { shaderOff ->
+                    val shaderArray = optSysPtr(r, sgOff + 0x10, sys.size)
+                    val shaderCount = r.u16(sgOff + 0x18)
+                    val offsets = mutableListOf<Int>()
+                    if (shaderArray != null && shaderCount in 1..8 &&
+                        shaderArray + shaderCount * 8 <= sys.size
+                    ) {
+                        for (si in 0 until shaderCount) {
+                            optSysPtr(r, shaderArray + si * 8, sys.size)
+                                ?.let { offsets.add(it) }
+                        }
+                    }
+                    if (offsets.isEmpty()) {
+                        optSysPtr(r, sgOff + 0x40, sys.size)
+                            ?.let { offsets.add(it) }
+                    }
+                    for ((si, shaderOff) in offsets.withIndex()) {
                         if (shaderOff + 0x30 <= sys.size) {
                             val paramCount = r.u8(shaderOff + 0x10)
                             val paramArray = optSysPtr(r, shaderOff, sys.size)
                             if (paramCount in 1..64 && paramArray != null &&
-                                paramArray + paramCount * 0x10 <= sys.size
+                                paramArray + paramCount * 0x10 <= sys.size &&
+                                shaders.none { it.shaderOffset == shaderOff }
                             ) {
                                 shaders.add(
                                     ShaderRef(
@@ -341,7 +485,8 @@ internal object YddConvert {
                                         },
                                         (0 until paramCount).map {
                                             r.u64(paramArray + it * 0x10 + 8)
-                                        }
+                                        },
+                                        si, i
                                     )
                                 )
                             }
@@ -384,12 +529,28 @@ internal object YddConvert {
             }
         }
         require(models.isNotEmpty()) { ".ydd tidak punya model yang dapat dibaca." }
-        // Tekstur tertanam: scan vtable tekstur (PC/Android).
-        val texVtable = if (isPc) PC_TEXTURE_VTABLE else 0x140617568L
+        // Tekstur tertanam: scan vtable tekstur PC persis;
+        // Android vtable-nya beda per build, jadi kenali dari
+        // pola struct-nya (nama di +0x28, data graphics di
+        // +0x70, dimensi/mip masuk akal).
         val textures = mutableListOf<EmbeddedTex>()
         var o = 0
         while (o + 8 <= sys.size) {
-            if (r.u64(o) == texVtable && o + 0x90 <= sys.size) {
+            val vt = r.u64(o)
+            val looksTexture = if (isPc) {
+                vt == PC_TEXTURE_VTABLE
+            } else {
+                vt in 0x140000000L until 0x141000000L &&
+                    o + 0x90 <= sys.size &&
+                    r.u64(o + 0x70) >= Rsc7.GRAPHICS_BASE &&
+                    r.u64(o + 0x70) < Rsc7.GRAPHICS_BASE +
+                    parts.graphics.size &&
+                    r.u16(o + 0x50) in 1..8192 &&
+                    r.u16(o + 0x52) in 1..8192 &&
+                    r.u8(o + 0x5D) in 1..13 &&
+                    optSysPtr(r, o + 0x28, sys.size) != null
+            }
+            if (looksTexture && o + 0x90 <= sys.size) {
                 val nameOff = optSysPtr(r, o + 0x28, sys.size)
                 val name = if (nameOff != null) {
                     try { r.cString(nameOff, sys.size) } catch (_: Throwable) { "" }
@@ -420,6 +581,73 @@ internal object YddConvert {
     }
 
     fun isPcYdd(bytes: ByteArray): Boolean = inspect(bytes)?.isPc == true
+
+    /**
+     * v0.7.54: deteksi ped utuh dari isi file, bukan nama.
+     * Kuat bila .ydd PC terbaca, drawable >= 4, ada skeleton
+     * tubuh lengkap (pelvis, spine, head, arms, hands, legs,
+     * feet), jumlah tulang besar, dan dua field jumlah
+     * tulang skeleton (+0x1a dan +0x5e) sama. Bila file asli
+     * tujuan tersedia, ia juga harus multi-drawable; tujuan
+     * satu drawable (slot pakaian) membuat deteksi meragukan
+     * dan perilaku ON/OFF lama yang dipakai. Pakaian/rambut
+     * satu drawable tidak pernah masuk deteksi ini.
+     */
+    fun isFullPed(
+        incomingBytes: ByteArray,
+        originalBytes: ByteArray?
+    ): Boolean = try {
+        val parsed = parse(incomingBytes)
+        if (!parsed.isPc || parsed.drawableCount < 4) {
+            false
+        } else if (originalBytes != null &&
+            (inspect(originalBytes)?.drawableCount ?: 0) <= 1
+        ) {
+            false
+        } else {
+            fullBodySkeleton(parsed)
+        }
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun fullBodySkeleton(parsed: Parsed): Boolean {
+        val sys = parsed.parts.system
+        val r = BinReader(sys)
+        val required = listOf(
+            "pelvis", "spine", "head", "upperarm",
+            "hand", "thigh", "foot"
+        )
+        for (drawableOff in parsed.drawableOffsets) {
+            val sk = try {
+                optSysPtr(r, drawableOff + 0x18, sys.size)
+            } catch (_: Throwable) { null } ?: continue
+            if (sk + 0x70 > sys.size) continue
+            if (r.u64(sk) != 0x1200585fL) continue
+            val bones = r.u8(sk + 0x1a)
+            if (bones < 64) continue
+            if (r.u16(sk + 0x5e) != bones) continue
+            val boneArrOff = try {
+                optSysPtr(r, sk + 0x20, sys.size)
+            } catch (_: Throwable) { null } ?: continue
+            if (boneArrOff + bones * 0x50 > sys.size) continue
+            val names = try {
+                (0 until bones).map { b ->
+                    val nameOff = optSysPtr(
+                        r, boneArrOff + b * 0x50 + 0x38, sys.size
+                    ) ?: return@map ""
+                    r.cString(nameOff, sys.size)
+                        .lowercase(Locale.US)
+                }
+            } catch (_: Throwable) { continue }
+            if (names.any { it.isEmpty() }) continue
+            if (required.all { need ->
+                    names.any { it.contains(need) }
+                }
+            ) return true
+        }
+        return false
+    }
 
     // ---- Page layout RSC7 ----
     private val PAGE_MULTS = intArrayOf(256, 128, 64, 32, 16, 8, 4, 2, 1)
@@ -580,56 +808,196 @@ internal object YddConvert {
         val shaders: List<ShaderRef> = emptyList()
     )
 
-    private fun templateOf(originalBytes: ByteArray?): Template? {
+    private fun templateOf(
+        originalBytes: ByteArray?,
+        incomingDrawableCount: Int = -1
+    ): Template? {
         if (originalBytes == null) return null
         return try {
-            val parsed = parse(originalBytes)
+            // v0.7.48: template dari build lain (patchday4ng)
+            // versi resource dan vtable-nya beda; terima dan
+            // ikuti vtable per peran dari template itu.
+            // v0.7.49: header template patchday tersamar
+            // (magic RSC7 tidak ada, deflate mulai +16).
+            // extractResource sekarang membangun ulang header
+            // dari TOC, tetapi terima juga bentuk tersamar di
+            // sini sebagai cadangan: inflate payload dan
+            // perlakukan seluruhnya sebagai system segment
+            // (template hanya dibaca system-nya; tekstur
+            // tertanam tanpa graphics tidak dikenali, vtable
+            // tekstur diturunkan dari placeholder seperti
+            // jalur template tanpa tekstur tertanam).
+            val parsed = if (Rsc7.isRsc7(originalBytes)) {
+                parse(originalBytes, allowAnyVersion = true)
+            } else {
+                val inflater = java.util.zip.Inflater(true)
+                inflater.setInput(
+                    originalBytes, 16, originalBytes.size - 16
+                )
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(64 * 1024)
+                while (!inflater.finished()) {
+                    val n = inflater.inflate(buf)
+                    if (n == 0) break
+                    out.write(buf, 0, n)
+                    require(out.size() <= 256 * 1024 * 1024) {
+                        "Template .ydd terlalu besar."
+                    }
+                }
+                require(inflater.finished()) {
+                    "Payload template .ydd tidak dapat di-inflate."
+                }
+                parseParts(
+                    Rsc7.Parts(165, 0, 0, out.toByteArray(), ByteArray(0)),
+                    allowAnyVersion = true
+                )
+            }
             if (parsed.isPc) return null
             val sys = parsed.parts.system
             val r = BinReader(sys)
             val map = HashMap(VTABLE_MAP)
+            fun androidVtable(off: Int): Long? {
+                if (off + 8 > sys.size) return null
+                val v = r.u64(off)
+                return if (v in 0x140000000L until 0x141000000L) {
+                    v
+                } else {
+                    null
+                }
+            }
             map[PC_DICT_VTABLE] = r.u64(0)
             val drawableOff = parsed.drawableOffsets.first()
-            map[0xb8aaf60dL] = r.u64(drawableOff)
-            optSysPtr(r, drawableOff + 0x10, sys.size)?.let { sg ->
-                map[PC_SHADER_GROUP_VTABLE] = r.u64(sg)
-                optSysPtr(r, sg + 0x08, sys.size)?.let { td ->
-                    map[0x650890b2L] = r.u64(td)
+            androidVtable(drawableOff)?.let { map[0xb8aaf60dL] = it }
+            // Shader group + texture dictionary: cari di semua
+            // drawable (drawable pertama ped utuh bisa tidak
+            // punya texture dictionary).
+            for (off in parsed.drawableOffsets) {
+                val sg = optSysPtr(r, off + 0x10, sys.size) ?: continue
+                if (map[PC_SHADER_GROUP_VTABLE] ==
+                    VTABLE_MAP[PC_SHADER_GROUP_VTABLE]
+                ) {
+                    androidVtable(sg)?.let {
+                        map[PC_SHADER_GROUP_VTABLE] = it
+                    }
+                }
+                val td = optSysPtr(r, sg + 0x08, sys.size)
+                if (td != null && map[0x650890b2L] ==
+                    VTABLE_MAP[0x650890b2L]
+                ) {
+                    androidVtable(td)?.let { map[0x650890b2L] = it }
                 }
             }
-            optSysPtr(r, drawableOff + 0x18, sys.size)?.let { sk ->
-                map[0x1200585fL] = r.u64(sk)
+            // Skeleton: cari di semua drawable. Pada ped utuh
+            // hanya sebagian drawable yang punya skeleton;
+            // drawable pertama kosong (penyebab vtable skeleton
+            // lama tertinggal di hasil v0.7.47).
+            for (off in parsed.drawableOffsets) {
+                val sk = optSysPtr(r, off + 0x18, sys.size) ?: continue
+                val vt = androidVtable(sk)
+                if (vt != null) {
+                    map[0x1200585fL] = vt
+                    break
+                }
             }
             val model = parsed.models.first()
-            map[PC_MODEL_VTABLE] = r.u64(model.offset)
+            androidVtable(model.offset)?.let { map[PC_MODEL_VTABLE] = it }
             val geomOff = model.geometryOffsets.first()
-            map[PC_GEOMETRY_VTABLE] = r.u64(geomOff)
+            androidVtable(geomOff)?.let { map[PC_GEOMETRY_VTABLE] = it }
             optSysPtr(r, geomOff + 0x18, sys.size)?.let {
-                map[PC_VERTEX_BUFFER_VTABLE] = r.u64(it)
+                androidVtable(it)?.let { vt ->
+                    map[PC_VERTEX_BUFFER_VTABLE] = vt
+                }
             }
             optSysPtr(r, geomOff + 0x38, sys.size)?.let {
-                map[0xe745d530L] = r.u64(it)
+                androidVtable(it)?.let { vt -> map[0xe745d530L] = vt }
             }
-            var o = 0
-            while (o + 8 <= sys.size) {
-                when (r.u64(o)) {
-                    0x140617568L -> map[PC_TEXTURE_VTABLE] = 0x140617568L
-                    0x1406187f8L -> map[PC_PLACEHOLDER_VTABLE] = 0x1406187f8L
+            // Placeholder: struct parameter shader bernama di
+            // +0x28 yang bukan tekstur tertanam; ambil vtable
+            // terbanyak dari parameter semua shader template.
+            val textureOffsets = parsed.embeddedTextures
+                .map { it.offset }.toSet()
+            val placeholderCounts = HashMap<Long, Int>()
+            for (shaderRef in parsed.shaders) {
+                for ((ti, type) in shaderRef.types.withIndex()) {
+                    if (type and 0xFFL != 0L) continue
+                    val v = shaderRef.values[ti]
+                    if (v < Rsc7.SYSTEM_BASE ||
+                        v >= Rsc7.SYSTEM_BASE + sys.size
+                    ) continue
+                    val off = (v - Rsc7.SYSTEM_BASE).toInt()
+                    if (off in textureOffsets) continue
+                    val vt = androidVtable(off) ?: continue
+                    if (off + 0x30 > sys.size) continue
+                    val nameOff = optSysPtr(r, off + 0x28, sys.size)
+                        ?: continue
+                    val name = try {
+                        r.cString(nameOff, sys.size)
+                    } catch (_: Throwable) {
+                        ""
+                    }
+                    if (name.isNotEmpty()) {
+                        placeholderCounts[vt] =
+                            (placeholderCounts[vt] ?: 0) + 1
+                    }
                 }
-                o += 8
+            }
+            placeholderCounts.maxByOrNull { it.value }?.let {
+                map[PC_PLACEHOLDER_VTABLE] = it.key
+            }
+            // Tekstur tertanam dari struct template sendiri;
+            // bila template tidak punya (ped patchday tekstur
+            // terpisah di .ytd), turunkan dari placeholder:
+            // selisih placeholder-tekstur sama pada pola lama
+            // dan patchday (0x1290).
+            val firstTex = parsed.embeddedTextures.firstOrNull()
+            if (firstTex != null) {
+                androidVtable(firstTex.offset)?.let {
+                    map[PC_TEXTURE_VTABLE] = it
+                }
+            } else if (map[PC_PLACEHOLDER_VTABLE] !=
+                VTABLE_MAP[PC_PLACEHOLDER_VTABLE]
+            ) {
+                map[PC_TEXTURE_VTABLE] =
+                    map.getValue(PC_PLACEHOLDER_VTABLE) - 0x1290L
+            }
+            // Texture dictionary tidak ditemukan di template
+            // build lain: turunkan dari dictionary dengan
+            // selisih pola lama (0x6020), bukan vtable lama.
+            if (map[0x650890b2L] == VTABLE_MAP[0x650890b2L] &&
+                map.getValue(PC_DICT_VTABLE) != ANDROID_DICT_VTABLE
+            ) {
+                map[0x650890b2L] =
+                    map.getValue(PC_DICT_VTABLE) + 0x6020L
             }
             if (map.values.any { it < 0x140000000L }) return null
-            val shader = parsed.shaders.firstOrNull()
+            // Jumlah drawable beda (ped utuh mod 7 vs asli
+            // 16/20): shader/bounds/nama drawable pertama
+            // template jangan diterapkan ke semua komponen;
+            // hanya vtable template yang diikuti.
+            val sameDrawableCount = incomingDrawableCount < 0 ||
+                incomingDrawableCount == parsed.drawableCount
+            val shader = if (sameDrawableCount) {
+                parsed.shaders.firstOrNull()
+            } else {
+                null
+            }
             val sgHash = if (shader != null) {
                 r.u64(shader.groupOffset + 0x58)
             } else 0L
-            val nameOff = optSysPtr(r, drawableOff + 0xa8, sys.size)
-            val drawableName = nameOff?.let {
-                try { r.cString(it, sys.size) } catch (_: Throwable) { null }
+            val drawableName = if (sameDrawableCount) {
+                optSysPtr(r, drawableOff + 0xa8, sys.size)?.let {
+                    try {
+                        r.cString(it, sys.size)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            } else {
+                null
             }
             // Delta bounds drawable terhadap bounds model template.
             var delta: FloatArray? = null
-            if (model.boundsOffset >= 0 &&
+            if (sameDrawableCount && model.boundsOffset >= 0 &&
                 model.boundsOffset + 0x20 <= sys.size &&
                 drawableOff + 0x50 <= sys.size
             ) {
@@ -645,7 +1013,9 @@ internal object YddConvert {
                     it.name.lowercase(Locale.US)
                 },
                 shader, sgHash, drawableName, delta,
-                if (drawableOff + 0x9c <= sys.size) {
+                if (sameDrawableCount &&
+                    drawableOff + 0x9c <= sys.size
+                ) {
                     r.u16(drawableOff + 0x9a)
                 } else null,
                 optSysPtr(r, geomOff + 0x18, sys.size)?.let { vb ->
@@ -655,7 +1025,7 @@ internal object YddConvert {
                         } else null
                     }
                 },
-                parsed.shaders
+                if (sameDrawableCount) parsed.shaders else emptyList()
             )
         } catch (_: Throwable) {
             null
@@ -954,6 +1324,458 @@ internal object YddConvert {
         return layouts
     }
 
+    // v0.7.53: hasil pemangkasan skeleton ped utuh, untuk
+    // verifikasi hasil akhir konversi.
+    private class SkeletonPrune(
+        val skeletonOffsets: List<Int>,
+        val oldBones: Int,
+        val newBones: Int,
+        val newBuckets: Int,
+        val keptNames: List<String>
+    )
+
+    /**
+     * Pangkas tulang skeleton tanpa bobot vertex bila jumlah
+     * tulang/bucket hash melewati 127 (stripper_02: 128/191,
+     * asli Android 104/107). Mengubah [sys] di tempat sebelum
+     * perencanaan geometry: palet bone, index blend, field
+     * model, data tulang, matriks, induk, pasangan, dan tabel
+     * hash nama di-remap; ekor alokasi lama dinolkan. Null
+     * bila tidak ada skeleton yang melewati batas. Struktur
+     * yang tidak terbukti dikenal ditolak jelas, bukan
+     * dipasang apa adanya.
+     */
+    private fun pruneOversizedSkeleton(
+        sys: ByteArray,
+        parsed: Parsed
+    ): SkeletonPrune? {
+        val r = BinReader(sys)
+        val w = BinWriter(sys)
+        fun bad(): Nothing = reject(
+            "Struktur skeleton ped .ydd bertulang besar tidak " +
+                "dikenal, konversi ditolak.",
+            "Unknown large-skeleton ped .ydd structure, " +
+                "conversion refused."
+        )
+        val skeletonOffsets = parsed.drawableOffsets.mapNotNull {
+            optSysPtr(r, it + 0x18, sys.size)
+        }.distinct()
+        val candidates = skeletonOffsets.filter { sk ->
+            sk + 0x70 <= sys.size &&
+                r.u64(sk) == 0x1200585fL &&
+                (r.u8(sk + 0x1a) > 127 || r.u16(sk + 0x18) > 127)
+        }
+        if (candidates.isEmpty()) return null
+        val bones = r.u8(candidates[0] + 0x1a)
+        if (bones !in 1..255 ||
+            candidates.any { r.u8(it + 0x1a) != bones }
+        ) bad()
+
+        // ---- Geometry: palet + tulang berbobot ----
+        class GeomInfo(
+            val offset: Int,
+            val stride: Int,
+            val vertexCount: Int,
+            val palette: List<Int>,
+            val paletteOff: Int,
+            val vertexDataOff: Int
+        )
+        val geomOffsets = parsed.models
+            .flatMap { it.geometryOffsets }.distinct()
+        val geoms = geomOffsets.map { go ->
+            if (go + 0xa0 > sys.size ||
+                r.u64(go) != PC_GEOMETRY_VTABLE
+            ) bad()
+            val stride = r.u16(go + 0x70)
+            val boneCount = r.u16(go + 0x72)
+            val vertexCount = r.u16(go + 0x60)
+            val paletteOff = optSysPtr(r, go + 0x68, sys.size) ?: -1
+            val vbOff = optSysPtr(r, go + 0x18, sys.size) ?: -1
+            if (stride !in intArrayOf(64, 72) ||
+                boneCount !in 0..256 || vertexCount < 1 ||
+                paletteOff < 0 ||
+                paletteOff + boneCount * 2 > sys.size ||
+                vbOff < 0 || vbOff + 0x80 > sys.size ||
+                r.u64(vbOff) != PC_VERTEX_BUFFER_VTABLE
+            ) bad()
+            val vDataPtr = r.u64(vbOff + 0x20)
+            val vDataOff = (vDataPtr - Rsc7.SYSTEM_BASE).toInt()
+            if (vDataPtr < Rsc7.SYSTEM_BASE || vDataOff < 0 ||
+                vDataOff + vertexCount.toLong() * stride > sys.size
+            ) bad()
+            val palette = (0 until boneCount).map {
+                r.u16(paletteOff + it * 2)
+            }
+            if (palette.any { it >= bones }) bad()
+            GeomInfo(go, stride, vertexCount, palette, paletteOff, vDataOff)
+        }
+        val weighted = sortedSetOf(0)
+        for (geom in geoms) {
+            for (v in 0 until geom.vertexCount) {
+                val off = geom.vertexDataOff + v * geom.stride
+                for (s in 0 until 4) {
+                    val weight = sys[off + 12 + s].toInt() and 0xFF
+                    val idx = sys[off + 16 + s].toInt() and 0xFF
+                    if (weight > 0) {
+                        if (idx >= geom.palette.size) bad()
+                        weighted.add(geom.palette[idx])
+                    }
+                }
+            }
+        }
+        val kept = weighted.toList()
+        if (kept.size > 127) {
+            reject(
+                "Tulang ped .ydd yang terpakai saja ${kept.size} " +
+                    "(melewati 127), konversi ditolak.",
+                "Used ped .ydd bones alone exceed 127 " +
+                    "(${kept.size}), conversion refused."
+            )
+        }
+        val remap = IntArray(bones) { -1 }
+        kept.forEachIndexed { newIdx, oldIdx -> remap[oldIdx] = newIdx }
+        val newBuckets = intArrayOf(
+            2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43,
+            47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103,
+            107, 109, 113, 127
+        ).firstOrNull { it > kept.size } ?: 127
+
+        // ---- Snapshot skeleton sebelum diubah ----
+        class SkelInfo(
+            val offset: Int,
+            val buckets: Int,
+            val hashOff: Int,
+            val boneArrOff: Int,
+            val matOffs: List<Int>,
+            val parentOff: Int,
+            val pairsOff: Int,
+            val names: List<String>,
+            val parents: List<Int>,
+            val pairs: List<Pair<Int, Int>>,
+            val entryOf: IntArray,
+            val hash16: IntArray
+        )
+        val skels = candidates.map { sk ->
+            val buckets = r.u16(sk + 0x18)
+            val hashOff = optSysPtr(r, sk + 0x10, sys.size) ?: -1
+            val boneArrOff = optSysPtr(r, sk + 0x20, sys.size) ?: -1
+            val mat1Off = optSysPtr(r, sk + 0x28, sys.size) ?: -1
+            val mat2Off = optSysPtr(r, sk + 0x30, sys.size) ?: -1
+            val parentOff = optSysPtr(r, sk + 0x38, sys.size) ?: -1
+            val pairsOff = optSysPtr(r, sk + 0x40, sys.size) ?: -1
+            val pairField = r.u16(sk + 0x60)
+            if (buckets !in 1..512 || hashOff < 0 ||
+                hashOff + buckets * 8 > sys.size ||
+                boneArrOff < 0 ||
+                boneArrOff + bones * 0x50 > sys.size ||
+                mat1Off < 0 || mat1Off + bones * 64 > sys.size ||
+                mat2Off < 0 || mat2Off + bones * 64 > sys.size ||
+                parentOff < 0 || parentOff + bones * 2 > sys.size ||
+                pairsOff < 0 || pairField % 2 != 0 ||
+                pairsOff + pairField * 2 > sys.size
+            ) bad()
+            val parents = (0 until bones).map {
+                r.u16(parentOff + it * 2)
+            }
+            if (parents.any { it != 0xFFFF && it >= bones }) bad()
+            val names = (0 until bones).map { b ->
+                val rec = boneArrOff + b * 0x50
+                // Record tulang: +0x30 saudara berikutnya,
+                // +0x32 induk, +0x38 pointer nama, +0x42
+                // indeks sendiri, +0x44 indeks<<16|hash nama.
+                if (r.u16(rec + 0x32) != parents[b] ||
+                    r.u16(rec + 0x42) != b ||
+                    (r.u32(rec + 0x44) ushr 16) != b
+                ) bad()
+                val nameOff = optSysPtr(r, rec + 0x38, sys.size)
+                    ?: bad()
+                try {
+                    r.cString(nameOff, sys.size)
+                } catch (_: Throwable) {
+                    bad()
+                }
+            }
+            val pairs = (0 until pairField / 2).map { p ->
+                val a = r.u16(pairsOff + p * 4)
+                val b = r.u16(pairsOff + p * 4 + 2)
+                if (a >= bones || b >= bones) bad()
+                a to b
+            }
+            val entryOf = IntArray(bones) { -1 }
+            val hash16 = IntArray(bones) { -1 }
+            val seenEntries = HashSet<Int>()
+            for (bucket in 0 until buckets) {
+                var entry = optSysPtr(r, hashOff + bucket * 8, sys.size)
+                while (entry != null) {
+                    if (entry + 16 > sys.size ||
+                        !seenEntries.add(entry)
+                    ) bad()
+                    val hash = r.u32(entry)
+                    val idx = r.u16(entry + 4)
+                    if (hash !in 0..0xFFFF || idx >= bones ||
+                        entryOf[idx] >= 0 ||
+                        hash % buckets != bucket ||
+                        hash != (r.u32(
+                            boneArrOff + idx * 0x50 + 0x44
+                        ) and 0xFFFF)
+                    ) bad()
+                    entryOf[idx] = entry
+                    hash16[idx] = hash
+                    entry = optSysPtr(r, entry + 8, sys.size)
+                }
+            }
+            if (entryOf.any { it < 0 }) bad()
+            SkelInfo(
+                sk, buckets, hashOff, boneArrOff,
+                listOf(mat1Off, mat2Off), parentOff, pairsOff,
+                names, parents, pairs, entryOf, hash16
+            )
+        }
+
+        // ---- Geometry: palet, blend, field model ----
+        val paletteDone = HashMap<Int, List<Int>>()
+        val vertexDone = HashMap<Int, List<Int>>()
+        val newPaletteSize = HashMap<Int, Int>()
+        for (geom in geoms) {
+            val newPalette = geom.palette
+                .filter { remap[it] >= 0 }
+                .map { remap[it] }
+            newPaletteSize[geom.offset] = newPalette.size
+            val mapping = geom.palette.map { oldBone ->
+                if (remap[oldBone] < 0) -1
+                else newPalette.indexOf(remap[oldBone])
+            }
+            val prevMapping = vertexDone[geom.vertexDataOff]
+            if (prevMapping == null) {
+                vertexDone[geom.vertexDataOff] = mapping
+                for (v in 0 until geom.vertexCount) {
+                    val off = geom.vertexDataOff + v * geom.stride
+                    for (s in 0 until 4) {
+                        val weight =
+                            sys[off + 12 + s].toInt() and 0xFF
+                        val idx =
+                            sys[off + 16 + s].toInt() and 0xFF
+                        when {
+                            idx >= mapping.size -> {
+                                if (weight > 0) bad()
+                                sys[off + 16 + s] = 0
+                            }
+                            mapping[idx] < 0 -> {
+                                if (weight > 0) bad()
+                                sys[off + 16 + s] = 0
+                            }
+                            else -> sys[off + 16 + s] =
+                                mapping[idx].toByte()
+                        }
+                    }
+                }
+            } else if (prevMapping != mapping) {
+                bad()
+            }
+            val prevPalette = paletteDone[geom.paletteOff]
+            if (prevPalette == null) {
+                paletteDone[geom.paletteOff] = newPalette
+                newPalette.forEachIndexed { i, boneId ->
+                    w.u16(geom.paletteOff + i * 2, boneId)
+                }
+                sys.fill(
+                    0,
+                    geom.paletteOff + newPalette.size * 2,
+                    geom.paletteOff + geom.palette.size * 2
+                )
+            } else if (prevPalette != newPalette) {
+                bad()
+            }
+            w.u16(geom.offset + 0x72, newPalette.size)
+        }
+        for (model in parsed.models) {
+            val oldMax = model.geometryOffsets.maxOfOrNull { go ->
+                geoms.first { it.offset == go }.palette.size
+            } ?: continue
+            val newMax = model.geometryOffsets.maxOfOrNull { go ->
+                newPaletteSize.getValue(go)
+            } ?: continue
+            if (r.u32(model.offset + 0x28) == 256 + oldMax) {
+                w.u32(model.offset + 0x28, 256 + newMax)
+            }
+        }
+
+        // ---- Skeleton: padatkan semua array di tempat ----
+        for (skel in skels) {
+            fun nearestKeptAncestor(oldIdx: Int): Int {
+                var parent = skel.parents[oldIdx]
+                var guard = 0
+                while (parent != 0xFFFF && remap[parent] < 0) {
+                    parent = skel.parents[parent]
+                    if (++guard > bones) bad()
+                }
+                return if (parent == 0xFFFF) 0xFFFF
+                else remap[parent]
+            }
+            val newParents = kept.map { nearestKeptAncestor(it) }
+            val siblings = kept.indices.groupBy { newParents[it] }
+            val nextSibling = IntArray(kept.size) { 0xFFFF }
+            for (group in siblings.values) {
+                for (i in 0 until group.size - 1) {
+                    nextSibling[group[i]] = group[i + 1]
+                }
+            }
+            val oldRecords = (0 until bones).map { b ->
+                sys.copyOfRange(
+                    skel.boneArrOff + b * 0x50,
+                    skel.boneArrOff + (b + 1) * 0x50
+                )
+            }
+            kept.forEachIndexed { newIdx, oldIdx ->
+                val record = oldRecords[oldIdx]
+                val rw = BinWriter(record)
+                rw.u16(0x30, nextSibling[newIdx])
+                rw.u16(0x32, newParents[newIdx])
+                rw.u16(0x42, newIdx)
+                rw.u32(
+                    0x44,
+                    (newIdx shl 16) or skel.hash16[oldIdx]
+                )
+                record.copyInto(
+                    sys, skel.boneArrOff + newIdx * 0x50
+                )
+            }
+            sys.fill(
+                0,
+                skel.boneArrOff + kept.size * 0x50,
+                skel.boneArrOff + bones * 0x50
+            )
+            for (matOff in skel.matOffs) {
+                val oldMats = (0 until bones).map { b ->
+                    sys.copyOfRange(
+                        matOff + b * 64, matOff + (b + 1) * 64
+                    )
+                }
+                kept.forEachIndexed { newIdx, oldIdx ->
+                    oldMats[oldIdx].copyInto(
+                        sys, matOff + newIdx * 64
+                    )
+                }
+                sys.fill(
+                    0, matOff + kept.size * 64, matOff + bones * 64
+                )
+            }
+            newParents.forEachIndexed { i, parent ->
+                w.u16(skel.parentOff + i * 2, parent)
+            }
+            sys.fill(
+                0,
+                skel.parentOff + kept.size * 2,
+                skel.parentOff + bones * 2
+            )
+            val newPairs = skel.pairs.mapNotNull { (a, b) ->
+                if (remap[a] < 0) null
+                else {
+                    val newB = if (remap[b] >= 0) remap[b]
+                    else newParents[remap[a]]
+                    if (newB == 0xFFFF) null
+                    else remap[a] to newB
+                }
+            }
+            newPairs.forEachIndexed { i, (a, b) ->
+                w.u16(skel.pairsOff + i * 4, a)
+                w.u16(skel.pairsOff + i * 4 + 2, b)
+            }
+            sys.fill(
+                0,
+                skel.pairsOff + newPairs.size * 4,
+                skel.pairsOff + skel.pairs.size * 4
+            )
+            w.u16(skel.offset + 0x60, newPairs.size * 2)
+            // Tabel hash nama: bucket baru <=127, rantai
+            // dibangun ulang dari hash16 tulang terpakai.
+            sys.fill(
+                0, skel.hashOff,
+                skel.hashOff + skel.buckets * 8
+            )
+            val heads = IntArray(newBuckets) { -1 }
+            val tails = IntArray(newBuckets) { -1 }
+            kept.forEachIndexed { newIdx, oldIdx ->
+                val entry = skel.entryOf[oldIdx]
+                w.u16(entry + 4, newIdx)
+                w.u64(entry + 8, 0L)
+                val bucket = skel.hash16[oldIdx] % newBuckets
+                if (heads[bucket] < 0) {
+                    heads[bucket] = entry
+                } else {
+                    w.u64(
+                        tails[bucket] + 8,
+                        Rsc7.SYSTEM_BASE + entry
+                    )
+                }
+                tails[bucket] = entry
+            }
+            heads.forEachIndexed { bucket, entry ->
+                if (entry >= 0) {
+                    w.u64(
+                        skel.hashOff + bucket * 8,
+                        Rsc7.SYSTEM_BASE + entry
+                    )
+                }
+            }
+            for (oldIdx in 0 until bones) {
+                if (remap[oldIdx] < 0) {
+                    val entry = skel.entryOf[oldIdx]
+                    sys.fill(0, entry, entry + 16)
+                }
+            }
+            w.u16(skel.offset + 0x18, newBuckets)
+            w.u8(skel.offset + 0x1a, kept.size)
+
+            // Verifikasi otomatis: nama, induk, pasangan,
+            // dan tabel hash tulang terpakai tidak berubah
+            // selain penomoran ulang.
+            val checkNames = kept.indices.map { newIdx ->
+                val rec = skel.boneArrOff + newIdx * 0x50
+                val nameOff = optSysPtr(r, rec + 0x38, sys.size)
+                    ?: bad()
+                try {
+                    r.cString(nameOff, sys.size)
+                } catch (_: Throwable) {
+                    bad()
+                }
+            }
+            if (checkNames != kept.map { skel.names[it] }) bad()
+            if ((0 until kept.size).map {
+                    r.u16(skel.parentOff + it * 2)
+                } != newParents
+            ) bad()
+            if ((0 until newPairs.size).map { p ->
+                    r.u16(skel.pairsOff + p * 4) to
+                        r.u16(skel.pairsOff + p * 4 + 2)
+                } != newPairs
+            ) bad()
+            var hashCount = 0
+            val hashIndices = sortedSetOf<Int>()
+            for (bucket in 0 until newBuckets) {
+                var entry = optSysPtr(
+                    r, skel.hashOff + bucket * 8, sys.size
+                )
+                var guard = 0
+                while (entry != null) {
+                    if (++guard > kept.size) bad()
+                    val hash = r.u32(entry)
+                    if (hash % newBuckets != bucket) bad()
+                    hashIndices.add(r.u16(entry + 4))
+                    hashCount++
+                    entry = optSysPtr(r, entry + 8, sys.size)
+                }
+            }
+            if (hashCount != kept.size ||
+                hashIndices != kept.indices.toSet()
+            ) bad()
+        }
+        return SkeletonPrune(
+            candidates, bones, kept.size, newBuckets,
+            kept.map { skels[0].names[it] }
+        )
+    }
+
     /**
      * Konversi .ydd PC ke Android. Null bila sudah Android.
      * IllegalArgumentException dwibahasa bila struktur tidak aman.
@@ -973,11 +1795,24 @@ internal object YddConvert {
             )
         }
         if (!parsed.isPc) return null
+        // v0.7.54: ped utuh terdeteksi kuat dipasang apa
+        // adanya (null = tidak dikonversi), terbukti jalan
+        // di perangkat; hasil konversi ped utuh crash.
+        if (isFullPed(incomingBytes, originalBytes)) return null
         val parts = parsed.parts
         val sys = parts.system
         val r = BinReader(sys)
-        val template = templateOf(originalBytes)
+        val template = templateOf(originalBytes, parsed.drawableCount)
         val vtableMap = template?.vtables ?: VTABLE_MAP
+        // v0.7.53: ped utuh bertulang/bucket >127 dipangkas
+        // tulang tanpa bobotnya dulu (basis layout v0.7.50,
+        // tanpa relokasi skeleton v0.7.51/v0.7.52).
+        val skeletonPrune = if (
+            template != null && template.shaders.isEmpty() &&
+            parsed.drawableCount > 1
+        ) {
+            pruneOversizedSkeleton(sys, parsed)
+        } else null
 
         // ---- Rencana geometry: validasi, blend, pecah besar ----
         val vertexBuffers = mutableListOf<Int>()
@@ -1391,10 +2226,24 @@ internal object YddConvert {
             val keepSimpleShader: Boolean = false,
             // v0.7.47: shader template komponen ini sendiri.
             val templateShader: ShaderRef? = null,
-            val templateGroupHash: Long = 0L
+            val templateGroupHash: Long = 0L,
+            // v0.7.50: pola shader ped utuh mengikuti file
+            // Android asli (sisipan 0x200 saja, hash tetap);
+            // tambahan field ukuran +0x16 di luar sisipan*16.
+            val pedUtuh: Boolean = false,
+            val size16Extra: Int = 0
         ) {
             var newArrayOff: Int = -1
         }
+        // v0.7.50: ped utuh = template Android ada tetapi
+        // jumlah drawable-nya beda (mod 7 vs asli 16/20),
+        // sehingga shader template tidak dicocokkan per
+        // komponen. Pola shader aslinya dari backup: slot
+        // 0x200 kosong sesudah diffuse, tanpa 0x600, hash
+        // 0x34d90761 tetap. Pakaian/rambut satu drawable
+        // template-nya sama jumlah, tidak masuk pola ini.
+        val pedUtuh = template != null &&
+            template.shaders.isEmpty() && parsed.drawableCount > 1
         val shaderPlans = mutableListOf<ShaderPlan>()
         for ((shaderIndex, ref) in parsed.shaders.withIndex()) {
             val sgOff = ref.groupOffset
@@ -1409,7 +2258,12 @@ internal object YddConvert {
             // tanpa template selisih dipertahankan.
             val shaderSizeField = r.u16(shaderOff + 0x14)
             val vectorCount = ref.types.count { it and 0xFFL != 0L }
-            if (shaderOff != sgOff + 0x50 ||
+            // Shader inline sesudah array pointer group:
+            // +0x50/+0x80 (1-2 shader) atau +0x60/+0x90/+0xc0
+            // (3 shader); struct shader 0x30 byte.
+            if (shaderOff < sgOff + 0x40 ||
+                shaderOff >= sgOff + 0x40 + 9 * 0x30 ||
+                (shaderOff - sgOff) % 0x10 != 0 ||
                 shaderSizeField < (ref.types.size + vectorCount) * 16 ||
                 shaderSizeField % 16 != 0 ||
                 r.u16(shaderOff + 0x16) <= shaderSizeField
@@ -1438,8 +2292,12 @@ internal object YddConvert {
                 template.shaders.isNotEmpty()
             ) {
                 template.shaders[shaderIndex]
-            } else {
+            } else if (shaderIndex == 0) {
                 template?.shader
+            } else {
+                // Shader kedua tanpa pasangan template jangan
+                // dipasangkan ke shader pertama template.
+                null
             }
             val templateGroupHash = if (template != null &&
                 templateShader != null
@@ -1474,7 +2332,17 @@ internal object YddConvert {
             val plans = mutableListOf<ParamPlan>()
             var inserted = 0
             var insertedEnveff = false
-            if (useTemplate) {
+            // v0.7.50: di luar pola ped utuh, shader kedua
+            // dibiarkan persis seperti perilaku lama agar
+            // regresi pakaian/rambut/ESSENTIAL byte-identik
+            // (jeans lowr_020 ternyata punya shader kedua;
+            // mengonversinya mengubah hasil teruji).
+            val skipShader = ref.indexInGroup > 0 && !pedUtuh
+            if (skipShader) {
+                for ((i, type) in ref.types.withIndex()) {
+                    plans.add(ParamPlan(type, ref.values[i]))
+                }
+            } else if (useTemplate) {
                 val tSys = template!!.parsed.parts.system
                 val tReader = BinReader(tSys)
                 // Struct placeholder template (bila ada) untuk
@@ -1485,7 +2353,8 @@ internal object YddConvert {
                     val v2 = templateShader.values[ti2]
                     val o2 = (v2 - Rsc7.SYSTEM_BASE).toInt()
                     if (v2 != 0L && o2 in 0 until tSys.size - 0x50 &&
-                        tReader.u64(o2) == 0x1406187f8L
+                        tReader.u64(o2) ==
+                        template.vtables[PC_PLACEHOLDER_VTABLE]
                     ) {
                         tPlaceholderStruct =
                             tSys.copyOfRange(o2, o2 + 0x50)
@@ -1560,7 +2429,8 @@ internal object YddConvert {
                                 )
                             }
                             tOff in 0 until tSys.size - 0x50 &&
-                                tReader.u64(tOff) == 0x1406187f8L -> {
+                                tReader.u64(tOff) ==
+                                template.vtables[PC_PLACEHOLDER_VTABLE] -> {
                                 val tNameOff = optSysPtr(tReader, tOff + 0x28, tSys.size)
                                 val tName = tNameOff?.let {
                                     try {
@@ -1671,7 +2541,9 @@ internal object YddConvert {
                         plans.add(ParamPlan(0x200L, 0L))
                         inserted++
                     }
-                    if (type == 0x500L && 0x600L !in ref.types) {
+                    if (type == 0x500L && 0x600L !in ref.types &&
+                        !pedUtuh
+                    ) {
                         // v0.7.44: shader PC yang aslinya tanpa
                         // ENVEFF (hash kunci SHADER_VARIANT_MAP,
                         // mis. ped 0x34d90761 ESSENTIAL) slot
@@ -1697,11 +2569,23 @@ internal object YddConvert {
                     }
                 }
             }
+            // Field +0x16 shader ped asli 0x34d90761 naik 32
+            // saat slot 0x200 disisipkan (400 -> 432 backup),
+            // shader lain naik 16 per sisipan (rambut
+            // 624 -> 640); placeholder ENVEFF sisipan jalur
+            // lama juga menambah 16 seperti sebelumnya.
+            val size16Extra = when {
+                insertedEnveff -> 16
+                pedUtuh && inserted > 0 &&
+                    r.u64(shaderOff + 0x08) == 0x34d90761L -> 16
+                else -> 0
+            }
             shaderPlans.add(
                 ShaderPlan(
-                    ref, plans, inserted, useTemplate, insertedEnveff,
+                    ref, plans, inserted,
+                    useTemplate && !skipShader, insertedEnveff,
                     keepSimpleShader, templateShader,
-                    templateGroupHash
+                    templateGroupHash, pedUtuh, size16Extra
                 )
             )
         }
@@ -2961,10 +3845,12 @@ internal object YddConvert {
                     // Sisipan placeholder ENVEFF menambah 16 lagi di
                     // +0x16 (feet 400 -> 448 template; lowr tanpa
                     // ENVEFF 544 -> 560 hanya dari slot 0x200).
+                    // v0.7.50: shader ped asli juga +16 ekstra
+                    // (400 -> 432); dihitung di rencana shader.
                     nw.u16(
                         shaderOff + 0x16,
                         nr.u16(shaderOff + 0x16) + plan.inserted * 16 +
-                            if (plan.insertedEnveff) 16 else 0
+                            plan.size16Extra
                     )
                 }
             }
@@ -2992,7 +3878,13 @@ internal object YddConvert {
                     nw.u64(shaderOff + 0x08, tReader.u64(tShader.shaderOffset + 0x08))
                     nw.u32(shaderOff + 0x18, tReader.u32(tShader.shaderOffset + 0x18))
                 }
-            } else if (variant != null) {
+            } else if (variant != null && !plan.pedUtuh &&
+                plan.ref.indexInGroup == 0
+            ) {
+                // Varian hash hanya shader pertama group;
+                // shader kedua hash-nya sendiri, dan pola ped
+                // utuh hash aslinya dipertahankan seperti
+                // file Android backup.
                 nw.u64(groupOff + 0x58, variant.first)
                 nw.u64(shaderOff + 0x08, variant.first)
                 nw.u32(shaderOff + 0x18, variant.second.toInt())
@@ -3467,6 +4359,54 @@ internal object YddConvert {
                     (checkPages.size <= 64 &&
                         checkPages.all { it in 8192..262144 }))
         val cr = BinReader(check.parts.system)
+        // v0.7.53: skeleton hasil pemangkasan wajib tetap
+        // <=127 tulang/bucket dengan nama tulang terpakai
+        // yang sama persis.
+        if (skeletonPrune != null) {
+            for (sk in skeletonPrune.skeletonOffsets) {
+                if (sk + 0x70 > check.parts.system.size ||
+                    cr.u8(sk + 0x1a) != skeletonPrune.newBones ||
+                    cr.u16(sk + 0x18) != skeletonPrune.newBuckets ||
+                    skeletonPrune.newBones > 127 ||
+                    skeletonPrune.newBuckets > 127
+                ) {
+                    invalid(
+                        "Skeleton .ydd hasil pemangkasan tulang " +
+                            "tidak valid, replace dibatalkan.",
+                        "Pruned .ydd skeleton is invalid, " +
+                            "replace cancelled."
+                    )
+                }
+                val boneArrOff = optSysPtr(
+                    cr, sk + 0x20, check.parts.system.size
+                )
+                val resultNames = if (boneArrOff == null) {
+                    null
+                } else {
+                    (0 until skeletonPrune.newBones).map { b ->
+                        val nameOff = optSysPtr(
+                            cr, boneArrOff + b * 0x50 + 0x38,
+                            check.parts.system.size
+                        )
+                        if (nameOff == null) null else try {
+                            cr.cString(
+                                nameOff, check.parts.system.size
+                            )
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }
+                }
+                if (resultNames != skeletonPrune.keptNames) {
+                    invalid(
+                        "Nama tulang .ydd hasil pemangkasan " +
+                            "berubah, replace dibatalkan.",
+                        "Pruned .ydd bone names changed, " +
+                            "replace cancelled."
+                    )
+                }
+            }
+        }
         val checkPagesInfoOff = optSysPtr(cr, 0x08, check.parts.system.size)
         if (check.isPc || check.models.size != parsed.models.size ||
             checkPagesInfoOff == null ||
