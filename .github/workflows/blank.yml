@@ -23,7 +23,7 @@ jobs:
           test -f RPFEditorPro/app/build.gradle.kts
           test -f RPFEditorPro/settings.gradle.kts
 
-      - name: Apply latest v0.7.38 source
+      - name: Apply latest v0.7.46 source
         run: |
           # MainActivity.kt dan modul-modul di root adalah sumber terbaru.
           # Ini memastikan cloud build memakai source yang sama dengan
@@ -63,14 +63,14 @@ jobs:
             test -f RPFEditorPro/app/src/main/java/com/example/rpfeditor/Ydd.kt
           fi
 
-      - name: Set app version to 0.7.38 (versionCode 63)
+      - name: Set app version to 0.7.46 (versionCode 71)
         run: |
           # Versi di ZIP 0.5.2 adalah versi lama. Tetapkan versi final
           # langsung pada hasil build agar About dan Android settings sama.
-          sed -i -E 's/versionCode = [0-9]+/versionCode = 63/' RPFEditorPro/app/build.gradle.kts
-          sed -i -E 's/versionName = "[^"]*"/versionName = "0.7.38"/' RPFEditorPro/app/build.gradle.kts
-          grep -q 'versionCode = 63' RPFEditorPro/app/build.gradle.kts
-          grep -q 'versionName = "0.7.38"' RPFEditorPro/app/build.gradle.kts
+          sed -i -E 's/versionCode = [0-9]+/versionCode = 71/' RPFEditorPro/app/build.gradle.kts
+          sed -i -E 's/versionName = "[^"]*"/versionName = "0.7.46"/' RPFEditorPro/app/build.gradle.kts
+          grep -q 'versionCode = 71' RPFEditorPro/app/build.gradle.kts
+          grep -q 'versionName = "0.7.46"' RPFEditorPro/app/build.gradle.kts
 
       - name: Align Java and Kotlin JVM targets
         run: |
