@@ -5,8 +5,8 @@ Credit by : Yudha Pratama
 Aplikasi Android untuk mengedit file RPF GTA V (RPF7 Legacy NONE/OPEN)
 langsung dari HP, tanpa PC.
 
-**Unduh APK v0.7.47:**
-https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.47
+**Unduh APK v0.7.54:**
+https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.54/RPFEditorPro-v0.7.54.apk
 
 ▶️ **YouTube: [RPF Editor Pro](https://www.youtube.com/@RPFEditorPro)**
 — tutorial pemasangan mod GTA V Android:
@@ -121,14 +121,17 @@ https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.47
 
 ## Versi terakhir
 
-v0.7.38 — editor .ytd dan replace paintjob lebih hemat RAM untuk
-HP RAM kecil, ukuran tekstur tetap sama, dan ada filter jenis file
-pakaian dengan pencarian nama file yang tetap berjalan bersamaan.
+v0.7.54 — mod ped utuh terdeteksi otomatis dan dipasang apa
+adanya, jadi tidak crash lagi walaupun konversi .ydd ON. Konversi
+.ytd tetap berjalan seperti biasa, dan pakaian serta rambut tetap
+dikonversi. Logo kubus tampil di kiri tulisan RPF Editor Pro,
+tombol tema hanya simbol bulan/matahari, dan tampilan atas lebih
+ringkas supaya bagian isi file lebih jelas.
 
 Panduan ON/OFF konversi `.ytd` dan `.ydd`: Import file mod tanpa
 aktifkan konversi. Jika mod gagal memuat/crash/terpotong gunakan
 file backup rpf yang belum di mod kemudian import mod dan aktifkan
 konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/tag/v0.7.47
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.54/RPFEditorPro-v0.7.54.apk
 
