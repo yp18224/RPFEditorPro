@@ -2,7 +2,250 @@ package com.example.rpfeditor
 
 import java.util.Locale
 
-// ===== Konversi model .ydd PC -> Android (v0.7.58) =====
+// ===== Konversi model .ydd PC -> Android (v0.7.84) =====
+// v0.7.84: uji perangkat Yudha, helm Shark PC native
+// dipasang TANPA konversi sama sekali ternyata tampil
+// dan tidak crash, sedangkan hasil konversi v0.7.81-
+// v0.7.83 tidak tampil. Kesimpulan sementara mod Nexx
+// yang bermasalah. Permintaan Yudha: aplikasi otomatis
+// mendeteksi file seperti helm Shark yang tidak butuh
+// konversi dan memasangnya apa adanya. Deteksi sempit
+// pola terbukti Shark saja: root dictionary vtable
+// 0x100000000 + layout PC native sah, satu drawable/
+// satu model tanpa skeleton, dua geometry declaration
+// prop PC 52 byte persis, dua bahan ped + ped_alpha.
+// File seperti itu dipasang byte-per-byte apa adanya
+// walau konversi .ydd ON, sama seperti ped utuh;
+// .ytd tetap mengikuti pilihannya sendiri. Nexx
+// (ekspor Sollumz), pakaian, dan rambut tidak masuk
+// pola ini dan tetap dikonversi seperti sebelumnya.
+// Belum terbukti di perangkat; ini APK uji.
+// v0.7.83: uji perangkat v0.7.82, helm Shark tetap
+// tidak tampil dan tidak crash. Format titik 52->64
+// byte kemarin bukan penyebabnya atau belum cukup:
+// data titik/indeks/bahan/tekstur hasil sudah benar.
+// Bedah file: angka ukuran kelompok bahan +0x30 hasil
+// konversi Shark masih pola PC tertulis 4, sedangkan
+// semua 340 contoh asli streamedpedprops mengikuti
+// jumlah bahannya (satu bahan 8, dua bahan 11),
+// helm Nexx yang terbukti tampil 11, pakaian terbukti
+// 8. Satu variabel sesuai rencana yang disetujui
+// Yudha: angka itu ditulis mengikuti pola asli
+// Android berdasarkan jumlah bahan (Shark 4->11);
+// mod yang angkanya sudah benar tidak berubah.
+// Format titik, bahan, tekstur, pop up, background,
+// warna aksen serta jalur pakaian/rambut tidak
+// disentuh; regresi ESSENTIAL dan hasil Nexx aman
+// wajib byte-identik. Belum terbukti di perangkat;
+// ini APK uji.
+// v0.7.82: uji perangkat v0.7.81, helm Shark aman
+// tidak crash tetapi mod tidak tampil sama sekali.
+// Bedah file: Shark PC native tiap titik modelnya
+// 52 byte/5 unsur (posisi, normal, Colour0, UV0,
+// tangent), sedangkan semua 191 bagian model p_head
+// asli Android 64 byte/7 unsur dan helm Nexx yang
+// terbukti tampil juga 64 byte. Konverter v0.7.81
+// baru mengubah bahan/tekstur Shark, data titiknya
+// masih format PC sehingga game tidak menggambarnya.
+// Satu variabel sesuai rencana yang disetujui Yudha:
+// khusus geometry tanpa tulang dengan declaration
+// persis pola prop PC 52 byte itu, tiap titik
+// diperluas ke 64 byte pola asli Android: posisi/
+// normal/Colour0/UV0/tangent dipertahankan persis,
+// Colour1 yang kurang diisi nol dan UV1 diisi
+// (1,0), nilai mayoritas contoh asli p_head dan
+// template slot 16. Declaration hasil persis pola
+// asli Android, data baru di blok ekor sejajar 64,
+// data lama dinolkan. Bahan/tekstur/pop up/
+// background/warna aksen serta jalur pakaian/rambut
+// tidak disentuh; regresi ESSENTIAL dan hasil Nexx
+// aman wajib byte-identik. Belum terbukti di
+// perangkat; ini APK uji.
+// v0.7.81: pindah jalur dari Nexx (v0.7.80 tetap crash
+// di perangkat) ke perilaku aman v0.7.71 (helm tampil
+// tidak crash, lapisan kaca hitam kadang berkedip)
+// ditambah perbaikan konversi helm Shark yang terlewati:
+// file PC native vtable-nya alamat 0x140xxxxx basis PC,
+// root dictionary + tekstur tertanam vtable-nya
+// 0x100000000, dan tipe parameter shader bergeser
+// (diffuse tidak ada, vektor 0xa701..0xa001). Layout
+// yang sah dinormalkan menurut peran struct dan pola
+// tipe dua hash bahan yang dikenal, urutan bahan
+// kebalik (tembus pandang dulu, pekat kedua) disamakan
+// jenisnya ke template seperti Nexx agar tidak crash.
+// Pakaian/rambut tidak disentuh; regresi ESSENTIAL
+// wajib byte-identik. Belum terbukti di perangkat.
+// v0.7.71: uji perangkat v0.7.70, helm Nexx tidak
+// crash lagi dan tampil, tetapi hitam kadang berkedip:
+// lapisan bahan kedua aslinya tembus pandang
+// (ped_alpha 0x44789aa6) digambar pekat sesudah
+// jenisnya disamakan ke ped template di v0.7.70.
+// Bedah offline membuktikan jumlah tekstur bahan
+// kedua sudah 5 sejak v0.7.64 (byte +0x27 hasil
+// v0.7.69 yang crash pun 5), jadi mengembalikan
+// seluruh jenis bahan ke ped_alpha akan menghasilkan
+// byte persis hasil v0.7.69 yang crash. Satu variabel
+// pembeda sesuai maksud rencana yang disetujui Yudha
+// (tembus pandang kembali, jumlah tekstur 5 tetap):
+// struct bahan kedua tetap persis template v0.7.70
+// yang terbukti tidak crash, hanya byte bucket alpha
+// mod asli +0x11/+0x20 (1/2, pola bucket/mask:
+// ped 0/1, ped_alpha 1/2, rambut 3/8) dikembalikan.
+// Hash/pasangan hash/jumlah parameter 13/jumlah
+// tekstur 5/ukuran/isi parameter tidak berubah.
+// Pakaian/rambut di luar gerbang sempit v0.7.70 tidak
+// disentuh; regresi ESSENTIAL wajib byte-identik.
+// Belum terbukti di perangkat; ini APK uji.
+// v0.7.70: uji perangkat v0.7.69, helm Nexx masih
+// crash persis sama dengan v0.7.68 (titik dan alamat
+// kosong tidak berubah), jadi pasangan bahan kedua
+// v0.7.69 bukan penyebabnya. Alamat crash terbaca
+// angka 25,25, persis isi parameter vektor bahan
+// helm: game membaca isi parameter sebagai penunjuk.
+// Bedah file: helm asli satu bahan 13 parameter hash
+// 0x34d90761, bahan pertama mod sama persis, bahan
+// kedua mod jenis lain (hash 0x44789aa6, 12 parameter
+// tanpa slot 0x300, field struct +0x11/+0x20 beda).
+// Konverter menyamakan jumlah/slot bahan kedua ke
+// bahan pertama (sisipan 0x300 v0.7.64) tetapi
+// jenisnya tetap jenis kedua, jadi game membaca
+// bahan kedua menurut jenisnya sendiri lalu parameter
+// vektor terbaca penunjuk dan crash. Satu variabel
+// sesuai rencana yang disetujui Yudha: khusus prop
+// satu drawable/satu model tanpa skeleton dua
+// geometry/dua bahan sedangkan file asli satu bahan,
+// bahan kedua disamakan jenisnya mengikuti bahan
+// file asli (field struct shader +0x08..+0x2f persis
+// template: hash, pasangan hash, jumlah, ukuran,
+// byte jenis), sedangkan isi parameter tetap dari
+// mod (diffuse/normal/spec/vektor mod, slot 0x300
+// givemechecker sisipan). Gerbang sempit: bahan
+// pertama hash-nya sama template dan susunan tipe
+// bahan kedua sesudah sisipan sama persis template.
+// Pakaian/rambut punya skeleton, tidak disentuh;
+// regresi ESSENTIAL wajib byte-identik. Catatan:
+// bila bahan kedua kaca tembus pandang, jenis
+// template bisa membuatnya tidak tembus pandang.
+// Belum terbukti di perangkat; ini APK uji.
+// v0.7.69: uji perangkat v0.7.68, helm Nexx masih
+// crash di titik yang sama; nama tekstur tertanam
+// v0.7.68 belum menyelesaikan. Bedah file membuktikan
+// cacat berikutnya: mod Nexx dua geometry dan dua
+// shader, shader-index PC-nya [0,1] (geometry kedua
+// memakai bahan kedua), tetapi blok model hasil selalu
+// menolkan area shader-index sehingga kedua geometry
+// memakai bahan pertama. Di file Android asli area itu
+// satu slot 8 byte per geometry (stripper asli LOD1
+// satu geometry nilainya 1 di slot pertama). Satu
+// variabel sesuai rencana yang disetujui Yudha: khusus
+// prop satu drawable/satu model tanpa skeleton dengan
+// dua geometry dan dua shader, shader-index PC ditulis
+// ke slot 8 byte tiap geometry hasil mengikuti mod
+// aslinya. Pakaian/rambut punya skeleton, tidak
+// disentuh; regresi ESSENTIAL wajib byte-identik.
+// Belum terbukti di perangkat; ini APK uji.
+// v0.7.68: uji perangkat v0.7.67, helm Nexx langsung
+// crash saat slot 17 dipilih, mundur dari v0.7.66 yang
+// sempat tampil. Bedah ulang membuktikan isian
+// group+0x40 v0.7.67 salah baca: di file asli daftar
+// shader kebetulan terletak sesudah group, sedangkan
+// di helm Nexx daftarnya di tempat lain dan sudah
+// benar; yang diisi kemarin ruang kosong sesudah
+// group. Isian itu dibatalkan, kembali persis
+// v0.7.66. Satu perubahan baru sesuai rencana yang
+// disetujui Yudha: nama dua tekstur tertanam prop
+// pola orderedTemplateTex (normal/spec helm Nexx,
+// nama ekspor terpotong "ormal"/"Specolor") diganti
+// mengikuti file asli (p_head_normal_017/
+// p_head_spec_017) termasuk hash texture dictionary,
+// string baru di slack ekor karena lebih panjang.
+// Pakaian/rambut di luar pola sempit itu tidak
+// disentuh. Belum terbukti di perangkat; APK uji.
+// v0.7.66: uji perangkat v0.7.65, helm Nexx crash lagi
+// tetapi berubah bentuk: tidak ada penolakan file dan
+// tidak ada salinan dari alamat kosong yang sama,
+// game berhenti sedikit sesudahnya membaca bagian
+// kosong lain (fault 0xb0). Nama tekstur utama sudah
+// benar; yang masih beda jelas nama model di dalam
+// file: mod p_headahh_000 (nama versi MP, hash
+// dictionary JOAAT nama itu) sedangkan file asli
+// p_head_017.#dd (hash JOAAT p_head_017). Satu
+// variabel sesuai rencana yang disetujui Yudha:
+// prop satu drawable/satu model tanpa skeleton yang
+// nama modelnya beda dari file asli diganti nama
+// (drawable+0xa8) dan hash dictionary-nya mengikuti
+// file asli. Pakaian/rambut punya skeleton dan
+// terbukti jalan walau nama modelnya beda nomor,
+// jadi tidak disentuh; regresi ESSENTIAL
+// byte-identik. Belum terbukti di perangkat; ini
+// APK uji.
+// v0.7.65: uji perangkat v0.7.64, helm Nexx tidak lagi
+// ditolak saat dimuat (slot kosong kedua bagian beres),
+// tetapi crash sesudahnya menyalin dari alamat kosong.
+// Nama placeholder diffuse mod terpotong jadi "1" di
+// kedua shader, sedangkan file asli p_head_017 namanya
+// p_head_diff_017_a sama dengan tekstur di .ytd warna,
+// jadi game tidak menemukan pasangannya. Satu variabel
+// sesuai rencana yang disetujui Yudha: nama diffuse
+// yang terpotong sangat pendek (<= 3 huruf, tidak
+// mungkin cocok tekstur .ytd mana pun) diganti mengikuti
+// file asli di kedua bagian helm; struct placeholder
+// mod dipertahankan, hanya namanya berubah. Nama
+// diffuse pakaian yang wajar (panjang) tidak disentuh,
+// regresi ESSENTIAL byte-identik. Belum terbukti di
+// perangkat; ini APK uji.
+// v0.7.62: uji perangkat v0.7.61, helm Nexx masih
+// crash Invalid fixup ptr=0x30000 saat slot topi 17
+// dipilih; angka hash v0.7.61 sudah hilang, jadi
+// perbaikan kemarin bekerja. Bedah tiga file: slot
+// tekstur 0x300 mod kosong (nilai 0), sedangkan file
+// asli p_head_017 slot yang sama terisi placeholder
+// givemechecker, dan slot 0x200 kosong di kedua file
+// tetap kosong. Satu variabel sesuai rencana yang
+// disetujui Yudha: slot tekstur mod yang kosong
+// padahal template aslinya terisi placeholder diisi
+// placeholder yang sama persis mengikuti template
+// (nama + struct), array parameter ditulis ulang.
+// Slot yang kosong di kedua file dan slot berisi
+// tekstur tertanam tidak disentuh. Belum terbukti di
+// perangkat; ini APK uji.
+// v0.7.61: uji perangkat v0.7.60, helm Nexx hasil
+// konversi crash Invalid fixup ptr=0x34d90761 saat slot
+// topi 17 dipilih. File sesudah replace identik hasil
+// offline; bedah melawan template asli p_head_017 dan
+// mod aslinya: hash shader ditulis ke placeholder
+// tekstur pertama +0x08, padahal di kedua file itu
+// field tersebut nol dan game membacanya sebagai
+// pointer. Sebabnya hash shader dibaca/ditulis di
+// group+0x58, yang hanya kebetulan benar bila shader
+// inline di group+0x50 (hash di shader+0x08). Pada
+// helm ini shader tidak inline (2 shader, placeholder
+// diffuse menempati group+0x50), jadi hash template
+// menimpa placeholder+0x08. Satu variabel: hash shader
+// selalu dibaca/ditulis di shader+0x08; verifikasi
+// hasil menolak field +0x08 struct tekstur parameter
+// shader yang bukan nol dan bukan pointer sah.
+// Pakaian/rambut shader inline hasilnya byte-identik.
+// Belum terbukti di perangkat; ini APK uji.
+// v0.7.59: prop helm Nexx p_head_017 hasil ekspor Sollumz
+// ditolak tidak terbaca: vtable-nya alamat PC asli
+// 0x7ff... (bukan placeholder hash file PC lama), root
+// dictionary-nya bukan vtable, slot parameter shader
+// kosong (tipe tekstur 0 / vektor 1), dan tekstur
+// tertanam normal/spec 4096x2048 DXT5 namanya terpotong
+// sehingga tidak cocok template dan graphics hasil
+// raksasa gagal verifikasi page map. Perbaikan: pola
+// Sollumz dikenali dari layout dictionary/drawable/
+// shader group/model/geometry yang sah, vtable-nya
+// dinormalkan ke placeholder PC menurut peran struct,
+// slot shader diisi menurut urutan parameter (tekstur
+// tertanam pertama normal 0x400, kedua spec 0x500,
+// vektor bb01 turun), dan prop satu drawable dengan
+// dua tekstur tertanam DXT5 besar dicocokkan berurutan
+// ke dua tekstur tertanam ASTC template tujuan agar
+// dikonversi mengikuti ukuran/format asli. Pakaian/
+// rambut pola lama tidak disentuh. Belum terbukti di
+// perangkat; ini APK uji.
 // v0.7.58: uji perangkat v0.7.57, stripper_01/02 model
 // lain (Honoka/Mai, masing-masing 2 drawable, skeleton
 // tubuh lengkap 104 tulang, dua field jumlah tulang
@@ -366,6 +609,9 @@ internal object YddConvert {
     private const val PC_SHADER_GROUP_VTABLE = 0x939cc343L
     private const val PC_TEXTURE_VTABLE = 0xb6f0ee97L
     private const val PC_PLACEHOLDER_VTABLE = 0x096fba15L
+    private const val PC_DRAWABLE_VTABLE = 0xb8aaf60dL
+    private const val PC_TEXDICT_VTABLE = 0x650890b2L
+    private const val PC_SKELETON_VTABLE = 0x1200585fL
 
     // Varian shader PC -> Android yang dikenal dari template asli
     // (hash shader group + hash nama shader): feet PC memakai
@@ -429,6 +675,9 @@ internal object YddConvert {
     private class Parsed(
         val parts: Rsc7.Parts,
         val isPc: Boolean,
+        // v0.7.84: file PC native pola Shark (root
+        // dictionary vtable 0x100000000, layout sah).
+        val nativePc: Boolean = false,
         val drawableCount: Int,
         val drawableOffsets: List<Int>,
         val models: List<ModelRef>,
@@ -440,6 +689,353 @@ internal object YddConvert {
         bytes: ByteArray,
         allowAnyVersion: Boolean = false
     ): Parsed = parseParts(Rsc7.parse(bytes), allowAnyVersion)
+
+
+    /**
+     * v0.7.59: file ekspor Sollumz (prop helm Nexx
+     * p_head_017) vtable-nya alamat PC asli 0x7ff...,
+     * root dictionary bukan vtable, dan slot parameter
+     * shader kosong. Kenali dari layout yang sah lalu
+     * normalkan vtable menurut peran struct dan slot
+     * shader menurut urutan parameter, di salinan system
+     * segment hasil inflate, agar jalur konversi lama
+     * yang terbukti bisa bekerja. False bila layout
+     * tidak meyakinkan; penolakan lama tetap berlaku.
+     */
+    private fun normalizeSollumz(parts: Rsc7.Parts): Boolean {
+        val sys = parts.system
+        val r = BinReader(sys)
+        val w = BinWriter(sys)
+        fun vtLike(off: Int): Boolean =
+            off + 8 <= sys.size &&
+                r.u64(off) in 0x7F0000000000L until 0x800000000000L
+        fun ptr(off: Int): Int? = try {
+            optSysPtr(r, off, sys.size)
+        } catch (_: Throwable) {
+            null
+        }
+        val arrayOff = ptr(0x30) ?: return false
+        val count = r.u16(0x38)
+        if (count !in 1..256 || arrayOff + count * 8 > sys.size) {
+            return false
+        }
+        val drawables = mutableListOf<Int>()
+        for (i in 0 until count) {
+            val dr = ptr(arrayOff + i * 8) ?: return false
+            if (dr + 0xd0 > sys.size || !vtLike(dr)) return false
+            val sg = ptr(dr + 0x10) ?: return false
+            if (sg + 0x60 > sys.size || !vtLike(sg)) return false
+            drawables.add(dr)
+        }
+        // Layout meyakinkan: normalkan menurut peran.
+        w.u64(0, PC_DICT_VTABLE)
+        val embedded = mutableListOf<Int>()
+        for (dr in drawables) {
+            w.u64(dr, PC_DRAWABLE_VTABLE)
+            val sg = ptr(dr + 0x10)!!
+            w.u64(sg, PC_SHADER_GROUP_VTABLE)
+            ptr(sg + 0x08)?.let { td ->
+                if (vtLike(td)) w.u64(td, PC_TEXDICT_VTABLE)
+            }
+            ptr(dr + 0x18)?.let { sk ->
+                if (vtLike(sk)) w.u64(sk, PC_SKELETON_VTABLE)
+            }
+            for (lod in 0 until 4) {
+                val lodArray = ptr(dr + 0x50 + lod * 8) ?: continue
+                val dataOff = ptr(lodArray) ?: continue
+                val modelCount = r.u16(lodArray + 8)
+                if (modelCount !in 1..64) continue
+                for (m in 0 until modelCount) {
+                    val mo = ptr(dataOff + m * 8) ?: continue
+                    if (mo + 0x30 > sys.size || !vtLike(mo)) continue
+                    w.u64(mo, PC_MODEL_VTABLE)
+                    val geomCount = r.u16(mo + 0x10)
+                    val geomArray = ptr(mo + 0x08) ?: continue
+                    if (geomCount !in 1..64 ||
+                        geomArray + geomCount * 8 > sys.size
+                    ) continue
+                    for (g in 0 until geomCount) {
+                        val go = ptr(geomArray + g * 8) ?: continue
+                        if (go + 0xa0 > sys.size || !vtLike(go)) continue
+                        w.u64(go, PC_GEOMETRY_VTABLE)
+                        ptr(go + 0x18)?.let { vb ->
+                            if (vtLike(vb)) {
+                                w.u64(vb, PC_VERTEX_BUFFER_VTABLE)
+                            }
+                        }
+                        ptr(go + 0x38)?.let { ib ->
+                            if (vtLike(ib)) {
+                                w.u64(ib, PC_INDEX_BUFFER_VTABLE)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Sisa vtable 0x7ff...: tekstur tertanam bila
+        // pointer graphics dan dimensi masuk akal, selain
+        // itu placeholder parameter shader.
+        var o = 0
+        while (o + 8 <= sys.size) {
+            if (vtLike(o)) {
+                val gp = if (o + 0x78 <= sys.size) r.u64(o + 0x70) else 0L
+                val isTex = o + 0x90 <= sys.size &&
+                    gp >= Rsc7.GRAPHICS_BASE &&
+                    gp < Rsc7.GRAPHICS_BASE + parts.graphics.size &&
+                    r.u16(o + 0x50) in 1..8192 &&
+                    r.u16(o + 0x52) in 1..8192 &&
+                    r.u8(o + 0x5D) in 1..13
+                if (isTex) {
+                    w.u64(o, PC_TEXTURE_VTABLE)
+                    embedded.add(o)
+                } else {
+                    w.u64(o, PC_PLACEHOLDER_VTABLE)
+                }
+            }
+            o += 8
+        }
+        // Slot parameter shader kosong Sollumz: tipe
+        // tekstur semua 0, vektor semua 1. Isi menurut
+        // urutan: tekstur tertanam pertama (offset data
+        // terkecil) normal 0x400, kedua spec 0x500,
+        // placeholder/kosong 0,0x200,0x300,0x600,...,
+        // vektor 0xbb01 turun 0x100.
+        val embeddedByData = embedded.sortedBy {
+            (r.u64(it + 0x70) - Rsc7.GRAPHICS_BASE).toInt()
+        }
+        for (dr in drawables) {
+            val sg = ptr(dr + 0x10) ?: continue
+            val shaderArray = ptr(sg + 0x10)
+            val shaderCount = r.u16(sg + 0x18)
+            val offsets = mutableListOf<Int>()
+            if (shaderArray != null && shaderCount in 1..8 &&
+                shaderArray + shaderCount * 8 <= sys.size
+            ) {
+                for (si in 0 until shaderCount) {
+                    ptr(shaderArray + si * 8)?.let { offsets.add(it) }
+                }
+            }
+            if (offsets.isEmpty()) ptr(sg + 0x40)?.let { offsets.add(it) }
+            for (shaderOff in offsets) {
+                if (shaderOff + 0x30 > sys.size) continue
+                val paramCount = r.u8(shaderOff + 0x10)
+                val paramArray = ptr(shaderOff) ?: continue
+                if (paramCount !in 1..64 ||
+                    paramArray + paramCount * 0x10 > sys.size
+                ) continue
+                val types = (0 until paramCount).map {
+                    r.u64(paramArray + it * 0x10)
+                }
+                if (!types.all { it == 0L || it == 1L } ||
+                    types.none { it == 1L }
+                ) continue
+                val freeSlots = mutableListOf(
+                    0L, 0x200L, 0x300L, 0x600L, 0x700L, 0x800L,
+                    0x900L, 0xa00L, 0xb00L, 0xc00L
+                )
+                var vectorIndex = 0
+                for (i in 0 until paramCount) {
+                    val value = r.u64(paramArray + i * 0x10 + 8)
+                    val target = if (value >= Rsc7.SYSTEM_BASE &&
+                        value < Rsc7.SYSTEM_BASE + sys.size
+                    ) {
+                        (value - Rsc7.SYSTEM_BASE).toInt()
+                    } else {
+                        -1
+                    }
+                    val slot = when {
+                        types[i] == 1L ->
+                            0xbb01L - vectorIndex++ * 0x100L
+                        target == embeddedByData.getOrNull(0) -> 0x400L
+                        target == embeddedByData.getOrNull(1) -> 0x500L
+                        freeSlots.isNotEmpty() -> freeSlots.removeAt(0)
+                        else -> 0L
+                    }
+                    w.u64(paramArray + i * 0x10, slot)
+                }
+            }
+        }
+        return true
+    }
+
+    /**
+     * v0.7.81: file PC native (helm Shark p_head_016)
+     * vtable struct-nya alamat PC 0x140xxxxx (basis beda
+     * dari Android), root dictionary dan tekstur
+     * tertanam vtable-nya 0x100000000, dan tipe parameter
+     * shader bergeser dari pola Android: slot diffuse
+     * tidak ada, tekstur normal/spec satu tingkat lebih
+     * tinggi, vektor 0xa701..0xa001 (Android
+     * 0xbb01..0xb401). Kenali dari layout yang sah lalu
+     * normalkan vtable menurut peran struct dan tipe
+     * parameter menurut pola persis dua hash bahan yang
+     * dikenal (ped 0x34d90761 13 parameter, ped_alpha
+     * 0x44789aa6 12 parameter), di salinan system segment
+     * hasil inflate, agar jalur konversi lama yang
+     * terbukti bisa bekerja. False bila layout tidak
+     * meyakinkan; penolakan lama tetap berlaku.
+     */
+    private fun normalizeNativePc(parts: Rsc7.Parts): Boolean {
+        val sys = parts.system
+        val r = BinReader(sys)
+        val w = BinWriter(sys)
+        fun vtNative(off: Int): Boolean =
+            off + 8 <= sys.size &&
+                r.u64(off) in 0x140000000L until 0x141000000L
+        fun ptr(off: Int): Int? = try {
+            optSysPtr(r, off, sys.size)
+        } catch (_: Throwable) {
+            null
+        }
+        val vectorTypes = (0 until 8).map { 0xbb01L - it * 0x100L }
+        val nativeVectors = (0 until 8).map { 0xa701L - it * 0x100L }
+        // Pola tipe native -> pola Android per hash bahan.
+        val typePatterns = mapOf(
+            0x34d90761L to (
+                listOf(0x200L, 0x300L, 0x400L, 0x500L, 0x600L) +
+                    nativeVectors to
+                    listOf(0L, 0x200L, 0x300L, 0x400L, 0x500L) +
+                    vectorTypes
+                ),
+            0x44789aa6L to (
+                listOf(0x200L, 0x300L, 0x400L, 0x500L) +
+                    nativeVectors to
+                    listOf(0L, 0x200L, 0x500L, 0x600L) +
+                    vectorTypes
+                )
+        )
+        val arrayOff = ptr(0x30) ?: return false
+        val count = r.u16(0x38)
+        if (count !in 1..256 || arrayOff + count * 8 > sys.size) {
+            return false
+        }
+        // Validasi dulu seluruh layout; jangan mengubah
+        // apa pun bila ada bagian yang tidak meyakinkan.
+        val drawables = mutableListOf<Int>()
+        val shaderGroups = mutableListOf<Int>()
+        val texDicts = mutableListOf<Int>()
+        val skeletons = mutableListOf<Int>()
+        val models = mutableListOf<Int>()
+        val geometries = mutableListOf<Int>()
+        val vertexBuffers = mutableListOf<Int>()
+        val indexBuffers = mutableListOf<Int>()
+        val shaderTypeRewrites = mutableListOf<Pair<Int, List<Long>>>()
+        for (i in 0 until count) {
+            val dr = ptr(arrayOff + i * 8) ?: return false
+            if (dr + 0xd0 > sys.size || !vtNative(dr)) return false
+            val sg = ptr(dr + 0x10) ?: return false
+            if (sg + 0x60 > sys.size || !vtNative(sg)) return false
+            drawables.add(dr)
+            shaderGroups.add(sg)
+            ptr(sg + 0x08)?.let { td ->
+                if (td + 0x40 > sys.size ||
+                    (r.u64(td) != 0x100000000L && !vtNative(td))
+                ) return false
+                texDicts.add(td)
+            }
+            ptr(dr + 0x18)?.let { sk ->
+                if (!vtNative(sk)) return false
+                skeletons.add(sk)
+            }
+            val shaderArray = ptr(sg + 0x10)
+            val shaderCount = r.u16(sg + 0x18)
+            if (shaderArray != null && shaderCount in 1..8 &&
+                shaderArray + shaderCount * 8 <= sys.size
+            ) {
+                for (si in 0 until shaderCount) {
+                    val so = ptr(shaderArray + si * 8) ?: continue
+                    if (so + 0x30 > sys.size) continue
+                    val paramCount = r.u8(so + 0x10)
+                    val paramArray = ptr(so) ?: continue
+                    if (paramCount !in 1..64 ||
+                        paramArray + paramCount * 0x10 > sys.size
+                    ) continue
+                    val types = (0 until paramCount).map {
+                        r.u64(paramArray + it * 0x10)
+                    }
+                    val pattern = typePatterns[r.u64(so + 0x08)]
+                    if (pattern != null && types == pattern.first) {
+                        shaderTypeRewrites.add(
+                            paramArray to pattern.second
+                        )
+                    }
+                }
+            }
+            for (lod in 0 until 4) {
+                val lodArray = ptr(dr + 0x50 + lod * 8) ?: continue
+                val dataOff = ptr(lodArray) ?: return false
+                val modelCount = r.u16(lodArray + 8)
+                if (modelCount !in 1..64 ||
+                    dataOff + modelCount * 8 > sys.size
+                ) return false
+                for (m in 0 until modelCount) {
+                    val mo = ptr(dataOff + m * 8) ?: return false
+                    if (mo + 0x30 > sys.size || !vtNative(mo)) {
+                        return false
+                    }
+                    models.add(mo)
+                    val geomCount = r.u16(mo + 0x10)
+                    val geomArray = ptr(mo + 0x08) ?: return false
+                    if (geomCount !in 1..64 ||
+                        geomArray + geomCount * 8 > sys.size
+                    ) return false
+                    for (g in 0 until geomCount) {
+                        val go = ptr(geomArray + g * 8) ?: return false
+                        if (go + 0xa0 > sys.size || !vtNative(go)) {
+                            return false
+                        }
+                        geometries.add(go)
+                        ptr(go + 0x18)?.let { vb ->
+                            if (!vtNative(vb)) return false
+                            vertexBuffers.add(vb)
+                        }
+                        ptr(go + 0x38)?.let { ib ->
+                            if (!vtNative(ib)) return false
+                            indexBuffers.add(ib)
+                        }
+                    }
+                }
+            }
+        }
+        if (models.isEmpty() || geometries.isEmpty()) return false
+        // Layout meyakinkan: normalkan menurut peran.
+        w.u64(0, PC_DICT_VTABLE)
+        drawables.forEach { w.u64(it, PC_DRAWABLE_VTABLE) }
+        shaderGroups.forEach { w.u64(it, PC_SHADER_GROUP_VTABLE) }
+        texDicts.forEach { w.u64(it, PC_TEXDICT_VTABLE) }
+        skeletons.forEach { w.u64(it, PC_SKELETON_VTABLE) }
+        models.forEach { w.u64(it, PC_MODEL_VTABLE) }
+        geometries.forEach { w.u64(it, PC_GEOMETRY_VTABLE) }
+        vertexBuffers.forEach { w.u64(it, PC_VERTEX_BUFFER_VTABLE) }
+        indexBuffers.forEach { w.u64(it, PC_INDEX_BUFFER_VTABLE) }
+        // Sisa vtable 0x100000000: tekstur tertanam bila
+        // pointer graphics dan dimensi masuk akal, selain
+        // itu placeholder parameter shader.
+        var o = 0
+        while (o + 8 <= sys.size) {
+            if (r.u64(o) == 0x100000000L) {
+                val gp = if (o + 0x78 <= sys.size) r.u64(o + 0x70) else 0L
+                val isTex = o + 0x90 <= sys.size &&
+                    gp >= Rsc7.GRAPHICS_BASE &&
+                    gp < Rsc7.GRAPHICS_BASE + parts.graphics.size &&
+                    r.u16(o + 0x50) in 1..8192 &&
+                    r.u16(o + 0x52) in 1..8192 &&
+                    r.u8(o + 0x5D) in 1..13
+                w.u64(
+                    o,
+                    if (isTex) PC_TEXTURE_VTABLE
+                    else PC_PLACEHOLDER_VTABLE
+                )
+            }
+            o += 8
+        }
+        for ((paramArray, types) in shaderTypeRewrites) {
+            types.forEachIndexed { i, type ->
+                w.u64(paramArray + i * 0x10, type)
+            }
+        }
+        return true
+    }
 
     private fun parseParts(
         parts: Rsc7.Parts,
@@ -457,9 +1053,18 @@ internal object YddConvert {
         // lama 0x140571578 tetapi tetap alamat vtable Android
         // 0x140xxxxxx; terima sebagai Android agar template
         // tidak gugur dan vtable-nya bisa diikuti hasil.
+        var nativePc = false
         val isPc = when {
             dictVtable == PC_DICT_VTABLE -> true
             dictVtable in 0x140000000L until 0x141000000L -> false
+            // v0.7.59: ekspor Sollumz vtable-nya alamat PC
+            // asli; normalkan bila layout-nya sah.
+            normalizeSollumz(parts) -> true
+            // v0.7.81: file PC native (helm Shark) root
+            // dictionary vtable-nya 0x100000000; normalkan
+            // bila layout-nya sah.
+            dictVtable == 0x100000000L &&
+                normalizeNativePc(parts).also { nativePc = it } -> true
             else -> throw IllegalArgumentException(
                 "Struktur .ydd tidak dikenal (vtable dictionary " +
                     "0x${dictVtable.toString(16)}), konversi ditolak."
@@ -598,7 +1203,8 @@ internal object YddConvert {
             o += 8
         }
         return Parsed(
-            parts, isPc, count, drawableOffsets, models, textures, shaders
+            parts, isPc, nativePc, count, drawableOffsets, models,
+            textures, shaders
         )
     }
 
@@ -658,6 +1264,80 @@ internal object YddConvert {
                     false
                 }
             }
+        }
+    } catch (_: Throwable) {
+        false
+    }
+
+
+    /**
+     * v0.7.84: deteksi prop PC native pola helm Shark
+     * yang terbukti di perangkat Yudha tampil dan tidak
+     * crash dipasang tanpa konversi sama sekali,
+     * sedangkan hasil konversinya tidak tampil. Kuat
+     * hanya untuk pola persis itu: root dictionary
+     * vtable 0x100000000 dengan layout PC native sah,
+     * satu drawable/satu model tanpa skeleton, dua
+     * geometry declaration prop PC 52 byte persis, dan
+     * dua bahan ped + ped_alpha (urutan bebas). Tujuan
+     * asli bila tersedia wajib slot prop yang sama:
+     * satu drawable tanpa skeleton; tujuan tidak
+     * terbaca atau berskeleton membuat deteksi
+     * meragukan dan perilaku ON/OFF lama yang dipakai.
+     * Nexx ekspor Sollumz, pakaian, dan rambut tidak
+     * pernah masuk pola ini.
+     */
+    fun isNativePcPropAsIs(
+        incomingBytes: ByteArray,
+        originalBytes: ByteArray?
+    ): Boolean = try {
+        val parsed = parse(incomingBytes)
+        val sys = parsed.parts.system
+        val r = BinReader(sys)
+        if (!parsed.isPc || !parsed.nativePc ||
+            parsed.drawableCount != 1 ||
+            parsed.models.size != 1 ||
+            parsed.models[0].geometryOffsets.size != 2 ||
+            parsed.shaders.size != 2
+        ) {
+            false
+        } else if (optSysPtr(
+                r, parsed.drawableOffsets[0] + 0x18, sys.size
+            ) != null
+        ) {
+            false
+        } else if (parsed.shaders.map {
+                r.u64(it.shaderOffset + 0x08)
+            }.toSet() != setOf(0x34d90761L, 0x44789aa6L)
+        ) {
+            false
+        } else if (!parsed.models[0].geometryOffsets.all { go ->
+                val vb = optSysPtr(r, go + 0x18, sys.size)
+                val decl = vb?.let {
+                    optSysPtr(r, it + 0x30, sys.size)
+                }
+                r.u16(go + 0x70) == 52 && decl != null &&
+                    decl + PROP_DECLARATION_52.size <= sys.size &&
+                    PROP_DECLARATION_52.indices.all {
+                        sys[decl + it] == PROP_DECLARATION_52[it]
+                    }
+            }
+        ) {
+            false
+        } else if (originalBytes == null) {
+            true
+        } else {
+            val original = try {
+                parse(originalBytes)
+            } catch (_: Throwable) {
+                null
+            }
+            original != null && original.drawableCount == 1 &&
+                optSysPtr(
+                    BinReader(original.parts.system),
+                    original.drawableOffsets[0] + 0x18,
+                    original.parts.system.size
+                ) == null
         }
     } catch (_: Throwable) {
         false
@@ -1040,8 +1720,11 @@ internal object YddConvert {
             } else {
                 null
             }
+            // v0.7.61: hash shader di shader+0x08, bukan
+            // group+0x58 (hanya sama bila shader inline
+            // di group+0x50).
             val sgHash = if (shader != null) {
-                r.u64(shader.groupOffset + 0x58)
+                r.u64(shader.shaderOffset + 0x08)
             } else 0L
             val drawableName = if (sameDrawableCount) {
                 optSysPtr(r, drawableOff + 0xa8, sys.size)?.let {
@@ -1124,6 +1807,25 @@ internal object YddConvert {
         0x55, 0x55, 0x55, 0x77
     )
 
+    // v0.7.82: declaration prop PC native stride-52
+    // (helm Shark): posisi 3x f32, normal 3x f32 di
+    // +12, Colour0 di +24, UV0 2x f32 di +28, tangent
+    // 4x f32 di +36. Declaration prop Android asli
+    // stride-64 (191/191 bagian model p_head asli dan
+    // helm Nexx yang terbukti tampil): unsur yang sama
+    // ditambah Colour1 di +28 dan UV1 di +40, UV0
+    // bergeser ke +32 dan tangent ke +48.
+    private val PROP_DECLARATION_52 = byteArrayOf(
+        0x59, 0x40, 0x00, 0x00, 0x34, 0x00, 0x00, 0x05,
+        0x96.toByte(), 0x69, 0x99.toByte(), 0x55,
+        0x55, 0x55, 0x55, 0x77
+    )
+    private val PROP_DECLARATION_64 = byteArrayOf(
+        0xF9.toByte(), 0x40, 0x00, 0x00, 0x40, 0x00, 0x00, 0x07,
+        0x96.toByte(), 0x69, 0x99.toByte(), 0x55,
+        0x55, 0x55, 0x55, 0x77
+    )
+
     private class ChunkPlan(
         val vertexBytes: ByteArray,
         val indexBytes: ByteArray,
@@ -1160,8 +1862,15 @@ internal object YddConvert {
         // Duplikasi vertex sangat tinggi (rambut): jalur
         // dedup-per-byte + BFS + pemadatan v0.7.28. Selain itu
         // jalur terbukti v0.7.20 (v0.7.29).
-        val highDuplication: Boolean = false
+        val highDuplication: Boolean = false,
+        // v0.7.82: titik prop PC 52 byte diperluas ke
+        // 64 byte pola Android (helm Shark).
+        val expandProp52: Boolean = false
     ) {
+        var expandedDataOff: Int = -1
+        val resultStride: Int get() = if (expandProp52) 64 else stride
+        val resultVertexDataOff: Int
+            get() = if (expandProp52) expandedDataOff else vertexDataOff
         val chunked: Boolean get() = chunks.isNotEmpty()
         // Ukuran struct geometry lama: bone id inline sesudah
         // 0xa0 hanya bila memang di sana; mod rambut bone id di
@@ -1858,11 +2567,113 @@ internal object YddConvert {
         // adanya (null = tidak dikonversi), terbukti jalan
         // di perangkat; hasil konversi ped utuh crash.
         if (isFullPed(incomingBytes, originalBytes)) return null
+        // v0.7.84: prop PC native pola Shark dipasang apa
+        // adanya (null = tidak dikonversi), terbukti
+        // tampil tanpa konversi di perangkat Yudha.
+        if (isNativePcPropAsIs(incomingBytes, originalBytes)) {
+            return null
+        }
         val parts = parsed.parts
         val sys = parts.system
         val r = BinReader(sys)
         val template = templateOf(originalBytes, parsed.drawableCount)
         val vtableMap = template?.vtables ?: VTABLE_MAP
+        // v0.7.66: prop satu drawable/satu model tanpa
+        // skeleton (helm Nexx) yang nama model di dalam
+        // file-nya beda dari file asli (p_headahh_000 vs
+        // p_head_017.#dd) diganti nama + hash dictionary
+        // mengikuti file asli. Pakaian/rambut punya
+        // skeleton, tidak disentuh.
+        val propRenameName: String? = try { run {
+            val tName = template?.drawableName
+            if (template == null || tName.isNullOrEmpty() ||
+                parsed.drawableCount != 1 ||
+                template.parsed.drawableCount != 1 ||
+                parsed.models.size != 1 ||
+                template.parsed.models.size != 1
+            ) return@run null
+            val pcDrawable = parsed.drawableOffsets.first()
+            val tDrawable = template.parsed.drawableOffsets.first()
+            val tSys = template.parsed.parts.system
+            val tReader = BinReader(tSys)
+            if (optSysPtr(r, pcDrawable + 0x18, sys.size) != null ||
+                optSysPtr(tReader, tDrawable + 0x18, tSys.size) != null
+            ) return@run null
+            val pcNameOff = optSysPtr(r, pcDrawable + 0xa8, sys.size)
+                ?: return@run null
+            val pcName = try {
+                r.cString(pcNameOff, sys.size)
+            } catch (_: Throwable) { return@run null }
+            if (pcName.isEmpty() || pcName == tName) return@run null
+            // Hash dictionary kedua file wajib satu entri
+            // dan hash template wajib JOAAT nama template
+            // (tanpa akhiran .#dd), agar pasangan nama/hash
+            // hasil konsisten seperti file asli.
+            val pcHashOff = optSysPtr(r, 0x20, sys.size)
+                ?: return@run null
+            val tHashOff = optSysPtr(tReader, 0x20, tSys.size)
+                ?: return@run null
+            if (r.u16(0x28) != 1 || tReader.u16(0x28) != 1 ||
+                pcHashOff + 4 > sys.size ||
+                tHashOff + 4 > tSys.size
+            ) return@run null
+            val baseName = tName.removeSuffix(".#dd")
+            if (tReader.u32(tHashOff) != joaatHash(baseName) ||
+                r.u32(pcHashOff) == tReader.u32(tHashOff)
+            ) return@run null
+            tName
+        } } catch (_: Throwable) { null }
+        val propRenameHash: Int? = if (propRenameName == null) {
+            null
+        } else {
+            joaatHash(propRenameName.removeSuffix(".#dd"))
+        }
+        var propNameBlockOff = -1
+        // v0.7.69: pasangan bahan prop dua geometry/dua
+        // shader (helm Nexx). Shader-index PC adalah array
+        // u16 per geometry di alokasi terpisah ([0,1]);
+        // blok model hasil sebelumnya selalu menolkannya,
+        // jadi geometry kedua ikut bahan pertama. Gerbang
+        // sempit: satu drawable, satu model, tanpa
+        // skeleton (pakaian/rambut punya skeleton dan
+        // terbukti jalan, tidak disentuh), tepat dua
+        // geometry dan dua shader, index sah dan tidak
+        // semuanya nol. Alokasi inline model+0x30 layout
+        // Android slotnya 8 byte, tetapi file PC native
+        // (helm Shark) menulis index rapat u16 di inline
+        // yang sama ([0,1] lalu nol); inline hanya dibaca
+        // rapat bila empat byte sesudahnya nol dan index
+        // kedua tidak nol, agar layout Android tidak
+        // salah tafsir.
+        val propShaderIndices: List<Int>? = try { run {
+            if (parsed.drawableCount != 1 ||
+                parsed.models.size != 1
+            ) return@run null
+            val drawable = parsed.drawableOffsets.first()
+            if (optSysPtr(r, drawable + 0x18, sys.size) != null) {
+                return@run null
+            }
+            val model = parsed.models.first()
+            if (model.geometryOffsets.size != 2 ||
+                parsed.shaders.size != 2 ||
+                parsed.shaders.any { it.drawableIndex != 0 } ||
+                model.shaderIndexOffset < 0 ||
+                model.shaderIndexOffset + 4 > sys.size
+            ) return@run null
+            val indices = listOf(
+                r.u16(model.shaderIndexOffset),
+                r.u16(model.shaderIndexOffset + 2)
+            )
+            if (indices.any { it !in 0 until parsed.shaders.size } ||
+                indices.all { it == 0 }
+            ) return@run null
+            if (model.shaderIndexOffset == model.offset + 0x30 &&
+                (indices[1] == 0 ||
+                    model.shaderIndexOffset + 8 > sys.size ||
+                    r.u32(model.shaderIndexOffset + 4) != 0)
+            ) return@run null
+            indices
+        } } catch (_: Throwable) { null }
         // v0.7.53: ped utuh bertulang/bucket >127 dipangkas
         // tulang tanpa bobotnya dulu (basis layout v0.7.50,
         // tanpa relokasi skeleton v0.7.51/v0.7.52).
@@ -2028,6 +2839,22 @@ internal object YddConvert {
                     v++
                 }
             }
+            // v0.7.82: gerbang sempit perluasan titik prop
+            // PC 52 -> 64 byte: tanpa tulang, declaration
+            // persis pola Shark, posisi finite. Geometry
+            // besar tetap ditolak jalur lama di bawah
+            // karena layout-nya tidak dikenal untuk pecah.
+            val expandProp52 = stride == 52 && boneCount == 0 &&
+                declOff >= 0 &&
+                declOff + PROP_DECLARATION_52.size <= sys.size &&
+                PROP_DECLARATION_52.indices.all {
+                    sys[declOff + it] == PROP_DECLARATION_52[it]
+                } && (0 until vertexCount).all { v ->
+                    val off = vDataOff + v * stride
+                    (0 until 3).all { axis ->
+                        f32(r, off + axis * 4).isFinite()
+                    }
+                }
             fun crossesGrid(off: Int, size: Long): Boolean =
                 size > 0 && off / 262144 !=
                     ((off + size - 1) / 262144).toInt()
@@ -2215,7 +3042,7 @@ internal object YddConvert {
                 geomOff, vbOff, ibOff, stride, boneCount, boneIdsOff,
                 vertexCount, indexCount, vDataOff, vDataSize.toInt(),
                 iDataOff, iDataSize.toInt(), declOff, knownLayout,
-                chunks, singleBounds, highDuplication
+                chunks, singleBounds, highDuplication, expandProp52
             )
             geomPlans[geomOff] = plan
             return plan
@@ -2290,7 +3117,18 @@ internal object YddConvert {
             // Android asli (sisipan 0x200 saja, hash tetap);
             // tambahan field ukuran +0x16 di luar sisipan*16.
             val pedUtuh: Boolean = false,
-            val size16Extra: Int = 0
+            val size16Extra: Int = 0,
+            // v0.7.62: ada slot kosong yang diisi placeholder
+            // template; array parameter wajib ditulis ulang
+            // walau tidak ada slot sisipan.
+            val filledEmpty: Boolean = false,
+            // v0.7.70: bahan kedua prop dua bahan yang file
+            // aslinya satu bahan disamakan jenisnya
+            // mengikuti bahan template (struct shader
+            // +0x08..+0x2f persis template); isi parameter
+            // tetap dari mod. templateShader menunjuk
+            // bahan template yang jenisnya diikuti.
+            val adoptTemplateKind: Boolean = false
         ) {
             var newArrayOff: Int = -1
         }
@@ -2304,6 +3142,104 @@ internal object YddConvert {
         val pedUtuh = template != null &&
             template.shaders.isEmpty() && parsed.drawableCount > 1
         val shaderPlans = mutableListOf<ShaderPlan>()
+        // v0.7.65: nama placeholder diffuse terpotong
+        // sangat pendek ("1" helm Nexx) diganti mengikuti
+        // file asli; nama wajar tidak disentuh.
+        fun diffusePlaceholderRename(
+            pcValue: Long,
+            tShader: ShaderRef?
+        ): Pair<String, ByteArray>? {
+            if (template == null || tShader == null) return null
+            val pcOff = (pcValue - Rsc7.SYSTEM_BASE).toInt()
+            if (pcValue == 0L ||
+                pcOff !in 0 until sys.size - 0x50 ||
+                r.u64(pcOff) != PC_PLACEHOLDER_VTABLE
+            ) return null
+            val pcNameOff = optSysPtr(r, pcOff + 0x28, sys.size)
+                ?: return null
+            val pcName = try {
+                r.cString(pcNameOff, sys.size)
+            } catch (_: Throwable) { return null }
+            if (pcName.length > 3) return null
+            val tIdx = tShader.types.indexOf(0L)
+            if (tIdx < 0) return null
+            val tSys = template.parsed.parts.system
+            val tReader = BinReader(tSys)
+            val tValue = tShader.values[tIdx]
+            val tOff = (tValue - Rsc7.SYSTEM_BASE).toInt()
+            if (tValue == 0L ||
+                tOff !in 0 until tSys.size - 0x50 ||
+                tReader.u64(tOff) !=
+                template.vtables[PC_PLACEHOLDER_VTABLE]
+            ) return null
+            val tNameOff = optSysPtr(tReader, tOff + 0x28, tSys.size)
+                ?: return null
+            val tName = try {
+                tReader.cString(tNameOff, tSys.size)
+            } catch (_: Throwable) { return null }
+            if (tName.length <= 3 || tName == pcName) return null
+            return tName to sys.copyOfRange(pcOff, pcOff + 0x50)
+        }
+        // v0.7.81: placeholder template untuk slot tekstur
+        // kosong/sisipan prop urutan kebalik (helm Shark:
+        // diffuse + slot 0x300 kedua bahannya kosong).
+        fun templatePlaceholder(
+            type: Long
+        ): Pair<String, ByteArray>? {
+            val tShader = template?.shader ?: return null
+            val tIdx = tShader.types.indexOf(type)
+            if (tIdx < 0) return null
+            val tSys = template.parsed.parts.system
+            val tReader = BinReader(tSys)
+            val tValue = tShader.values[tIdx]
+            val tOff = (tValue - Rsc7.SYSTEM_BASE).toInt()
+            if (tValue == 0L ||
+                tOff !in 0 until tSys.size - 0x50 ||
+                tReader.u64(tOff) !=
+                template.vtables[PC_PLACEHOLDER_VTABLE]
+            ) return null
+            val tNameOff = optSysPtr(tReader, tOff + 0x28, tSys.size)
+                ?: return null
+            val tName = try {
+                tReader.cString(tNameOff, tSys.size)
+            } catch (_: Throwable) { return null }
+            if (tName.isEmpty()) return null
+            return tName to tSys.copyOfRange(tOff, tOff + 0x50)
+        }
+        // v0.7.64: group yang shader pertamanya baru diisi
+        // slot tekstur kosongnya (helm Nexx 0x300).
+        var filledEmptyGroup = -1
+        // v0.7.81: prop dua bahan urutan kebalik dari Nexx
+        // (helm Shark: bahan tembus pandang pertama, bahan
+        // pekat kedua) yang file aslinya satu bahan pekat.
+        // Bahan tembus pandangnya disamakan jenisnya
+        // mengikuti template seperti perilaku aman v0.7.71
+        // (tampil tidak crash, kaca hitam kadang berkedip),
+        // bukan dibiarkan tembus pandang yang crash pada
+        // Nexx. Gerbang sempit: prop dua geometry/dua
+        // bahan tanpa skeleton, bahan pertama ped_alpha
+        // pola Android 12 parameter, bahan kedua hash-nya
+        // sama persis template dan susunan tipenya sama
+        // persis template.
+        val reversedAlphaProp = propShaderIndices != null &&
+            parsed.shaders.size == 2 &&
+            template != null && template.shader != null &&
+            template.parsed.drawableCount == 1 &&
+            template.shaders.size == 1 &&
+            parsed.shaders[0].groupOffset ==
+            parsed.shaders[1].groupOffset &&
+            r.u64(parsed.shaders[0].shaderOffset + 0x08) ==
+            0x44789aa6L &&
+            r.u64(parsed.shaders[1].shaderOffset + 0x08) ==
+            BinReader(template.parsed.parts.system)
+                .u64(template.shader.shaderOffset + 0x08) &&
+            parsed.shaders[1].types == template.shader.types &&
+            parsed.shaders[0].types ==
+            listOf(0L, 0x200L, 0x500L, 0x600L) +
+            (0 until 8).map { 0xbb01L - it * 0x100L } &&
+            template.shader.types ==
+            listOf(0L, 0x200L, 0x300L, 0x400L, 0x500L) +
+            (0 until 8).map { 0xbb01L - it * 0x100L }
         for ((shaderIndex, ref) in parsed.shaders.withIndex()) {
             val sgOff = ref.groupOffset
             val shaderOff = ref.shaderOffset
@@ -2362,7 +3298,7 @@ internal object YddConvert {
                 templateShader != null
             ) {
                 BinReader(template.parsed.parts.system)
-                    .u64(templateShader.groupOffset + 0x58)
+                    .u64(templateShader.shaderOffset + 0x08)
             } else {
                 0L
             }
@@ -2375,7 +3311,8 @@ internal object YddConvert {
             val pcHasWrinkle = ref.types.any { it in 0x700L..0xC00L }
             val templateHasWrinkle = templateShader?.types
                 ?.any { it in 0x700L..0xC00L } == true
-            val pcGroupHash = r.u64(sgOff + 0x58)
+            // v0.7.61: hash di shader+0x08 (lihat kepala file).
+            val pcGroupHash = r.u64(shaderOff + 0x08)
             val keepSimpleShader = templateHasWrinkle &&
                 !pcHasWrinkle &&
                 (SHADER_VARIANT_MAP.containsKey(pcGroupHash) ||
@@ -2391,6 +3328,11 @@ internal object YddConvert {
             val plans = mutableListOf<ParamPlan>()
             var inserted = 0
             var insertedEnveff = false
+            var filledEmpty = false
+            // v0.7.70: bahan kedua yang jenisnya disamakan
+            // mengikuti bahan template (lihat kepala file).
+            var adoptTemplateKind = false
+            var adoptTemplateShader: ShaderRef? = null
             // v0.7.50: di luar pola ped utuh, shader kedua
             // dibiarkan persis seperti perilaku lama agar
             // regresi pakaian/rambut/ESSENTIAL byte-identik
@@ -2399,8 +3341,190 @@ internal object YddConvert {
             val skipShader = ref.indexInGroup > 0 && !pedUtuh
             if (skipShader) {
                 for ((i, type) in ref.types.withIndex()) {
-                    plans.add(ParamPlan(type, ref.values[i]))
+                    // v0.7.65: diffuse shader kedua helm Nexx
+                    // namanya juga "1"; ganti mengikuti file
+                    // asli seperti shader pertama.
+                    val rename = (if (type == 0L) {
+                        diffusePlaceholderRename(
+                            ref.values[i], template?.shader
+                        )
+                    } else null)
+                        // v0.7.81: bahan pekat kedua prop
+                        // urutan kebalik (helm Shark) slot
+                        // diffuse/0x300-nya kosong; isi
+                        // placeholder yang sama persis
+                        // mengikuti template seperti bahan
+                        // pertama Nexx, agar tidak crash
+                        // membaca slot kosong.
+                        ?: if (reversedAlphaProp &&
+                            shaderIndex == 1 &&
+                            ref.values[i] == 0L &&
+                            (type == 0L || type == 0x300L)
+                        ) {
+                            templatePlaceholder(type)
+                        } else null
+                    if (rename != null) filledEmpty = true
+                    plans.add(
+                        ParamPlan(
+                            type, ref.values[i],
+                            placeholderName = rename?.first,
+                            templateStruct = rename?.second
+                        )
+                    )
                 }
+                // v0.7.64: helm Nexx dua shader, file asli
+                // satu shader. Shader pertama slot 0x300-nya
+                // kosong lalu diisi givemechecker (v0.7.62,
+                // terverifikasi di file ekstrak arsip crash
+                // Yudha), tetapi shader kedua tidak punya
+                // slot 0x300 sama sekali dan game tetap
+                // crash Invalid fixup ptr=0x30000. Beri
+                // shader kedua slot placeholder yang sama
+                // persis mengikuti file asli, hanya bila
+                // shader pertama group yang sama memang
+                // baru diisi slot kosongnya dan tipe slot
+                // itu hilang di shader ini. Pola lain
+                // (jeans shader kedua) tidak berubah.
+                val tFirst = template?.shader
+                if (filledEmptyGroup == ref.groupOffset &&
+                    template != null && tFirst != null
+                ) {
+                    val tSys = template.parsed.parts.system
+                    val tReader = BinReader(tSys)
+                    for ((ti, type) in tFirst.types.withIndex()) {
+                        if (type and 0xFFL != 0L ||
+                            type in ref.types
+                        ) continue
+                        val tValue = tFirst.values[ti]
+                        val tOff = (tValue -
+                            Rsc7.SYSTEM_BASE).toInt()
+                        if (tValue == 0L ||
+                            tOff !in 0 until tSys.size - 0x50 ||
+                            tReader.u64(tOff) !=
+                            template.vtables[PC_PLACEHOLDER_VTABLE]
+                        ) continue
+                        val tNameOff = optSysPtr(
+                            tReader, tOff + 0x28, tSys.size
+                        )
+                        val tName = tNameOff?.let {
+                            try {
+                                tReader.cString(it, tSys.size)
+                            } catch (_: Throwable) { null }
+                        } ?: continue
+                        val at = plans.indexOfFirst {
+                            it.type and 0xFFL == 0L &&
+                                it.type > type
+                        }.let { if (it < 0) {
+                            plans.indexOfFirst {
+                                it.type and 0xFFL != 0L
+                            }
+                        } else it }
+                        plans.add(
+                            if (at < 0) plans.size else at,
+                            ParamPlan(
+                                type, 0L,
+                                placeholderName = tName,
+                                templateStruct = tSys.copyOfRange(
+                                    tOff, tOff + 0x50
+                                )
+                            )
+                        )
+                        inserted++
+                        filledEmpty = true
+                    }
+                }
+                // v0.7.70: jenis bahan kedua mengikuti bahan
+                // file asli (lihat kepala file). Gerbang
+                // sempit: prop dua geometry/dua bahan tanpa
+                // skeleton (propShaderIndices, geometry
+                // kedua memakai bahan kedua), file asli satu
+                // drawable/satu bahan, bahan pertama mod
+                // hash-nya sama persis template, hash bahan
+                // kedua beda jenis, dan susunan tipe bahan
+                // kedua sesudah sisipan slot sama persis
+                // template. Isi parameter tetap dari mod;
+                // yang disamakan hanya field struct shader
+                // +0x08..+0x2f saat penulisan hasil.
+                val tOnly = template?.shader
+                if (propShaderIndices != null &&
+                    propShaderIndices.contains(1) &&
+                    shaderIndex == 1 &&
+                    ref.indexInGroup == 1 &&
+                    template != null && tOnly != null &&
+                    template.parsed.drawableCount == 1 &&
+                    template.shaders.size == 1 &&
+                    parsed.shaders[0].groupOffset ==
+                    ref.groupOffset &&
+                    r.u64(parsed.shaders[0].shaderOffset + 0x08) ==
+                    BinReader(template.parsed.parts.system)
+                        .u64(tOnly.shaderOffset + 0x08) &&
+                    pcGroupHash != BinReader(
+                        template.parsed.parts.system
+                    ).u64(tOnly.shaderOffset + 0x08) &&
+                    plans.map { it.type } == tOnly.types
+                ) {
+                    adoptTemplateKind = true
+                    adoptTemplateShader = tOnly
+                }
+            } else if (reversedAlphaProp && shaderIndex == 0) {
+                // v0.7.81: bahan tembus pandang pertama prop
+                // urutan kebalik (helm Shark) ditulis dengan
+                // susunan tipe template pekat: diffuse dan
+                // slot 0x200 dari bahan itu sendiri (kosong
+                // diisi placeholder template), slot 0x300
+                // sisipan placeholder template, normal/spec
+                // dari slot 0x500/0x600 bahan tembus
+                // pandang dipindah ke 0x400/0x500, vektor
+                // tetap dari mod. Jenis struct-nya lalu
+                // disamakan ke template (adoptTemplateKind,
+                // byte bucket alpha dikembalikan seperti
+                // v0.7.71) agar tampil tidak crash walau
+                // kacanya hitam kadang berkedip.
+                val tOnly = template!!.shader!!
+                for (type in tOnly.types) {
+                    val sourceType = when (type) {
+                        0x400L -> 0x500L
+                        0x500L -> 0x600L
+                        else -> type
+                    }
+                    val sourceIndex = ref.types.indexOf(sourceType)
+                    if (sourceIndex < 0) {
+                        // Slot 0x300 tidak ada di bahan tembus
+                        // pandang: sisipkan placeholder
+                        // template.
+                        val fill = templatePlaceholder(type)
+                            ?: reject(
+                                "Placeholder shader template tidak terbaca, konversi ditolak.",
+                                "Template shader placeholder unreadable, conversion refused."
+                            )
+                        plans.add(
+                            ParamPlan(
+                                type, 0L,
+                                placeholderName = fill.first,
+                                templateStruct = fill.second
+                            )
+                        )
+                        inserted++
+                        filledEmpty = true
+                    } else {
+                        val value = ref.values[sourceIndex]
+                        val fill = if (value == 0L &&
+                            (type == 0L || type == 0x300L)
+                        ) {
+                            templatePlaceholder(type)
+                        } else null
+                        if (fill != null) filledEmpty = true
+                        plans.add(
+                            ParamPlan(
+                                type, value,
+                                placeholderName = fill?.first,
+                                templateStruct = fill?.second
+                            )
+                        )
+                    }
+                }
+                adoptTemplateKind = true
+                adoptTemplateShader = tOnly
             } else if (useTemplate) {
                 val tSys = template!!.parsed.parts.system
                 val tReader = BinReader(tSys)
@@ -2459,9 +3583,61 @@ internal object YddConvert {
                                 }
                             }
                         }
+                        // v0.7.62: slot tekstur mod kosong
+                        // (nilai 0) padahal slot yang sama di
+                        // file asli terisi placeholder (helm
+                        // Nexx slot 0x300 vs givemechecker
+                        // asli; crash Invalid fixup
+                        // ptr=0x30000). Isi placeholder yang
+                        // sama persis mengikuti template.
+                        // Slot kosong di kedua file (0x200)
+                        // dan slot berisi tekstur tertanam
+                        // asli tidak disentuh.
+                        var fillName: String? = null
+                        var fillStruct: ByteArray? = null
+                        if (type and 0xFFL == 0L &&
+                            ref.values[pcIndex] == 0L
+                        ) {
+                            val tValue = templateShader.values[ti]
+                            val tOff = (tValue -
+                                Rsc7.SYSTEM_BASE).toInt()
+                            if (tValue != 0L &&
+                                tOff in 0 until tSys.size - 0x50 &&
+                                tReader.u64(tOff) ==
+                                template.vtables[PC_PLACEHOLDER_VTABLE]
+                            ) {
+                                val tNameOff = optSysPtr(
+                                    tReader, tOff + 0x28, tSys.size
+                                )
+                                fillName = tNameOff?.let {
+                                    try {
+                                        tReader.cString(it, tSys.size)
+                                    } catch (_: Throwable) { null }
+                                }
+                                if (fillName != null) {
+                                    fillStruct = tSys.copyOfRange(
+                                        tOff, tOff + 0x50
+                                    )
+                                    filledEmpty = true
+                                }
+                            }
+                        }
+                        // v0.7.65: diffuse terpotong "1" helm
+                        // Nexx diganti nama file asli.
+                        if (fillName == null && type == 0L) {
+                            diffusePlaceholderRename(
+                                ref.values[pcIndex], templateShader
+                            )?.let {
+                                fillName = it.first
+                                fillStruct = it.second
+                                filledEmpty = true
+                            }
+                        }
                         plans.add(
                             ParamPlan(
                                 type, ref.values[pcIndex],
+                                placeholderName = fillName,
+                                templateStruct = fillStruct,
                                 vectorBytes = vector
                             )
                         )
@@ -2634,6 +3810,11 @@ internal object YddConvert {
             // 624 -> 640); placeholder ENVEFF sisipan jalur
             // lama juga menambah 16 seperti sebelumnya.
             val size16Extra = when {
+                // v0.7.64: sisipan placeholder shader kedua
+                // helm Nexx membuat parameternya sama persis
+                // template (13), field +0x16 ikut template
+                // 400 -> 432, bukan hanya +16.
+                skipShader && inserted > 0 -> 16
                 insertedEnveff -> 16
                 pedUtuh && inserted > 0 &&
                     r.u64(shaderOff + 0x08) == 0x34d90761L -> 16
@@ -2643,10 +3824,24 @@ internal object YddConvert {
                 ShaderPlan(
                     ref, plans, inserted,
                     useTemplate && !skipShader, insertedEnveff,
-                    keepSimpleShader, templateShader,
-                    templateGroupHash, pedUtuh, size16Extra
+                    keepSimpleShader,
+                    adoptTemplateShader ?: templateShader,
+                    if (adoptTemplateShader != null) {
+                        BinReader(template!!.parsed.parts.system)
+                            .u64(
+                                adoptTemplateShader.shaderOffset +
+                                    0x08
+                            )
+                    } else {
+                        templateGroupHash
+                    },
+                    pedUtuh, size16Extra,
+                    filledEmpty, adoptTemplateKind
                 )
             )
+            if (filledEmpty && ref.indexInGroup == 0) {
+                filledEmptyGroup = ref.groupOffset
+            }
         }
 
         // ---- Rencana tekstur tertanam ----
@@ -2660,11 +3855,77 @@ internal object YddConvert {
             // Hanya field format/ukuran/mip struct yang
             // ditulis dari sini; nama dan field lain tetap
             // milik tekstur asli (bukan jalur templateTex).
-            val normalOverride: EmbeddedTex? = null
+            val normalOverride: EmbeddedTex? = null,
+            // v0.7.68: tekstur tertanam prop pola
+            // orderedTemplateTex yang namanya terpotong
+            // diganti nama template asli (string baru di
+            // slack ekor + hash dictionary mengikuti).
+            val renameToTemplate: Boolean = false
         ) {
             var newDataOffset: Int = -1
+            var renameNameBlockOff: Int = -1
         }
         val texPlans = mutableListOf<TexPlan>()
+        // v0.7.59: prop satu drawable (helm Nexx) dua
+        // tekstur tertanam DXT5 besar yang namanya
+        // terpotong tidak cocok nama template, padahal
+        // urutan datanya sama dengan normal/spec template
+        // ASTC. Cocokkan berurutan hanya pola sempit ini;
+        // pakaian/rambut nama beda tetap jalur lama.
+        val orderedTemplateTex: Map<Int, EmbeddedTex> =
+            if (template != null && parsed.drawableCount == 1 &&
+                template.parsed.drawableCount == 1 &&
+                parsed.embeddedTextures.size == 2 &&
+                template.parsed.embeddedTextures.size == 2 &&
+                parsed.embeddedTextures.all {
+                    TexFormat.fromCode(it.formatCode) ==
+                        TexFormat.DXT5 &&
+                        it.width >= 1024 && it.height >= 1024
+                } &&
+                template.parsed.embeddedTextures.all {
+                    TexFormat.fromCode(it.formatCode)?.isAstc == true
+                }
+            ) {
+                // v0.7.81: nama yang jelas perannya (helm
+                // Shark "Norm"/"Spec", urutan datanya spec
+                // dulu) dicocokkan menurut peran, bukan
+                // urutan data; nama terpotong Nexx tetap
+                // urutan data seperti sebelumnya.
+                fun texRole(name: String): String? {
+                    val lower = name.lowercase(Locale.US)
+                    return when {
+                        "norm" in lower -> "normal"
+                        "spec" in lower -> "spec"
+                        else -> null
+                    }
+                }
+                val incomingRoles = parsed.embeddedTextures
+                    .map { texRole(it.name) }
+                val targetByRole = template.parsed
+                    .embeddedTextures
+                    .mapNotNull { tex ->
+                        texRole(tex.name)?.let { it to tex }
+                    }.toMap()
+                if (incomingRoles.all { it != null } &&
+                    incomingRoles.toSet().size == 2 &&
+                    targetByRole.keys == incomingRoles.toSet()
+                ) {
+                    parsed.embeddedTextures.associate {
+                        it.offset to
+                            targetByRole.getValue(texRole(it.name)!!)
+                    }
+                } else {
+                    val incoming = parsed.embeddedTextures
+                        .sortedBy { it.dataOffset }
+                    val target = template.parsed.embeddedTextures
+                        .sortedBy { it.dataOffset }
+                    incoming.indices.associate {
+                        incoming[it].offset to target[it]
+                    }
+                }
+            } else {
+                emptyMap()
+            }
         for (tex in parsed.embeddedTextures) {
             val format = TexFormat.fromCode(tex.formatCode) ?: reject(
                 "Format tekstur tertanam .ydd (0x${tex.formatCode.toString(16)}) " +
@@ -2700,7 +3961,7 @@ internal object YddConvert {
             // tidak berubah.
             val templateTex = template?.texturesByName?.get(
                 tex.name.lowercase(Locale.US)
-            )
+            ) ?: orderedTemplateTex[tex.offset]
             if (templateTex == null) {
                 // v0.7.43: satu variabel untuk hoodie ESSENTIAL.
                 // Normal tertanam slot 0x400 pakaian stride-72
@@ -2907,7 +4168,12 @@ internal object YddConvert {
                 val levels = minOf(tex.levels, templateTex.levels)
                 val size = format.chainSize(tex.width, tex.height, levels)
                 texPlans.add(
-                    TexPlan(tex, pcData.copyOf(size.toInt()), templateTex)
+                    TexPlan(
+                        tex, pcData.copyOf(size.toInt()), templateTex,
+                        renameToTemplate =
+                            orderedTemplateTex[tex.offset] === templateTex &&
+                                templateTex.name != tex.name
+                    )
                 )
                 continue
             }
@@ -2963,7 +4229,14 @@ internal object YddConvert {
                     "Converted embedded .ydd texture '${tex.name}' is invalid."
                 )
             }
-            texPlans.add(TexPlan(tex, data, templateTex))
+            texPlans.add(
+                TexPlan(
+                    tex, data, templateTex,
+                    renameToTemplate =
+                        orderedTemplateTex[tex.offset] === templateTex &&
+                            templateTex.name != tex.name
+                )
+            )
         }
 
         // ---- Blok baru di slack ekor system segment ----
@@ -3013,6 +4286,37 @@ internal object YddConvert {
                 val gb = reserve(geomSize)
                 plan.newGeometryOff = gb.offset
                 geomBlocks[plan.offset] = gb
+                if (plan.expandProp52) {
+                    // Data titik hasil sejajar 64 seperti
+                    // contoh Android aman; blok reserve
+                    // sendiri tidak melintasi page 256 KiB.
+                    val pad = (64 - appendBase % 64) % 64
+                    if (pad > 0) reserve(pad)
+                    val dataBlock = reserve(plan.vertexCount * 64)
+                    plan.expandedDataOff = dataBlock.offset
+                    for (v in 0 until plan.vertexCount) {
+                        val src = plan.vertexDataOff + v * 52
+                        val dst = v * 64
+                        // Posisi, normal, Colour0 persis.
+                        sys.copyInto(
+                            dataBlock.bytes, dst, src, src + 28
+                        )
+                        // Colour1 +28..+31 tetap nol.
+                        // UV0 +28 PC -> +32 hasil.
+                        sys.copyInto(
+                            dataBlock.bytes, dst + 32,
+                            src + 28, src + 36
+                        )
+                        // UV1 hasil (1,0), mayoritas asli.
+                        dataBlock.bytes[dst + 42] = 0x80.toByte()
+                        dataBlock.bytes[dst + 43] = 0x3F
+                        // Tangent +36 PC -> +48 hasil.
+                        sys.copyInto(
+                            dataBlock.bytes, dst + 48,
+                            src + 36, src + 52
+                        )
+                    }
+                }
             }
         }
         for (mp in modelPlans) {
@@ -3051,7 +4355,7 @@ internal object YddConvert {
                     }
                 }
             }
-            if (plan.inserted > 0 ||
+            if (plan.inserted > 0 || plan.filledEmpty ||
                 plan.params.any { it.vectorBytes != null }
             ) {
                 val arrayBlock = reserve(plan.params.size * 0x10)
@@ -3062,6 +4366,27 @@ internal object YddConvert {
                 }
                 plan.newArrayOff = arrayBlock.offset
             }
+        }
+        // v0.7.66: string nama model prop mengikuti file
+        // asli (nama lama tidak cukup ruang untuk ditimpa,
+        // string berikutnya langsung sesudahnya).
+        if (propRenameName != null) {
+            val nameBytes = propRenameName
+                .toByteArray(Charsets.UTF_8) + byteArrayOf(0)
+            val nameBlock = reserve(nameBytes.size)
+            nameBytes.copyInto(nameBlock.bytes)
+            propNameBlockOff = nameBlock.offset
+        }
+        // v0.7.68: string nama tekstur tertanam prop
+        // mengikuti file asli (nama terpotong mod lebih
+        // pendek, tidak bisa ditimpa di tempat).
+        for (plan in texPlans) {
+            if (!plan.renameToTemplate) continue
+            val nameBytes = plan.templateTex!!.name
+                .toByteArray(Charsets.UTF_8) + byteArrayOf(0)
+            val nameBlock = reserve(nameBytes.size)
+            nameBytes.copyInto(nameBlock.bytes)
+            plan.renameNameBlockOff = nameBlock.offset
         }
         // v0.7.47: blok struct hasil pecah boleh melewati slack
         // ekor (mod ped utuh s_f_y_stripper: banyak model/chunk,
@@ -3123,7 +4448,7 @@ internal object YddConvert {
             structRanges.add(
                 Range(plan.ref.shaderOffset, plan.ref.shaderOffset + 0x30)
             )
-            if (plan.inserted > 0) {
+            if (plan.inserted > 0 || plan.filledEmpty) {
                 val arrayOff = sysPtr(r, plan.ref.shaderOffset, sys.size)
                 structRanges.add(
                     Range(arrayOff, arrayOff + plan.ref.types.size * 0x10)
@@ -3194,6 +4519,19 @@ internal object YddConvert {
             }
         }
         for (plan in geomPlans.values) {
+            if (plan.expandProp52) {
+                // Data titik lama dipindah ke blok hasil
+                // 64 byte; pointer asing ke rentang lama
+                // ditolak seperti data chunk.
+                addGuard(
+                    plan.vertexDataOff,
+                    plan.vertexDataOff + plan.vertexDataSize,
+                    setOf(
+                        plan.offset + 0x78, plan.vbOffset + 0x10,
+                        plan.vbOffset + 0x20
+                    )
+                )
+            }
             if (!plan.chunked) continue
             addGuard(
                 plan.vertexDataOff, plan.vertexDataOff + plan.vertexDataSize,
@@ -3251,7 +4589,7 @@ internal object YddConvert {
             }
         }
         for (plan in shaderPlans) {
-            if (plan.inserted > 0) {
+            if (plan.inserted > 0 || plan.filledEmpty) {
                 val arrayOff = sysPtr(r, plan.ref.shaderOffset, sys.size)
                 addGuard(
                     arrayOff, arrayOff + plan.ref.types.size * 0x10,
@@ -3530,7 +4868,13 @@ internal object YddConvert {
                 )
                 val gw = BinWriter(geom)
                 gw.u64(0x68, Rsc7.SYSTEM_BASE + plan.newGeometryOff + 0xa0)
-                gw.u64(0x78, Rsc7.SYSTEM_BASE + plan.vertexDataOff)
+                if (plan.expandProp52) {
+                    gw.u16(0x70, 64)
+                }
+                gw.u64(
+                    0x78,
+                    Rsc7.SYSTEM_BASE + plan.resultVertexDataOff
+                )
             }
         }
         for (mp in modelPlans) {
@@ -3546,6 +4890,11 @@ internal object YddConvert {
             // Area shader-index gcNew*8 byte di +0x30 tetap nol:
             // byte PC tidak disalin (feet geometry ke-3 sampah
             // 07..cdcd), index tiap geometry hasil = 0.
+            // v0.7.69: pengecualian prop dua geometry/dua
+            // shader tanpa skeleton (helm Nexx): index PC
+            // ditulis per slot 8 byte geometry hasil seperti
+            // file Android asli, chunk mewarisi index
+            // geometry asalnya.
             var resultIndex = 0
             val perResultBounds = mutableListOf<FloatArray>()
             val origBounds = (0 until boundsCount(gcOrig)).map { b ->
@@ -3556,6 +4905,9 @@ internal object YddConvert {
             mp.geoms.forEachIndexed { geomIndex, plan ->
                 if (plan.chunked) {
                     for (chunk in plan.chunks) {
+                        propShaderIndices?.getOrNull(geomIndex)?.let {
+                            bw.u16(0x30 + resultIndex * 8, it)
+                        }
                         bw.u64(
                             geomArrayRel + resultIndex * 8,
                             Rsc7.SYSTEM_BASE + chunk.geometryOff
@@ -3564,6 +4916,9 @@ internal object YddConvert {
                         resultIndex++
                     }
                 } else {
+                    propShaderIndices?.getOrNull(geomIndex)?.let {
+                        bw.u16(0x30 + resultIndex * 8, it)
+                    }
                     bw.u64(
                         geomArrayRel + resultIndex * 8,
                         Rsc7.SYSTEM_BASE + plan.newGeometryOff
@@ -3652,7 +5007,14 @@ internal object YddConvert {
             range.end > range.start &&
                 range.start / 262144 != (range.end - 1) / 262144
         val splitLayout = if (chunkDataWithin256k &&
-            pageSizesFromFlags(parts.systemFlags).any { it > 262144 } &&
+            // v0.7.81: system hasil perbesaran (helm Shark:
+            // system asli 144 KiB hampir penuh, blok baru
+            // melewati ekornya) juga memakai layout page
+            // <= 256 KiB walau page aslinya tidak raksasa;
+            // pemeriksaan lintasan di bawah tetap berlaku.
+            (pageSizesFromFlags(parts.systemFlags)
+                .any { it > 262144 } ||
+                grownSysSize > sys.size) &&
             liveDataRanges.none { crosses256k(it) } &&
             structRanges.none { crosses256k(it) } &&
             appended.none {
@@ -3765,8 +5127,9 @@ internal object YddConvert {
             } else {
                 resultDataRanges.add(
                     Range(
-                        plan.vertexDataOff,
-                        plan.vertexDataOff + plan.vertexDataSize
+                        plan.resultVertexDataOff,
+                        plan.resultVertexDataOff +
+                            plan.vertexCount * plan.resultStride
                     )
                 )
                 resultDataRanges.add(
@@ -3797,9 +5160,49 @@ internal object YddConvert {
                 nw.u64(off + 0x10, nr.u64(off + 0x20))
             }
         }
+        // v0.7.82: vertex buffer + declaration geometry
+        // prop 52 byte yang diperluas mengikuti pola
+        // asli Android 64 byte dan data hasil baru.
+        for (plan in geomPlans.values) {
+            if (!plan.expandProp52) continue
+            val ptr = Rsc7.SYSTEM_BASE + plan.expandedDataOff
+            nw.u64(plan.vbOffset + 0x08, 64L)
+            nw.u64(plan.vbOffset + 0x10, ptr)
+            nw.u64(plan.vbOffset + 0x20, ptr)
+            PROP_DECLARATION_64.copyInto(newSys, plan.declOffset)
+        }
         for (off in shaderGroups) {
             if (nr.u64(off + 0x48) == 0xcdcdcdcdcdcdcdcdUL.toLong()) {
                 nw.u64(off + 0x48, 0L)
+            }
+            // v0.7.83: angka ukuran kelompok bahan +0x30
+            // mengikuti pola asli Android berdasarkan
+            // jumlah bahan (satu bahan 8, dua bahan 11;
+            // 340/340 contoh asli, Nexx tampil 11,
+            // pakaian terbukti 8). File PC native Shark
+            // tertulis 4 sehingga modelnya tidak
+            // digambar tanpa crash. Hanya kelompok
+            // dengan jumlah/kapasitas bahan 1-2 dan
+            // array bahan sah yang ditulis; yang sudah
+            // benar tidak berubah byte-nya.
+            if (off + 0x38 <= newSys.size) {
+                val shaderCount = nr.u16(off + 0x18)
+                val shaderArray = optSysPtr(nr, off + 0x10, newSys.size)
+                if (shaderCount in 1..2 &&
+                    nr.u16(off + 0x1a) == shaderCount &&
+                    shaderArray != null &&
+                    shaderArray + shaderCount * 8 <= newSys.size &&
+                    (0 until shaderCount).all {
+                        optSysPtr(
+                            nr, shaderArray + it * 8, newSys.size
+                        ) != null
+                    }
+                ) {
+                    nw.u16(
+                        off + 0x30,
+                        if (shaderCount == 1) 8 else 11
+                    )
+                }
             }
         }
         // Pointer ke model/geometry lama -> blok Android baru.
@@ -3864,11 +5267,22 @@ internal object YddConvert {
                     )
                 )
             }
+            if (plan.expandProp52) {
+                // Sisa data titik PC 52 byte lama dinolkan
+                // agar tidak ada byte mirip pointer
+                // tertinggal di segment hasil.
+                zeroRanges.add(
+                    Range(
+                        plan.vertexDataOff,
+                        plan.vertexDataOff + plan.vertexDataSize
+                    )
+                )
+            }
         }
         for (off in orphanVb) zeroRanges.add(Range(off, off + 0x80))
         for (off in orphanIb) zeroRanges.add(Range(off, off + 0x60))
         for (plan in shaderPlans) {
-            if (plan.inserted > 0) {
+            if (plan.inserted > 0 || plan.filledEmpty) {
                 val arrayOff = sysPtr(r, plan.ref.shaderOffset, sys.size)
                 zeroRanges.add(
                     Range(arrayOff, arrayOff + plan.ref.types.size * 0x10)
@@ -3924,27 +5338,65 @@ internal object YddConvert {
                 nw.u16(shaderOff + 0x14, tReader.u16(tShaderOff + 0x14))
                 nw.u16(shaderOff + 0x16, tReader.u16(tShaderOff + 0x16))
             }
-            val groupOff = plan.ref.groupOffset
-            val pcGroupHash = nr.u64(groupOff + 0x58)
+            // v0.7.70: bahan kedua prop dua bahan yang file
+            // aslinya satu bahan: field struct shader
+            // +0x08..+0x2f (hash jenis, pasangan hash,
+            // jumlah parameter, field ukuran, byte jenis)
+            // disalin persis bahan template; pointer array
+            // parameter +0x00 dan isi parameter tetap
+            // milik mod. Jumlah parameter/tekstur hasil
+            // sama template karena susunan tipenya sama
+            // persis (gerbang rencana shader).
+            if (plan.adoptTemplateKind && template != null &&
+                plan.templateShader != null
+            ) {
+                val tSys = template.parsed.parts.system
+                val tShaderOff = plan.templateShader.shaderOffset
+                // v0.7.71: byte bucket alpha mod asli
+                // disimpan sebelum struct ditimpa template,
+                // lalu dikembalikan (lihat kepala file).
+                val alphaBucket = nr.u8(shaderOff + 0x11)
+                val alphaBucketMask = nr.u8(shaderOff + 0x20)
+                tSys.copyOfRange(tShaderOff + 0x08, tShaderOff + 0x30)
+                    .copyInto(newSys, shaderOff + 0x08)
+                nw.u8(shaderOff + 0x11, alphaBucket)
+                nw.u8(shaderOff + 0x20, alphaBucketMask)
+            }
+            // v0.7.61: hash shader hanya di shader+0x08.
+            // Menulis group+0x58 menimpa struct lain bila
+            // shader tidak inline di group+0x50 (helm Nexx:
+            // placeholder diffuse, crash Invalid fixup
+            // ptr=hash). Bila inline, shader+0x08 memang
+            // alamat yang sama, hasil lama tidak berubah.
+            val pcGroupHash = nr.u64(shaderOff + 0x08)
             val variant = SHADER_VARIANT_MAP[pcGroupHash]
             if (!plan.keepSimpleShader && template != null &&
                 plan.templateGroupHash != 0L &&
                 plan.templateGroupHash != pcGroupHash
             ) {
-                nw.u64(groupOff + 0x58, plan.templateGroupHash)
                 plan.templateShader?.let { tShader ->
                     val tReader = BinReader(template.parsed.parts.system)
                     nw.u64(shaderOff + 0x08, tReader.u64(tShader.shaderOffset + 0x08))
                     nw.u32(shaderOff + 0x18, tReader.u32(tShader.shaderOffset + 0x18))
                 }
             } else if (variant != null && !plan.pedUtuh &&
-                plan.ref.indexInGroup == 0
+                // v0.7.81: bahan yang jenisnya disamakan ke
+                // template (helm Shark bahan pertama) hash-nya
+                // wajib tetap persis template, bukan varian.
+                !plan.adoptTemplateKind &&
+                plan.ref.indexInGroup == 0 &&
+                // v0.7.61: hash template yang sudah sama
+                // dengan PC dipertahankan persis template
+                // (helm Nexx: template 0x34d90761, parameter
+                // template tanpa ENVEFF; varian ped+ENVEFF
+                // hanya untuk keepSimple/tanpa template yang
+                // parameternya memang disisipi 0x600).
+                (plan.keepSimpleShader || !plan.useTemplate)
             ) {
                 // Varian hash hanya shader pertama group;
                 // shader kedua hash-nya sendiri, dan pola ped
                 // utuh hash aslinya dipertahankan seperti
                 // file Android backup.
-                nw.u64(groupOff + 0x58, variant.first)
                 nw.u64(shaderOff + 0x08, variant.first)
                 nw.u32(shaderOff + 0x18, variant.second.toInt())
             }
@@ -3987,6 +5439,19 @@ internal object YddConvert {
             }
             template?.drawableField9a?.let { field9a ->
                 if (off + 0x9c <= newSys.size) nw.u16(off + 0x9a, field9a)
+            }
+            // v0.7.66: nama model prop + hash dictionary
+            // mengikuti file asli (satu drawable saja,
+            // gerbangnya di propRenameName).
+            if (propRenameName != null && propRenameHash != null &&
+                propNameBlockOff >= 0
+            ) {
+                nw.u64(off + 0xa8, Rsc7.SYSTEM_BASE + propNameBlockOff)
+                optSysPtr(nr, 0x20, newSys.size)?.let { hashOff ->
+                    if (hashOff + 4 <= newSys.size) {
+                        nw.u32(hashOff, propRenameHash)
+                    }
+                }
             }
             if (template?.drawableName?.endsWith(".#dd") == true) {
                 val nameOff = optSysPtr(nr, off + 0xa8, newSys.size)
@@ -4126,7 +5591,16 @@ internal object YddConvert {
             val texOff = plan.tex.offset
             nw.u64(texOff + 0x70, Rsc7.GRAPHICS_BASE + plan.newDataOffset)
             val templateTex = plan.templateTex
-            if (templateTex != null &&
+            if (plan.renameToTemplate && templateTex != null &&
+                plan.renameNameBlockOff >= 0
+            ) {
+                // v0.7.68: nama tertanam prop terpotong
+                // diganti nama template asli di slack ekor.
+                nw.u64(
+                    texOff + 0x28,
+                    Rsc7.SYSTEM_BASE + plan.renameNameBlockOff
+                )
+            } else if (templateTex != null &&
                 templateTex.name.length == plan.tex.name.length &&
                 templateTex.name != plan.tex.name
             ) {
@@ -4183,8 +5657,9 @@ internal object YddConvert {
         run {
             val renamed = texPlans.filter {
                 it.templateTex != null &&
-                    it.templateTex.name.length == it.tex.name.length &&
-                    it.templateTex.name != it.tex.name
+                    it.templateTex.name != it.tex.name &&
+                    (it.renameToTemplate ||
+                        it.templateTex.name.length == it.tex.name.length)
             }
             if (renamed.isNotEmpty()) {
                 for (sgOff in shaderGroups) {
@@ -4466,6 +5941,50 @@ internal object YddConvert {
                 }
             }
         }
+        // v0.7.66: nama model prop hasil wajib persis nama
+        // file asli dan hash dictionary-nya JOAAT nama itu.
+        if (propRenameName != null && propRenameHash != null) {
+            val checkDrawable = check.drawableOffsets.firstOrNull()
+            val checkNameOff = checkDrawable?.let {
+                optSysPtr(cr, it + 0xa8, check.parts.system.size)
+            }
+            val checkName = checkNameOff?.let {
+                try {
+                    cr.cString(it, check.parts.system.size)
+                } catch (_: Throwable) { null }
+            }
+            val checkHashOff = optSysPtr(cr, 0x20, check.parts.system.size)
+            if (check.drawableCount != 1 ||
+                checkName != propRenameName ||
+                checkHashOff == null ||
+                checkHashOff + 4 > check.parts.system.size ||
+                cr.u32(checkHashOff) != propRenameHash
+            ) {
+                invalid(
+                    "Nama model prop .ydd hasil konversi tidak " +
+                        "mengikuti file asli, replace dibatalkan.",
+                    "Converted prop .ydd model name does not " +
+                        "follow the original file, replace cancelled."
+                )
+            }
+        }
+        // v0.7.68: nama tekstur tertanam prop hasil wajib
+        // persis nama template asli (normal/spec).
+        run {
+            val wantNames = texPlans.filter { it.renameToTemplate }
+                .map { it.templateTex!!.name }
+            if (wantNames.isNotEmpty()) {
+                val gotNames = check.embeddedTextures.map { it.name }
+                if (!gotNames.containsAll(wantNames)) {
+                    invalid(
+                        "Nama tekstur tertanam .ydd hasil konversi " +
+                            "tidak mengikuti file asli, replace dibatalkan.",
+                        "Converted embedded .ydd texture names do not " +
+                            "follow the original file, replace cancelled."
+                    )
+                }
+            }
+        }
         val checkPagesInfoOff = optSysPtr(cr, 0x08, check.parts.system.size)
         if (check.isPc || check.models.size != parsed.models.size ||
             checkPagesInfoOff == null ||
@@ -4544,12 +6063,26 @@ internal object YddConvert {
                     )
                 }
             }
-            // Shader-index seluruhnya nol.
-            for (i in 0 until gcNew * 8) {
-                if (check.parts.system[model.offset + 0x30 + i] != 0.toByte()) {
+            // Shader-index per slot 8 byte: nol, kecuali prop
+            // dua geometry/dua shader v0.7.69 yang wajib
+            // mengikuti index PC mod aslinya (chunk mewarisi
+            // index geometry asalnya).
+            val expectedShaderIndices = mutableListOf<Int>()
+            mp.geoms.forEachIndexed { geomIndex, plan ->
+                val value = propShaderIndices?.getOrNull(geomIndex) ?: 0
+                repeat(plan.resultCount) {
+                    expectedShaderIndices.add(value)
+                }
+            }
+            for (i in 0 until gcNew) {
+                if (cr.u64(model.offset + 0x30 + i * 8) !=
+                    expectedShaderIndices[i].toLong()
+                ) {
                     invalid(
-                        "Shader-index .ydd hasil konversi tidak nol, replace dibatalkan.",
-                        "Converted .ydd shader index is not zero, replace cancelled."
+                        "Shader-index .ydd hasil konversi tidak " +
+                            "mengikuti file mod aslinya, replace dibatalkan.",
+                        "Converted .ydd shader index does not " +
+                            "follow the original mod file, replace cancelled."
                     )
                 }
             }
@@ -4630,7 +6163,7 @@ internal object YddConvert {
                 if (vbOff == null || ibOff == null ||
                     vbOff + 0x80 > check.parts.system.size ||
                     ibOff + 0x60 > check.parts.system.size ||
-                    cr.u64(vbOff + 0x08) != plan.stride.toLong() ||
+                    cr.u64(vbOff + 0x08) != plan.resultStride.toLong() ||
                     cr.u64(vbOff + 0x18) != vc.toLong() ||
                     cr.u64(ibOff + 0x08) != ic.toLong()
                 ) {
@@ -4653,7 +6186,7 @@ internal object YddConvert {
                 }
                 val vDataOff = (vDataPtr - Rsc7.SYSTEM_BASE).toInt()
                 val iDataOff = (iDataPtr - Rsc7.SYSTEM_BASE).toInt()
-                if (vDataOff + vc * plan.stride > check.parts.system.size ||
+                if (vDataOff + vc * plan.resultStride > check.parts.system.size ||
                     iDataOff + ic * 2 > check.parts.system.size
                 ) {
                     invalid(
@@ -4667,6 +6200,63 @@ internal object YddConvert {
                             "Index .ydd hasil konversi di luar jumlah vertex, replace dibatalkan.",
                             "Converted .ydd index outside vertex count, replace cancelled."
                         )
+                    }
+                }
+                if (plan.expandProp52) {
+                    // Hasil wajib declaration asli Android
+                    // 64 byte, stride geometry 64, dan tiap
+                    // titik persis sumbernya ditambah
+                    // Colour1 nol + UV1 (1,0).
+                    val declOff = optSysPtr(
+                        cr, vbOff + 0x30, check.parts.system.size
+                    )
+                    if (cr.u16(geomOff + 0x70) != 64 ||
+                        declOff == null ||
+                        declOff + PROP_DECLARATION_64.size >
+                        check.parts.system.size ||
+                        !PROP_DECLARATION_64.indices.all {
+                            check.parts.system[declOff + it] ==
+                                PROP_DECLARATION_64[it]
+                        }
+                    ) {
+                        invalid(
+                            "Declaration titik prop .ydd hasil konversi tidak valid, replace dibatalkan.",
+                            "Converted .ydd prop vertex declaration is invalid, replace cancelled."
+                        )
+                    }
+                    for (v in 0 until vc) {
+                        val src = plan.vertexDataOff + v * 52
+                        val dst = vDataOff + v * 64
+                        val same = (0 until 28).all {
+                            check.parts.system[dst + it] ==
+                                sys[src + it]
+                        } && (28 until 32).all {
+                            check.parts.system[dst + it] ==
+                                0.toByte()
+                        } && (0 until 8).all {
+                            check.parts.system[dst + 32 + it] ==
+                                sys[src + 28 + it]
+                        } && check.parts.system[dst + 40] ==
+                            0.toByte() &&
+                            check.parts.system[dst + 41] ==
+                            0.toByte() &&
+                            check.parts.system[dst + 42] ==
+                            0x80.toByte() &&
+                            check.parts.system[dst + 43] ==
+                            0x3F.toByte() &&
+                            (44 until 48).all {
+                                check.parts.system[dst + it] ==
+                                    0.toByte()
+                            } && (0 until 16).all {
+                            check.parts.system[dst + 48 + it] ==
+                                sys[src + 36 + it]
+                        }
+                        if (!same) {
+                            invalid(
+                                "Titik prop .ydd hasil perluasan tidak sama sumbernya, replace dibatalkan.",
+                                "Expanded .ydd prop vertex does not match its source, replace cancelled."
+                            )
+                        }
                     }
                 }
                 if (plan.knownLayout) {
@@ -4727,6 +6317,79 @@ internal object YddConvert {
                     invalid(
                         "Field ukuran shader .ydd hasil konversi tidak sama template, replace dibatalkan.",
                         "Converted .ydd shader size fields do not match template, replace cancelled."
+                    )
+                }
+            }
+            // v0.7.70/v0.7.71: bahan kedua wajib persis
+            // bahan template pada field struct +0x08..+0x2f
+            // kecuali byte bucket alpha mod asli
+            // +0x11/+0x20 yang dikembalikan, susunan tipe
+            // parameternya sama template, dan jumlah
+            // tekstur +0x27 sama template (helm Nexx 5);
+            // kalau tidak, replace dibatalkan.
+            if (plan.adoptTemplateKind && template != null &&
+                plan.templateShader != null
+            ) {
+                val tSys = template.parsed.parts.system
+                val tShaderOff = plan.templateShader.shaderOffset
+                val resultOff = mapOffset(plan.ref.shaderOffset)
+                val expectedStruct = tSys.copyOfRange(
+                    tShaderOff + 0x08, tShaderOff + 0x30
+                )
+                expectedStruct[0x11 - 0x08] =
+                    r.u8(plan.ref.shaderOffset + 0x11).toByte()
+                expectedStruct[0x20 - 0x08] =
+                    r.u8(plan.ref.shaderOffset + 0x20).toByte()
+                if (checkShader.types != plan.templateShader.types ||
+                    cr.u8(resultOff + 0x27) !=
+                    BinReader(tSys).u8(tShaderOff + 0x27) ||
+                    !check.parts.system.copyOfRange(
+                        resultOff + 0x08, resultOff + 0x30
+                    ).contentEquals(expectedStruct)
+                ) {
+                    invalid(
+                        "Jenis bahan kedua .ydd hasil konversi tidak sama template, replace dibatalkan.",
+                        "Converted .ydd second shader kind does not match template, replace cancelled."
+                    )
+                }
+            }
+            // v0.7.61: field +0x08 struct tekstur parameter
+            // shader dibaca game sebagai pointer (nol di
+            // file asli dan mod); hash shader yang tertulis
+            // ke sana crash Invalid fixup ptr=hash.
+            for ((pi, type) in checkShader.types.withIndex()) {
+                if (type and 0xFFL != 0L) continue
+                val value = checkShader.values[pi]
+                // v0.7.62: slot kosong yang diisi placeholder
+                // template wajib terisi di hasil.
+                if (plan.params[pi].placeholderName != null &&
+                    plan.params[pi].oldValue == 0L && value == 0L
+                ) {
+                    invalid(
+                        "Slot tekstur shader .ydd hasil konversi masih kosong, replace dibatalkan.",
+                        "Converted .ydd shader texture slot is still empty, replace cancelled."
+                    )
+                }
+                if (value == 0L) continue
+                val structOff = (value - Rsc7.SYSTEM_BASE).toInt()
+                if (structOff !in 0 until check.parts.system.size - 0x10) {
+                    invalid(
+                        "Struct tekstur shader .ydd hasil konversi di luar segment, replace dibatalkan.",
+                        "Converted .ydd shader texture struct outside segment, replace cancelled."
+                    )
+                }
+                val field8 = cr.u64(structOff + 0x08)
+                val field8Ok = field8 == 0L ||
+                    (field8 >= Rsc7.SYSTEM_BASE &&
+                        field8 < Rsc7.SYSTEM_BASE +
+                        check.parts.system.size) ||
+                    (field8 >= Rsc7.GRAPHICS_BASE &&
+                        field8 < Rsc7.GRAPHICS_BASE +
+                        check.parts.graphics.size)
+                if (!field8Ok) {
+                    invalid(
+                        "Field pointer struct tekstur shader .ydd hasil konversi rusak, replace dibatalkan.",
+                        "Converted .ydd shader texture struct pointer field is corrupt, replace cancelled."
                     )
                 }
             }
@@ -4795,6 +6458,36 @@ internal object YddConvert {
                 }
             }
             scan += 8
+        }
+        // v0.7.83: angka ukuran kelompok bahan hasil
+        // wajib pola asli Android (satu bahan 8, dua
+        // bahan 11); kalau tidak, replace dibatalkan.
+        for (off in shaderGroups) {
+            val mapped = mapOffset(off)
+            if (mapped + 0x38 > check.parts.system.size) continue
+            val shaderCount = cr.u16(mapped + 0x18)
+            val shaderArray = optSysPtr(
+                cr, mapped + 0x10, check.parts.system.size
+            )
+            if (shaderCount in 1..2 &&
+                cr.u16(mapped + 0x1a) == shaderCount &&
+                shaderArray != null &&
+                shaderArray + shaderCount * 8 <=
+                check.parts.system.size &&
+                (0 until shaderCount).all {
+                    optSysPtr(
+                        cr, shaderArray + it * 8,
+                        check.parts.system.size
+                    ) != null
+                } &&
+                cr.u16(mapped + 0x30) !=
+                if (shaderCount == 1) 8 else 11
+            ) {
+                invalid(
+                    "Angka ukuran kelompok bahan .ydd hasil konversi tidak valid, replace dibatalkan.",
+                    "Converted .ydd shader group size value is invalid, replace cancelled."
+                )
+            }
         }
         // Idempoten: hasil sudah Android, konversi ulang = null.
         val again = try {
