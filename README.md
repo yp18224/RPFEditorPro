@@ -5,8 +5,8 @@ Credit by : Yudha Pratama
 Aplikasi Android untuk mengedit file RPF GTA V (RPF7 Legacy NONE/OPEN)
 langsung dari HP, tanpa PC.
 
-**Unduh APK v0.7.58:**
-https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.58/RPFEditorPro-v0.7.58.apk
+**Unduh APK v0.7.85:**
+https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.85/RPFEditorPro-v0.7.85.apk
 
 ▶️ **YouTube: [RPF Editor Pro](https://www.youtube.com/@RPFEditorPro)**
 — tutorial pemasangan mod GTA V Android:
@@ -17,11 +17,15 @@ https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.58/RPFEditorPro-v
 - [Cara Ganti Livery Kendaraan GTA V Android](https://youtu.be/BEW7VSs2Lec)
 
 ☕ **Saweria: [Yudhapratama18224](https://saweria.co/Yudhapratama18224)**
-— dukung pengembangan RPF Editor Pro
+— dukung pengembangan RPF Editor Pro  
+
+Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android. Fitur penyempurnaan konversi untuk beberapa mod masih terus berjalan perbaikannya. Mohon dukungan kopi penyemangat link Saweria di atas terimakasih🫡
 
 ## Fitur
 
-- Buka file RPF besar di atas 400MB
+- Deteksi prop helm PC asli: prop helm PC native (pola seperti Shark) dikenali dan dipasang apa adanya, tanpa diubah menjadi .ydd. Kaca pada helm tertentu mungkin masih tampak hitam atau berkedip, perbaikannya masih terus berjalan
+- Background foto dan warna aksen tampilan aplikasi bisa diganti, dan pop up apa yang baru tampil setelah update
+   - Buka file RPF besar di atas 400MB
 - Replace, tambah, hapus, dan ekstrak file `.ydd`, `.ytd`, `.ymt`, `.yft`,
   termasuk di dalam nested RPF
 - Replace/tambah banyak file sekaligus dengan pencocokan nama otomatis
@@ -138,12 +142,10 @@ https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.58/RPFEditorPro-v
 
 ## Versi terakhir
 
-v0.7.58 — deteksi ped utuh diperluas. Skin ped utuh dengan
-model yang lebih sederhana sekarang juga otomatis terdeteksi dan
-file .ydd-nya dipasang apa adanya, tidak lagi dilewati atau
-ditolak konversi, walaupun pilihan konversi .ydd sedang ON.
-Pakaian dan rambut tetap dikonversi seperti biasa mengikuti
-pilihan konversi .ydd.
+v0.7.85 — deteksi prop helm PC asli, background foto, warna aksen, dan pop up apa yang baru. Prop helm PC native (pola seperti Shark) sekarang dikenali
+dan dipasang apa adanya, tanpa diubah menjadi .ydd.
+Kaca pada helm tertentu mungkin masih tampak hitam atau
+berkedip, perbaikannya masih terus berjalan.
 
 🧍 Panduan skin ped utuh:
 ➡️ Skin ped utuh tidak perlu konversi .ydd. Aplikasi otomatis mendeteksinya dan memasang file .ydd apa adanya, walaupun pilihan konversi .ydd sedang ON.
@@ -159,7 +161,7 @@ pilihan konversi .ydd.
 ➡️ Import file mod tanpa aktifkan konversi.
 ➡️ Jika mod gagal memuat/crash/terpotong gunakan file backup rpf yang belum di mod kemudian import mod dan aktifkan konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.58/RPFEditorPro-v0.7.58.apk
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.85/RPFEditorPro-v0.7.85.apk
 
 
 
