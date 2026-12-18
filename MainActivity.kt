@@ -3,6 +3,7 @@ package com.example.rpfeditor
 import android.app.AlertDialog
 import android.content.Context
 import android.content.DialogInterface
+import android.content.res.ColorStateList
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -14,6 +15,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -36,11 +38,14 @@ import android.widget.ProgressBar
 import android.widget.Switch
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.media.ExifInterface
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import java.io.File
 import java.io.ByteArrayOutputStream
@@ -75,6 +80,67 @@ import java.util.concurrent.Executors
 // tampil diwarnai ulang dari palet yang sama tanpa restart.
 internal object Theme {
     var light: Boolean = false
+
+    // v0.7.62: warna aksen bebas pilihan pengguna
+    // (bawaan ungu 124,58,237), tersimpan. Semua warna
+    // ungu palet di bawah dipetakan dari warna ini.
+    var accent: Int = Color.rgb(124, 58, 237)
+    val defaultAccent: Int = Color.rgb(124, 58, 237)
+
+    private fun blend(color: Int, other: Int, amount: Float): Int {
+        fun ch(a: Int, b: Int) = (a + (b - a) * amount).toInt()
+            .coerceIn(0, 255)
+        return Color.rgb(
+            ch(Color.red(color), Color.red(other)),
+            ch(Color.green(color), Color.green(other)),
+            ch(Color.blue(color), Color.blue(other))
+        )
+    }
+
+    /** Varian aksen: 0 aksen, 1 teks, 2 teks muda,
+     *  3 teks paling muda, 4 latar ikon, 5 kartu terpilih. */
+    fun accentVariant(kind: Int, base: Int, lightMode: Boolean): Int {
+        if (base == defaultAccent) {
+            return when (kind) {
+                0 -> base
+                1 -> if (lightMode) Color.rgb(109, 40, 217)
+                    else Color.rgb(167, 139, 250)
+                2 -> if (lightMode) Color.rgb(109, 40, 217)
+                    else Color.rgb(196, 181, 253)
+                3 -> if (lightMode) Color.rgb(76, 29, 149)
+                    else Color.rgb(221, 214, 254)
+                4 -> if (lightMode) Color.rgb(237, 233, 255)
+                    else Color.rgb(76, 29, 149)
+                else -> if (lightMode) Color.rgb(237, 233, 255)
+                    else Color.rgb(42, 36, 64)
+            }
+        }
+        return when (kind) {
+            0 -> base
+            1 -> if (lightMode) blend(base, Color.BLACK, 0.15f)
+                else blend(base, Color.WHITE, 0.35f)
+            2 -> if (lightMode) blend(base, Color.BLACK, 0.15f)
+                else blend(base, Color.WHITE, 0.55f)
+            3 -> if (lightMode) blend(base, Color.BLACK, 0.40f)
+                else blend(base, Color.WHITE, 0.75f)
+            4 -> if (lightMode) blend(base, Color.WHITE, 0.88f)
+                else blend(base, Color.BLACK, 0.40f)
+            else -> if (lightMode) blend(base, Color.WHITE, 0.88f)
+                else blend(Color.rgb(17, 19, 24), base, 0.30f)
+        }
+    }
+
+    fun accentVariant(kind: Int): Int =
+        accentVariant(kind, accent, light)
+
+    /** Teks di atas tombol aksen: putih atau gelap,
+     *  dipilih yang terbaca untuk warna aksen bebas. */
+    fun onAccent(base: Int = accent): Int {
+        val lum = (0.299 * Color.red(base) +
+            0.587 * Color.green(base) +
+            0.114 * Color.blue(base)) / 255.0
+        return if (lum > 0.62) Color.rgb(15, 23, 42) else Color.WHITE
+    }
 
     // pasangan (gelap -> terang)
     private val pairs = listOf(
@@ -114,6 +180,15 @@ internal object Theme {
 
     /** Warna palet: nilai gelap di kode, padanan terang bila aktif. */
     fun c(r: Int, g: Int, b: Int): Int {
+        // v0.7.62: warna ungu palet mengikuti aksen bebas.
+        when (Triple(r, g, b)) {
+            Triple(124, 58, 237) -> return accentVariant(0)
+            Triple(167, 139, 250) -> return accentVariant(1)
+            Triple(196, 181, 253) -> return accentVariant(2)
+            Triple(221, 214, 254) -> return accentVariant(3)
+            Triple(76, 29, 149) -> return accentVariant(4)
+            Triple(42, 36, 64) -> return accentVariant(5)
+        }
         if (!light) return Color.rgb(r, g, b)
         val hit = pairs.firstOrNull { it.first == Triple(r, g, b) }
         return if (hit != null) rgb(hit.second) else Color.rgb(r, g, b)
@@ -129,6 +204,12 @@ internal object Theme {
 
     /** Petakan warna yang sudah terpasang ke tema tujuan. */
     fun remap(color: Int, toLight: Boolean): Int {
+        // v0.7.62: varian aksen bebas ikut berganti tema.
+        for (kind in 0..5) {
+            if (color == accentVariant(kind, accent, !toLight)) {
+                return accentVariant(kind, accent, toLight)
+            }
+        }
         if (toLight && color == Color.WHITE) return Color.rgb(15, 23, 42)
         if (!toLight && color == Color.rgb(15, 23, 42)) return Color.WHITE
         for ((dark, lightC) in pairs) {
@@ -226,7 +307,30 @@ internal object Lang {
             "Edit mode: tap the text to edit / copy, pinch with two fingers to zoom",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.58" to "Version 0.7.58",
+        "Versi 0.7.85" to "Version 0.7.85",
+        "Versi 0.7.85 — lihat apa yang baru" to
+            "Version 0.7.85 — see what's new",
+        "✨ Apa yang baru di v0.7.85" to "✨ What's new in v0.7.85",
+        "• Pop up apa yang baru ini: muncul sekali saat pertama membuka versi terbaru, dan bisa dilihat lagi dengan menekan nomor versi di tampilan utama." to
+            "• This what's-new pop-up: it appears once when you first open a new version, and you can see it again by tapping the version number on the main screen.",
+        "• Background aplikasi bisa dipilih dari foto galeri, dan warna aksen bisa diubah bebas. Atur di Menu pilihan." to
+            "• The app background can be chosen from a gallery photo, and the accent color can be changed freely. Set them in Options.",
+        "• Penyempurnaan prop helm: mod helm PC native seperti Shark kini terdeteksi otomatis dan dipasang apa adanya tanpa konversi .ydd, karena terbukti tampil dan tidak crash apa adanya; tekstur .ytd tetap mengikuti pilihan konversinya. Mod helm karakter MP seperti Nexx tetap disesuaikan otomatis mengikuti slot topi karakter utama (Franklin, Michael, Trevor) saat konversi .ytd dan .ydd ON. Lapisan kaca helm tertentu mungkin masih tampil hitam dan berkedip; penyempurnaannya masih berlanjut." to
+            "• Helmet prop improvements: native PC helmet mods such as Shark are now detected automatically and installed as-is without .ydd conversion, because they are proven to appear and not crash as-is; .ytd textures still follow their own conversion choice. MP character helmet mods such as Nexx are still adjusted automatically to follow the main character's hat slot (Franklin, Michael, Trevor) when .ytd and .ydd conversion are ON. Some helmet visor layers may still appear black and flicker; improvements are ongoing.",
+        "• Varian warna tekstur tambahan yang namanya ambigu kini ditambahkan ke folder yang dibuka, tidak lagi dilewati." to
+            "• Extra texture color variants with ambiguous names are now added to the opened folder instead of being skipped.",
+        "⚠️ Selalu backup file RPF" to "⚠️ Always back up your RPF file",
+        "Sebelum import atau replace, salin dulu backup file RPF asli yang belum di-mod. Kalau mod gagal memuat atau crash, kembalikan backup itu lalu import lagi dengan konversi .ytd dan .ydd ON." to
+            "Before importing or replacing, copy a backup of the original unmodded RPF file first. If a mod fails to load or crashes, restore that backup and import again with .ytd and .ydd conversion ON.",
+        "📌 Panduan ON/OFF konversi .ytd dan .ydd:" to
+            "📌 .ytd and .ydd conversion ON/OFF guide:",
+        "➡️ Import file mod tanpa aktifkan konversi." to
+            "➡️ Import the mod file without enabling conversion.",
+        "➡️ Jika mod gagal memuat/crash/terpotong gunakan file backup rpf yang belum di mod kemudian import mod dan aktifkan konversi ytd dan yddnya." to
+            "➡️ If the mod fails to load/crashes/is cut off, use the unmodded rpf backup file, then import the mod and enable the ytd and ydd conversion.",
+        "☕ Dukung pengembangan aplikasi lewat Saweria:" to
+            "☕ Support the app's development via Saweria:",
+        "Buka Saweria" to "Open Saweria",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -258,6 +362,35 @@ internal object Lang {
         "Mode terang aktif, ketuk untuk tema gelap" to
             "Light mode on, tap for dark theme",
         "Logo RPF Editor Pro" to "RPF Editor Pro logo",
+        "Background aplikasi" to "App background",
+        "Pilih foto background dari galeri" to "Choose background photo from gallery",
+        "Hapus foto background" to "Remove background photo",
+        "Foto background aktif dari galeri" to "Gallery background photo is on",
+        "Belum ada foto background, memakai warna tema" to
+            "No background photo yet, using the theme color",
+        "Foto diberi lapisan tema agar tulisan tetap terbaca." to
+            "The photo gets a theme overlay so text stays readable.",
+        "Foto background terpasang." to "Background photo applied.",
+        "Foto background dihapus." to "Background photo removed.",
+        "Gagal memasang foto background" to "Failed to apply background photo",
+        "Warna aksen aplikasi" to "App accent color",
+        "Warna ungu bawaan bisa diganti bebas. Geser merah, hijau, biru lalu terapkan, atau pilih warna cepat di bawah." to
+            "The default purple can be changed freely. Slide red, green, blue then apply, or pick a quick color below.",
+        "Merah" to "Red",
+        "Hijau" to "Green",
+        "Biru" to "Blue",
+        "Contoh tombol aksen" to "Accent button preview",
+        "Terapkan warna aksen" to "Apply accent color",
+        "Kembalikan warna ungu bawaan" to "Restore default purple",
+        "Warna aksen diganti." to "Accent color changed.",
+        "Ungu" to "Purple",
+        "Biru tua" to "Blue",
+        "Toska" to "Teal",
+        "Hijau tua" to "Green",
+        "Kuning" to "Yellow",
+        "Oranye" to "Orange",
+        "Merah tua" to "Red",
+        "Pink" to "Pink",
         "Menu pilihan" to "Options",
         "Bersihkan cache" to "Clear cache",
         "Entry terenkripsi AES" to "AES-encrypted entries",
@@ -492,8 +625,8 @@ internal object Lang {
             "Enable it and save these changes now?",
         "Path tujuan di dalam RPF sudah terisi otomatis dari folder yang sedang dibuka. Folder tujuan baru akan dibuat otomatis. Tekan TAMBAHKAN untuk melanjutkan." to
             "The destination path inside the RPF is filled in automatically from the folder you are in. New destination folders are created automatically. Press ADD to continue.",
-        "Pencocokan berdasarkan nama file: nama sama di folder ini di-replace di sini, nama unik di folder lain di-replace di path aslinya, nama yang tidak ditemukan ditambahkan baru di folder ini, nama ambigu dilewati." to
-            "Matching is by file name: a matching name in this folder is replaced here, a unique name in another folder is replaced at its original path, names that are not found are added new in this folder, and ambiguous names are skipped.",
+        "Pencocokan berdasarkan nama file: nama sama di folder ini di-replace di sini, nama unik di folder lain di-replace di path aslinya, nama yang tidak ditemukan ditambahkan baru di folder ini, nama ambigu ditambahkan di folder yang sedang dibuka." to
+            "Matching is by file name: a matching name in this folder is replaced here, a unique name in another folder is replaced at its original path, and names that are not found or are ambiguous are added new in the folder currently open.",
         "Tekan TERAPKAN: semua perubahan disimpan dengan SATU kali auto rebuild untuk seluruh batch." to
             "Press APPLY: all changes are saved with ONE auto rebuild for the whole batch.",
         "Tekan TERAPKAN: semua perubahan disiapkan (DIUBAH/BARU), lalu tekan " to
@@ -1332,7 +1465,18 @@ internal fun planBatchMatch(
     }
     // b. Unik di seluruh level arsip -> replace di path aslinya.
     if (nameMatches.size == 1) return decideEntry(nameMatches[0])
-    // c. Beberapa tempat dan tidak ada di folder ini -> ambigu, lewati.
+    // c. v0.7.59: beberapa tempat, tidak ada di folder
+    // yang sedang dibuka, dan pengguna memang membuka
+    // folder tertentu (mis. player_one_p untuk helm
+    // Franklin, varian warna g/h hanya ada di folder
+    // freemode): tambah baru di folder yang dibuka,
+    // sama seperti nama yang tidak ditemukan sama
+    // sekali (varian i-l). Di akar arsip tetap ambigu.
+    if (currentFolder.isNotEmpty()) {
+        return BatchDecision(
+            "ADD", "$currentFolder/$fileName", null
+        )
+    }
     return BatchDecision(
         "SKIP", null,
         "$fileName dilewati: nama sama ditemukan di beberapa tempat (" +
@@ -1353,6 +1497,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var filterButton: TextView
     private var clothingFilter: ClothingFilter = ClothingFilter.ALL
     private var optionsDialog: AlertDialog? = null
+    // v0.7.62: background foto galeri + warna aksen bebas.
+    private lateinit var mainContainer: LinearLayout
+    private lateinit var backgroundImage: ImageView
+    private lateinit var backgroundOverlay: View
+    private var backgroundBitmap: Bitmap? = null
     private lateinit var themeToggleButton: TextView
     private lateinit var autoSwitch: Switch
     private lateinit var openButton: TextView
@@ -1436,7 +1585,10 @@ class MainActivity : ComponentActivity() {
         val foldersCreated: List<String> = emptyList(),
         // v0.7.54: ped utuh dipasang apa adanya walau
         // konversi .ydd ON (terbukti jalan di perangkat).
-        val fullPedAsIs: List<String> = emptyList()
+        val fullPedAsIs: List<String> = emptyList(),
+        // v0.7.84: prop PC native pola Shark dipasang
+        // apa adanya walau konversi .ydd ON.
+        val nativePropAsIs: List<String> = emptyList()
     )
     private var pendingImportResult: ImportResult? = null
     private var stagedAdditions = linkedMapOf<String, File>()
@@ -1655,6 +1807,13 @@ class MainActivity : ComponentActivity() {
             if (uri != null) importAesKey(uri)
         }
 
+    // v0.7.65: pemilih foto galeri bawaan Android (bukan
+    // pemilih file), khusus gambar, untuk background aplikasi.
+    private val chooseBackgroundPhoto =
+        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) importBackgroundPhoto(uri)
+        }
+
     private fun aesKeyFile(): File = File(filesDir, "rpf-aes-key.bin")
 
     private fun loadAesKey() {
@@ -1703,6 +1862,9 @@ class MainActivity : ComponentActivity() {
         // v0.7.26: tema tersimpan (gelap bawaan / terang).
         Theme.light = getSharedPreferences("rpf_editor", MODE_PRIVATE)
             .getBoolean("theme_light", false)
+        // v0.7.62: warna aksen bebas tersimpan.
+        Theme.accent = getSharedPreferences("rpf_editor", MODE_PRIVATE)
+            .getInt("accent_color", Theme.defaultAccent)
         // v0.7.16: bersihkan sisa file sementara sesi sebelumnya
         // (ekstrak nested besar, staged, rebuild gagal) agar cache
         // tidak membengkak. Pemulihan terbaru <24 jam dipertahankan.
@@ -1757,6 +1919,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(14), dp(12), dp(14), dp(10))
             setBackgroundColor(Theme.c(17, 19, 24))
         }
+        mainContainer = main
 
         // Header bertumpuk (perbaikan v14): judul + credit selebar
         // layar agar tidak terpotong chip bahasa di layar sempit /
@@ -1876,13 +2039,18 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.58"
+            text = "0.7.85"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
             background = roundedBg(Theme.c(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.7.58"
+            // v0.7.84 permintaan Yudha: nomor versi bisa ditekan
+            // untuk melihat lagi pop up apa yang baru.
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Versi 0.7.85 — lihat apa yang baru"
+            setOnClickListener { showWhatsNewDialog() }
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
@@ -2421,8 +2589,25 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { toast("Proses berjalan, tunggu sampai selesai…") }
         }
 
+        // v0.7.62: foto background galeri di lapisan paling
+        // belakang + lapisan tema tembus pandang di atasnya
+        // agar tulisan tetap terbaca; kartu tetap solid.
+        backgroundImage = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+            contentDescription = "Background aplikasi"
+        }
+        backgroundOverlay = View(this).apply {
+            visibility = View.GONE
+        }
         val root = FrameLayout(this).apply {
             setBackgroundColor(Theme.c(17, 19, 24))
+            addView(backgroundImage, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+            addView(backgroundOverlay, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
             addView(main, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             ))
@@ -2454,10 +2639,15 @@ class MainActivity : ComponentActivity() {
             insets
         }
         setContentView(root)
+        applyBackgroundTheme()
+        applyAccentTints(window.decorView)
         root.requestApplyInsets()
         renderEntries()
         renderActions()
-        showPreviousCrashIfAny()
+        // Pop up apa yang baru hanya sekali per versi; bila dialog
+        // crash diagnostik sedang tampil, tunda ke pembukaan
+        // berikutnya agar tidak bertumpuk dan tidak terlewat.
+        if (!showPreviousCrashIfAny()) maybeShowWhatsNew()
     }
 
     private fun describeError(prefix: String, e: Throwable): String {
@@ -2505,10 +2695,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun showPreviousCrashIfAny() {
+    private fun showPreviousCrashIfAny(): Boolean {
         try {
             val f = crashLogFile()
-            if (!f.isFile || f.length() == 0L) return
+            if (!f.isFile || f.length() == 0L) return false
             val text = f.readText().take(2000)
             darkAlertBuilder()
                 .setTitle("Crash terakhir (diagnostik v11)")
@@ -2516,9 +2706,89 @@ class MainActivity : ComponentActivity() {
                 .setPositiveButton("TUTUP", null)
                 .setOnDismissListener { try { f.delete() } catch (_: Throwable) {} }
                 .create().showDark()
+            return true
         } catch (_: Throwable) {
             // Log diagnostik tidak boleh menggagalkan launch.
+            return false
         }
+    }
+
+    /**
+     * v0.7.84 permintaan Yudha: pop up apa yang baru muncul sekali
+     * saat pertama membuka versi terbaru. Versi terakhir yang sudah
+     * dilihat disimpan; membuka aplikasi lagi di versi yang sama
+     * tidak memunculkannya lagi. Isi pop up bisa dilihat lagi
+     * kapan pun dengan menekan nomor versi di tampilan utama.
+     */
+    private fun maybeShowWhatsNew() {
+        val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
+        if (prefs.getString("whats_new_seen_version", null) == "0.7.85") return
+        prefs.edit().putString("whats_new_seen_version", "0.7.85").apply()
+        showWhatsNewDialog()
+    }
+
+    private fun showWhatsNewDialog() {
+        fun bodyText(text: String, bold: Boolean = false) =
+            TrTextView(this).apply {
+                this.text = text
+                textSize = 14f
+                if (bold) typeface = Typeface.DEFAULT_BOLD
+                setTextColor(
+                    if (bold) Theme.text() else Theme.c(203, 213, 225)
+                )
+                setPadding(0, dp(4), 0, dp(4))
+            }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(bodyText(
+                "• Pop up apa yang baru ini: muncul sekali saat pertama membuka versi terbaru, dan bisa dilihat lagi dengan menekan nomor versi di tampilan utama."
+            ))
+            addView(bodyText(
+                "• Background aplikasi bisa dipilih dari foto galeri, dan warna aksen bisa diubah bebas. Atur di Menu pilihan."
+            ))
+            addView(bodyText(
+                "• Penyempurnaan prop helm: mod helm PC native seperti Shark kini terdeteksi otomatis dan dipasang apa adanya tanpa konversi .ydd, karena terbukti tampil dan tidak crash apa adanya; tekstur .ytd tetap mengikuti pilihan konversinya. Mod helm karakter MP seperti Nexx tetap disesuaikan otomatis mengikuti slot topi karakter utama (Franklin, Michael, Trevor) saat konversi .ytd dan .ydd ON. Lapisan kaca helm tertentu mungkin masih tampil hitam dan berkedip; penyempurnaannya masih berlanjut."
+            ))
+            addView(bodyText(
+                "• Varian warna tekstur tambahan yang namanya ambigu kini ditambahkan ke folder yang dibuka, tidak lagi dilewati."
+            ))
+            addView(bodyText("⚠️ Selalu backup file RPF", bold = true))
+            addView(bodyText(
+                "Sebelum import atau replace, salin dulu backup file RPF asli yang belum di-mod. Kalau mod gagal memuat atau crash, kembalikan backup itu lalu import lagi dengan konversi .ytd dan .ydd ON."
+            ))
+            addView(bodyText(
+                "📌 Panduan ON/OFF konversi .ytd dan .ydd:", bold = true
+            ))
+            addView(bodyText(
+                "➡️ Import file mod tanpa aktifkan konversi."
+            ))
+            addView(bodyText(
+                "➡️ Jika mod gagal memuat/crash/terpotong gunakan file backup rpf yang belum di mod kemudian import mod dan aktifkan konversi ytd dan yddnya."
+            ))
+            addView(bodyText(
+                "☕ Dukung pengembangan aplikasi lewat Saweria:", bold = true
+            ))
+            addView(TrTextView(this@MainActivity).apply {
+                text = "https://saweria.co/Yudhapratama18224"
+                textSize = 14f
+                setTextColor(Theme.c(167, 139, 250))
+                paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
+                setPadding(0, dp(4), 0, dp(8))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Buka Saweria"
+                setOnClickListener {
+                    openLink("https://saweria.co/Yudhapratama18224")
+                }
+            })
+        }
+        val scroll = ScrollView(this).apply { addView(content) }
+        darkAlertBuilder()
+            .setTitle("✨ Apa yang baru di v0.7.85")
+            .setView(scroll)
+            .setPositiveButton("TUTUP", null)
+            .create().showDark()
     }
 
     private fun dp(value: Int): Int =
@@ -2558,13 +2828,13 @@ class MainActivity : ComponentActivity() {
             if (!Lang.en) Theme.c(124, 58, 237) else Theme.c(35, 39, 51), 999
         )
         langIdChip.setTextColor(
-            if (!Lang.en) Color.WHITE else Theme.c(203, 213, 225)
+            if (!Lang.en) Theme.onAccent() else Theme.c(203, 213, 225)
         )
         langEnChip.background = roundedBg(
             if (Lang.en) Theme.c(124, 58, 237) else Theme.c(35, 39, 51), 999
         )
         langEnChip.setTextColor(
-            if (Lang.en) Color.WHITE else Theme.c(203, 213, 225)
+            if (Lang.en) Theme.onAccent() else Theme.c(203, 213, 225)
         )
     }
 
@@ -2621,7 +2891,7 @@ class MainActivity : ComponentActivity() {
         text = label
         textSize = 15f
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(if (accent) Color.WHITE else Theme.c(226, 232, 240))
+        setTextColor(if (accent) Theme.onAccent() else Theme.c(226, 232, 240))
         gravity = Gravity.CENTER
         includeFontPadding = true
         minimumHeight = dp(52)
@@ -2641,7 +2911,7 @@ class MainActivity : ComponentActivity() {
         text = label
         textSize = 12.5f
         if (accent) typeface = Typeface.DEFAULT_BOLD
-        setTextColor(if (accent) Color.WHITE else Theme.c(203, 213, 225))
+        setTextColor(if (accent) Theme.onAccent() else Theme.c(203, 213, 225))
         gravity = Gravity.CENTER
         maxLines = 1
         minHeight = dp(48)
@@ -2942,7 +3212,8 @@ class MainActivity : ComponentActivity() {
         val originalName: String,
         val targetPath: String,
         var convertedYtd: Boolean = false,
-        var fullPedAsIs: Boolean = false
+        var fullPedAsIs: Boolean = false,
+        var nativePropAsIs: Boolean = false
     )
 
     private fun cleanFileName(raw: String): String {
@@ -3009,6 +3280,9 @@ class MainActivity : ComponentActivity() {
                 PreviewVerdict.PED_AS_IS ->
                     "Ped utuh terdeteksi — dipasang apa adanya, " +
                         "konversi .ydd dilewati"
+                PreviewVerdict.PROP_AS_IS ->
+                    "Prop PC asli terdeteksi — dipasang apa " +
+                        "adanya, konversi .ydd dilewati"
                 PreviewVerdict.NOT_YTD -> "Tidak perlu konversi"
             }
             return "$head\nKesimpulan: $conclusion"
@@ -3176,6 +3450,7 @@ class MainActivity : ComponentActivity() {
         applySystemBarTheme()
         recolorTree(window.decorView, light)
         optionsDialog?.window?.decorView?.let { recolorTree(it, light) }
+        applyBackgroundTheme()
         if (::entriesContainer.isInitialized) renderEntries()
         if (::actionContainer.isInitialized) renderActions()
         refreshLangChips()
@@ -3221,6 +3496,245 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // ===== Background foto galeri + warna aksen bebas (v0.7.62) =====
+    // Permintaan Yudha: background aplikasi bisa dari foto
+    // galeri dan warna ungu aksen bisa diganti bebas.
+    // Pilihan di Menu pilihan, tersimpan, langsung berlaku.
+
+    private fun backgroundPhotoFile(): File =
+        File(filesDir, "theme-background.jpg")
+
+    private fun hasBackgroundPhoto(): Boolean =
+        backgroundPhotoFile().isFile &&
+            getSharedPreferences("rpf_editor", MODE_PRIVATE)
+                .getBoolean("background_photo", false)
+
+    /** Pasang/lepas foto background. Foto di lapisan belakang,
+     *  lapisan tema tembus pandang di atasnya, wadah utama
+     *  transparan; kartu dan tombol tetap solid terbaca. */
+    private fun applyBackgroundTheme() {
+        if (!::backgroundImage.isInitialized) return
+        val active = hasBackgroundPhoto()
+        if (active && backgroundBitmap == null) {
+            backgroundBitmap = try {
+                BitmapFactory.decodeFile(backgroundPhotoFile().absolutePath)
+            } catch (_: Throwable) { null }
+        }
+        if (active && backgroundBitmap != null) {
+            backgroundImage.setImageBitmap(backgroundBitmap)
+            backgroundImage.visibility = View.VISIBLE
+            backgroundOverlay.visibility = View.VISIBLE
+            backgroundOverlay.setBackgroundColor(
+                if (Theme.light) Color.argb(196, 245, 247, 250)
+                else Color.argb(178, 17, 19, 24)
+            )
+            mainContainer.setBackgroundColor(Color.TRANSPARENT)
+            if (::editorContainer.isInitialized) {
+                editorContainer.setBackgroundColor(Color.TRANSPARENT)
+            }
+            if (::ytdContainer.isInitialized) {
+                ytdContainer.setBackgroundColor(Color.TRANSPARENT)
+            }
+        } else {
+            backgroundImage.visibility = View.GONE
+            backgroundImage.setImageBitmap(null)
+            backgroundOverlay.visibility = View.GONE
+            mainContainer.setBackgroundColor(Theme.c(17, 19, 24))
+            if (::editorContainer.isInitialized) {
+                editorContainer.setBackgroundColor(Theme.c(17, 19, 24))
+            }
+            if (::ytdContainer.isInitialized) {
+                ytdContainer.setBackgroundColor(Theme.c(17, 19, 24))
+            }
+        }
+    }
+
+    /** Salin foto galeri ke penyimpanan aplikasi (diperkecil
+     *  maks 1600px, putaran EXIF diikuti) agar tetap terpasang
+     *  sesudah aplikasi dibuka lagi tanpa izin galeri. */
+    private fun importBackgroundPhoto(uri: Uri) {
+        worker.execute {
+            try {
+                val bounds = BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
+                }
+                // decodeStream dengan inJustDecodeBounds memang
+                // mengembalikan null; yang dibaca bounds-nya.
+                // v0.7.62 keliru menganggap null itu gagal buka,
+                // jadi semua foto ditolak.
+                val boundsInput = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Foto tidak dapat dibuka.")
+                boundsInput.use {
+                    BitmapFactory.decodeStream(it, null, bounds)
+                }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    throw IllegalStateException("Foto tidak dapat dibaca.")
+                }
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= 1600 ||
+                    bounds.outHeight / (sample * 2) >= 1600
+                ) sample *= 2
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                }
+                val photoInput = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Foto tidak dapat dibuka.")
+                var bitmap = photoInput.use {
+                    BitmapFactory.decodeStream(it, null, opts)
+                } ?: throw IllegalStateException("Foto tidak dapat dibaca.")
+                val rotation = try {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        when (ExifInterface(input).getAttributeInt(
+                            ExifInterface.TAG_ORIENTATION,
+                            ExifInterface.ORIENTATION_NORMAL
+                        )) {
+                            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                            else -> 0f
+                        }
+                    } ?: 0f
+                } catch (_: Throwable) { 0f }
+                if (rotation != 0f) {
+                    val matrix = Matrix().apply { postRotate(rotation) }
+                    bitmap = Bitmap.createBitmap(
+                        bitmap, 0, 0, bitmap.width, bitmap.height,
+                        matrix, true
+                    )
+                }
+                backgroundPhotoFile().outputStream().use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                }
+                getSharedPreferences("rpf_editor", MODE_PRIVATE).edit()
+                    .putBoolean("background_photo", true).apply()
+                runOnUiThread {
+                    backgroundBitmap = bitmap
+                    applyBackgroundTheme()
+                    toast("Foto background terpasang.")
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    toast(describeError("Gagal memasang foto background", e))
+                }
+            }
+        }
+    }
+
+    private fun removeBackgroundPhoto() {
+        try { backgroundPhotoFile().delete() } catch (_: Throwable) { }
+        getSharedPreferences("rpf_editor", MODE_PRIVATE).edit()
+            .putBoolean("background_photo", false).apply()
+        backgroundBitmap = null
+        applyBackgroundTheme()
+        toast("Foto background dihapus.")
+    }
+
+    /** Tint saklar, progress, dan slider mengikuti aksen. */
+    private fun applyAccentTints(view: View) {
+        when (view) {
+            is Switch -> {
+                val states = arrayOf(
+                    intArrayOf(android.R.attr.state_checked),
+                    intArrayOf()
+                )
+                view.thumbTintList = ColorStateList(
+                    states,
+                    intArrayOf(Theme.accent, Theme.c(154, 163, 178))
+                )
+                view.trackTintList = ColorStateList(
+                    states,
+                    intArrayOf(
+                        Theme.accentVariant(1), Theme.c(38, 44, 58)
+                    )
+                )
+            }
+            is ProgressBar -> {
+                view.progressTintList =
+                    ColorStateList.valueOf(Theme.accent)
+                view.indeterminateTintList =
+                    ColorStateList.valueOf(Theme.accent)
+            }
+            is SeekBar -> {
+                view.progressTintList =
+                    ColorStateList.valueOf(Theme.accent)
+                view.thumbTintList =
+                    ColorStateList.valueOf(Theme.accent)
+            }
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                applyAccentTints(view.getChildAt(i))
+            }
+        }
+    }
+
+    /** Warnai ulang pohon view dari aksen lama ke aksen baru. */
+    private fun recolorAccentTree(view: View, oldAccent: Int) {
+        // Chip warna cepat mempertahankan warnanya sendiri.
+        if (view.tag == "accent-preset") return
+        var onAccent = false
+        fun mapped(color: Int): Int {
+            for (kind in 0..5) {
+                if (color == Theme.accentVariant(
+                        kind, oldAccent, Theme.light
+                    )
+                ) {
+                    return Theme.accentVariant(kind)
+                }
+            }
+            return color
+        }
+        when (val bg = view.background) {
+            is android.graphics.drawable.ColorDrawable -> {
+                val newColor = mapped(bg.color)
+                if (newColor != bg.color) view.setBackgroundColor(newColor)
+                onAccent = newColor == Theme.accent
+            }
+            is GradientDrawable -> {
+                val current = try {
+                    bg.color?.defaultColor
+                } catch (_: Throwable) { null }
+                if (current != null) {
+                    val newColor = mapped(current)
+                    if (newColor != current) bg.setColor(newColor)
+                    onAccent = newColor == Theme.accent
+                }
+            }
+        }
+        if (view is TextView) {
+            if (onAccent) {
+                view.setTextColor(Theme.onAccent())
+            } else {
+                view.setTextColor(mapped(view.currentTextColor))
+                view.setHintTextColor(mapped(view.currentHintTextColor))
+            }
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                recolorAccentTree(view.getChildAt(i), oldAccent)
+            }
+        }
+    }
+
+    /** Ganti warna aksen langsung tanpa restart, tersimpan. */
+    private fun setAccentColor(color: Int) {
+        val old = Theme.accent
+        if (old == color) return
+        Theme.accent = color
+        getSharedPreferences("rpf_editor", MODE_PRIVATE).edit()
+            .putInt("accent_color", color).apply()
+        recolorAccentTree(window.decorView, old)
+        optionsDialog?.window?.decorView?.let {
+            recolorAccentTree(it, old)
+        }
+        applyAccentTints(window.decorView)
+        optionsDialog?.window?.decorView?.let { applyAccentTints(it) }
+        refreshLangChips()
+        if (::entriesContainer.isInitialized) renderEntries()
+        if (::actionContainer.isInitialized) renderActions()
+        toast("Warna aksen diganti.")
+    }
+
     private fun showOptionsDialog() {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -3253,14 +3767,14 @@ class MainActivity : ComponentActivity() {
                 else Theme.c(35, 39, 51), 999
             )
             darkChip.setTextColor(
-                if (!Theme.light) Color.WHITE else Theme.c(203, 213, 225)
+                if (!Theme.light) Theme.onAccent() else Theme.c(203, 213, 225)
             )
             lightChip.background = roundedBg(
                 if (Theme.light) Theme.c(124, 58, 237)
                 else Theme.c(35, 39, 51), 999
             )
             lightChip.setTextColor(
-                if (Theme.light) Color.WHITE else Theme.c(203, 213, 225)
+                if (Theme.light) Theme.onAccent() else Theme.c(203, 213, 225)
             )
             themeStatus.text =
                 if (Theme.light) "Tema terang aktif" else "Tema gelap aktif"
@@ -3284,6 +3798,214 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(12) })
+        // Background foto galeri (v0.7.62): bebas berkreasi,
+        // foto diberi lapisan tema agar tulisan terbaca.
+        container.addView(TrTextView(this).apply {
+            text = "Background aplikasi"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+            setPadding(0, dp(4), 0, dp(2))
+        })
+        val backgroundStatus = TrTextView(this).apply {
+            text = if (hasBackgroundPhoto())
+                "Foto background aktif dari galeri"
+            else "Belum ada foto background, memakai warna tema"
+            textSize = 12f
+            setTextColor(Theme.c(139, 148, 167))
+        }
+        container.addView(backgroundStatus)
+        container.addView(TrTextView(this).apply {
+            text = "Foto diberi lapisan tema agar tulisan tetap terbaca."
+            textSize = 12f
+            setTextColor(Theme.c(139, 148, 167))
+            setPadding(0, dp(2), 0, dp(6))
+        })
+        lateinit var removeBackgroundButton: TextView
+        container.addView(makeButton(
+            "Pilih foto background dari galeri", accent = true
+        ) {
+            optionsDialog?.dismiss()
+            chooseBackgroundPhoto.launch(
+                PickVisualMediaRequest(
+                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                )
+            )
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        removeBackgroundButton = makeButton(
+            "Hapus foto background", accent = false
+        ) {
+            removeBackgroundPhoto()
+            backgroundStatus.text =
+                "Belum ada foto background, memakai warna tema"
+            removeBackgroundButton.visibility = View.GONE
+        }
+        removeBackgroundButton.visibility =
+            if (hasBackgroundPhoto()) View.VISIBLE else View.GONE
+        container.addView(removeBackgroundButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+        // Warna aksen bebas (v0.7.62): geser merah/hijau/biru
+        // atau pilih warna cepat; semua berlabel teks.
+        container.addView(TrTextView(this).apply {
+            text = "Warna aksen aplikasi"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+            setPadding(0, dp(16), 0, dp(2))
+        })
+        container.addView(TrTextView(this).apply {
+            text = "Warna ungu bawaan bisa diganti bebas. Geser merah, hijau, biru lalu terapkan, atau pilih warna cepat di bawah."
+            textSize = 12f
+            setTextColor(Theme.c(139, 148, 167))
+            setPadding(0, 0, 0, dp(6))
+        })
+        var accentR = Color.red(Theme.accent)
+        var accentG = Color.green(Theme.accent)
+        var accentB = Color.blue(Theme.accent)
+        val accentPreview = makeButton("Contoh tombol aksen", accent = true) { }
+        fun refreshAccentPreview() {
+            val color = Color.rgb(accentR, accentG, accentB)
+            accentPreview.background = roundedBg(color, 14)
+            accentPreview.setTextColor(Theme.onAccent(color))
+        }
+        fun accentSlider(
+            label: String, initial: Int, onChange: (Int) -> Unit
+        ): LinearLayout {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val name = TrTextView(this).apply {
+                text = label
+                textSize = 13f
+                setTextColor(Theme.text())
+            }
+            row.addView(name, LinearLayout.LayoutParams(
+                dp(52), ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            val value = TrTextView(this).apply {
+                text = initial.toString()
+                textSize = 13f
+                gravity = Gravity.END
+                setTextColor(Theme.c(139, 148, 167))
+            }
+            val slider = SeekBar(this).apply {
+                max = 255
+                progress = initial
+                contentDescription = label
+                minHeight = dp(48)
+                setOnSeekBarChangeListener(
+                    object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(
+                            bar: SeekBar?, progress: Int, fromUser: Boolean
+                        ) {
+                            value.text = progress.toString()
+                            onChange(progress)
+                            refreshAccentPreview()
+                        }
+                        override fun onStartTrackingTouch(bar: SeekBar?) { }
+                        override fun onStopTrackingTouch(bar: SeekBar?) { }
+                    }
+                )
+            }
+            row.addView(slider, LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ))
+            row.addView(value, LinearLayout.LayoutParams(
+                dp(40), ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            return row
+        }
+        lateinit var sliderR: LinearLayout
+        lateinit var sliderG: LinearLayout
+        lateinit var sliderB: LinearLayout
+        fun syncAccentSliders() {
+            // Bangun ulang baris slider agar posisi mengikuti
+            // warna yang dipilih dari warna cepat / bawaan.
+            val parent = sliderR.parent as? LinearLayout ?: return
+            val index = parent.indexOfChild(sliderR)
+            parent.removeView(sliderR)
+            parent.removeView(sliderG)
+            parent.removeView(sliderB)
+            sliderR = accentSlider("Merah", accentR) { accentR = it }
+            sliderG = accentSlider("Hijau", accentG) { accentG = it }
+            sliderB = accentSlider("Biru", accentB) { accentB = it }
+            parent.addView(sliderB, index)
+            parent.addView(sliderG, index)
+            parent.addView(sliderR, index)
+            applyAccentTints(parent)
+            refreshAccentPreview()
+        }
+        sliderR = accentSlider("Merah", accentR) { accentR = it }
+        sliderG = accentSlider("Hijau", accentG) { accentG = it }
+        sliderB = accentSlider("Biru", accentB) { accentB = it }
+        container.addView(sliderR)
+        container.addView(sliderG)
+        container.addView(sliderB)
+        refreshAccentPreview()
+        container.addView(accentPreview, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
+        container.addView(makeButton("Terapkan warna aksen", accent = true) {
+            setAccentColor(Color.rgb(accentR, accentG, accentB))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+        val accentPresets = listOf(
+            "Ungu" to Color.rgb(124, 58, 237),
+            "Biru tua" to Color.rgb(37, 99, 235),
+            "Toska" to Color.rgb(13, 148, 136),
+            "Hijau tua" to Color.rgb(22, 163, 74),
+            "Kuning" to Color.rgb(234, 179, 8),
+            "Oranye" to Color.rgb(234, 88, 12),
+            "Merah tua" to Color.rgb(220, 38, 38),
+            "Pink" to Color.rgb(219, 39, 119)
+        )
+        for (rowPresets in accentPresets.chunked(4)) {
+            val presetRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(8), 0, 0)
+            }
+            for ((label, color) in rowPresets) {
+                val chip = makeChip(label, accent = false) {
+                    accentR = Color.red(color)
+                    accentG = Color.green(color)
+                    accentB = Color.blue(color)
+                    setAccentColor(color)
+                    syncAccentSliders()
+                }.apply {
+                    tag = "accent-preset"
+                    background = roundedBg(color, 999)
+                    setTextColor(Theme.onAccent(color))
+                    textSize = 12f
+                    setPadding(dp(6), dp(8), dp(6), dp(8))
+                }
+                presetRow.addView(chip, LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { marginEnd = dp(6) })
+            }
+            container.addView(presetRow)
+        }
+        container.addView(makeButton(
+            "Kembalikan warna ungu bawaan", accent = false
+        ) {
+            accentR = Color.red(Theme.defaultAccent)
+            accentG = Color.green(Theme.defaultAccent)
+            accentB = Color.blue(Theme.defaultAccent)
+            setAccentColor(Theme.defaultAccent)
+            syncAccentSliders()
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8); bottomMargin = dp(12) })
         // Auto rebuild.
         autoSwitch = Switch(this).apply {
             isChecked = autoRebuildEnabled
@@ -3438,6 +4160,7 @@ class MainActivity : ComponentActivity() {
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(8) })
+        applyAccentTints(container)
         optionsDialog = darkAlertBuilder()
             .setTitle("Menu pilihan")
             .setView(ScrollView(this).apply { addView(container) })
@@ -3488,6 +4211,7 @@ class MainActivity : ComponentActivity() {
             minHeight = dp(48)
             setOnCheckedChangeListener { _, checked -> onToggle(checked) }
         })
+        applyAccentTints(row)
         return row
     }
 
@@ -3637,6 +4361,18 @@ class MainActivity : ComponentActivity() {
                             "File masuk: model .ydd PC ped utuh → Tujuan: $targetBrief",
                         PreviewVerdict.PED_AS_IS, PreviewKind.YDD
                     )
+                // v0.7.84: prop PC native pola Shark
+                // dipasang apa adanya walau konversi .ydd
+                // ON, sama seperti hasil import.
+                info.isPc && incomingBytes != null &&
+                    YddConvert.isNativePcPropAsIs(
+                        incomingBytes, targetBytes
+                    ) ->
+                    ReplacePreview(
+                        "$originalName\n" +
+                            "File masuk: model .ydd PC asli → Tujuan: $targetBrief",
+                        PreviewVerdict.PROP_AS_IS, PreviewKind.YDD
+                    )
                 info.isPc -> ReplacePreview(
                     "$originalName\n" +
                         "File masuk: model .ydd PC → Tujuan: $targetBrief",
@@ -3730,6 +4466,8 @@ class MainActivity : ComponentActivity() {
                     added = emptyList(),
                     skipped = emptyList(),
                     fullPedAsIs = if (converted.fullPedAsIs)
+                        listOf(entry.name) else emptyList(),
+                    nativePropAsIs = if (converted.nativePropAsIs)
                         listOf(entry.name) else emptyList()
                 )
                 val needAutoSave = presentImportResult(result)
@@ -3753,7 +4491,8 @@ class MainActivity : ComponentActivity() {
     private data class ConvertOutcome(
         val file: File,
         val converted: Boolean,
-        val fullPedAsIs: Boolean = false
+        val fullPedAsIs: Boolean = false,
+        val nativePropAsIs: Boolean = false
     )
 
     private fun convertYtdIfNeeded(
@@ -3799,6 +4538,20 @@ class MainActivity : ComponentActivity() {
             // tetap mengikuti pilihannya sendiri.
             if (YddConvert.isFullPed(incomingBytes, originalBytes)) {
                 return ConvertOutcome(file, false, fullPedAsIs = true)
+            }
+            // v0.7.84: prop PC native pola Shark terdeteksi
+            // kuat dipasang byte-per-byte apa adanya walau
+            // konversi .ydd ON (terbukti tampil tanpa
+            // konversi; hasil konversi tidak tampil).
+            // Per file: Nexx/pakaian/rambut tetap
+            // dikonversi, .ytd tetap pilihannya sendiri.
+            if (YddConvert.isNativePcPropAsIs(
+                    incomingBytes, originalBytes
+                )
+            ) {
+                return ConvertOutcome(
+                    file, false, nativePropAsIs = true
+                )
             }
             val result = YddConvert.convertIfNeeded(incomingBytes, originalBytes)
                 ?: return ConvertOutcome(file, false)
@@ -3901,6 +4654,13 @@ class MainActivity : ComponentActivity() {
                 append(group(
                     "🧍 Ped utuh dipasang apa adanya",
                     result.fullPedAsIs
+                ))
+            }
+            if (result.nativePropAsIs.isNotEmpty()) {
+                append("\n\n")
+                append(group(
+                    "🪖 Prop PC asli dipasang apa adanya",
+                    result.nativePropAsIs
                 ))
             }
             append("\n\n")
@@ -4183,6 +4943,8 @@ class MainActivity : ComponentActivity() {
                             candidate.file = converted.file
                             candidate.convertedYtd = converted.converted
                             candidate.fullPedAsIs = converted.fullPedAsIs
+                            candidate.nativePropAsIs =
+                                converted.nativePropAsIs
                             kept.add(candidate)
                         } catch (e: Throwable) {
                             candidate.file.delete()
@@ -4284,6 +5046,9 @@ class MainActivity : ComponentActivity() {
             fullPedAsIs = appliedValues
                 .filter { it.candidate.fullPedAsIs }
                 .map { it.candidate.originalName },
+            nativePropAsIs = appliedValues
+                .filter { it.candidate.nativePropAsIs }
+                .map { it.candidate.originalName },
             replaced = appliedValues.filter { it.isReplace }
                 .map { it.candidate.originalName },
             added = appliedValues.filter { !it.isReplace }
@@ -4310,6 +5075,7 @@ class MainActivity : ComponentActivity() {
         val note: String?,
         var convertedYtd: Boolean = false,
         var fullPedAsIs: Boolean = false,
+        var nativePropAsIs: Boolean = false,
         val preview: ReplacePreview? = null,
         val needsConversion: Boolean = false
     )
@@ -4536,6 +5302,7 @@ class MainActivity : ComponentActivity() {
                     item.file = converted.file
                     item.convertedYtd = converted.converted
                     item.fullPedAsIs = converted.fullPedAsIs
+                    item.nativePropAsIs = converted.nativePropAsIs
                     finalPlan.add(item)
                 } catch (e: Throwable) {
                     item.file.delete()
@@ -4566,6 +5333,7 @@ class MainActivity : ComponentActivity() {
         val addedNames = mutableListOf<String>()
         val convertedNames = mutableListOf<String>()
         val fullPedNames = mutableListOf<String>()
+        val nativePropNames = mutableListOf<String>()
         val finalSkipped = skipped.toMutableList()
         for (item in plan) {
             // Nama file tidak boleh bentrok dengan folder baru staged.
@@ -4599,6 +5367,9 @@ class MainActivity : ComponentActivity() {
             }
             if (item.convertedYtd) convertedNames.add(item.originalName)
             if (item.fullPedAsIs) fullPedNames.add(item.originalName)
+            if (item.nativePropAsIs) {
+                nativePropNames.add(item.originalName)
+            }
         }
         val needAutoSave = presentImportResult(
             ImportResult(
@@ -4606,7 +5377,8 @@ class MainActivity : ComponentActivity() {
                 replaced = replacedNames,
                 added = addedNames,
                 skipped = finalSkipped,
-                fullPedAsIs = fullPedNames
+                fullPedAsIs = fullPedNames,
+                nativePropAsIs = nativePropNames
             )
         )
         renderEntries()
@@ -4627,7 +5399,8 @@ class MainActivity : ComponentActivity() {
         val targetPath: String,
         val isReplace: Boolean,
         val convertedYtd: Boolean = false,
-        val fullPedAsIs: Boolean = false
+        val fullPedAsIs: Boolean = false,
+        val nativePropAsIs: Boolean = false
     )
 
     private data class FolderImportPlan(
@@ -4857,7 +5630,9 @@ class MainActivity : ComponentActivity() {
                                         targetPath = canonical,
                                         isReplace = existing != null,
                                         convertedYtd = converted.converted,
-                                        fullPedAsIs = converted.fullPedAsIs
+                                        fullPedAsIs = converted.fullPedAsIs,
+                                        nativePropAsIs =
+                                            converted.nativePropAsIs
                                     )
                                 } catch (e: Throwable) {
                                     staged?.delete()
@@ -5008,6 +5783,7 @@ class MainActivity : ComponentActivity() {
         val addedNames = mutableListOf<String>()
         val convertedNames = mutableListOf<String>()
         val fullPedNames = mutableListOf<String>()
+        val nativePropNames = mutableListOf<String>()
         val finalSkipped = plan.skipped.toMutableList()
         for (item in plan.items) {
             if (stagedNewFolders.any { it.equals(item.targetPath, ignoreCase = true) }) {
@@ -5036,6 +5812,9 @@ class MainActivity : ComponentActivity() {
             }
             if (item.convertedYtd) convertedNames.add(item.targetPath)
             if (item.fullPedAsIs) fullPedNames.add(item.targetPath)
+            if (item.nativePropAsIs) {
+                nativePropNames.add(item.targetPath)
+            }
         }
         val needAutoSave = presentImportResult(
             ImportResult(
@@ -5044,7 +5823,8 @@ class MainActivity : ComponentActivity() {
                 added = addedNames,
                 skipped = finalSkipped,
                 foldersCreated = foldersCreatedNames,
-                fullPedAsIs = fullPedNames
+                fullPedAsIs = fullPedNames,
+                nativePropAsIs = nativePropNames
             )
         )
         renderEntries()
@@ -5265,7 +6045,7 @@ class MainActivity : ComponentActivity() {
                 text = if (selected) "◉" else "○"
                 textSize = 18f
                 setTextColor(
-                    if (selected) Color.WHITE else Theme.c(167, 139, 250)
+                    if (selected) Theme.onAccent() else Theme.c(167, 139, 250)
                 )
                 setPadding(0, 0, dp(10), 0)
             })
@@ -6044,7 +6824,7 @@ class MainActivity : ComponentActivity() {
         editorModeButton.contentDescription =
             if (free) "✏️ Edit / salin teks" else "👁 Lihat bebas"
         editorModeButton.setTextColor(
-            if (free) Color.WHITE else Theme.c(226, 232, 240)
+            if (free) Theme.onAccent() else Theme.c(226, 232, 240)
         )
         editorModeButton.background = roundedBg(
             if (free) Theme.c(124, 58, 237) else Theme.c(35, 39, 51), 14

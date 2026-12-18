@@ -3695,6 +3695,7 @@ internal enum class PreviewVerdict {
     CANNOT_CONVERT,        // BC7 / depth>1 / >256MB / tidak terbaca / tanpa target asli
     ALREADY_ANDROID,       // sudah format Android
     PED_AS_IS,             // v0.7.54: ped utuh, dipasang apa adanya
+    PROP_AS_IS,            // v0.7.84: prop PC native pola Shark, apa adanya
     NOT_YTD                // bukan .ytd
 }
 
