@@ -226,7 +226,7 @@ internal object Lang {
             "Edit mode: tap the text to edit / copy, pinch with two fingers to zoom",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.56" to "Version 0.7.56",
+        "Versi 0.7.58" to "Version 0.7.58",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -1876,13 +1876,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.56"
+            text = "0.7.58"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
             background = roundedBg(Theme.c(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.7.56"
+            contentDescription = "Versi 0.7.58"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
