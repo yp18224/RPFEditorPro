@@ -23,7 +23,7 @@ jobs:
           test -f RPFEditorPro/app/build.gradle.kts
           test -f RPFEditorPro/settings.gradle.kts
 
-      - name: Apply latest v0.7.54 source
+      - name: Apply latest v0.7.56 source
         run: |
           # MainActivity.kt dan modul-modul di root adalah sumber terbaru.
           # Ini memastikan cloud build memakai source yang sama dengan
@@ -47,6 +47,10 @@ jobs:
           cp res/mipmap-anydpi-v26/ic_launcher.xml res/mipmap-anydpi-v26/ic_launcher_round.xml RPFEditorPro/app/src/main/res/mipmap-anydpi-v26/
           cp res/drawable/ic_launcher_foreground.xml RPFEditorPro/app/src/main/res/drawable/
           cp res/values/ic_launcher_background.xml RPFEditorPro/app/src/main/res/values/
+          test -f res/drawable-nodpi/logo_header.jpg.b64
+          mkdir -p RPFEditorPro/app/src/main/res/drawable-nodpi
+          base64 -d res/drawable-nodpi/logo_header.jpg.b64 > RPFEditorPro/app/src/main/res/drawable-nodpi/logo_header.jpg
+          test -s RPFEditorPro/app/src/main/res/drawable-nodpi/logo_header.jpg
           grep -q 'AUTO REBUILD' RPFEditorPro/app/src/main/java/com/example/rpfeditor/MainActivity.kt
           grep -q 'systemFlags' RPFEditorPro/app/src/main/java/com/example/rpfeditor/Rpf7Archive.kt
           grep -q 'ensureDir' RPFEditorPro/app/src/main/java/com/example/rpfeditor/Rpf7Writer.kt
@@ -63,14 +67,14 @@ jobs:
             test -f RPFEditorPro/app/src/main/java/com/example/rpfeditor/Ydd.kt
           fi
 
-      - name: Set app version to 0.7.54 (versionCode 79)
+      - name: Set app version to 0.7.56 (versionCode 81)
         run: |
           # Versi di ZIP 0.5.2 adalah versi lama. Tetapkan versi final
           # langsung pada hasil build agar About dan Android settings sama.
-          sed -i -E 's/versionCode = [0-9]+/versionCode = 79/' RPFEditorPro/app/build.gradle.kts
-          sed -i -E 's/versionName = "[^"]*"/versionName = "0.7.54"/' RPFEditorPro/app/build.gradle.kts
-          grep -q 'versionCode = 79' RPFEditorPro/app/build.gradle.kts
-          grep -q 'versionName = "0.7.54"' RPFEditorPro/app/build.gradle.kts
+          sed -i -E 's/versionCode = [0-9]+/versionCode = 81/' RPFEditorPro/app/build.gradle.kts
+          sed -i -E 's/versionName = "[^"]*"/versionName = "0.7.56"/' RPFEditorPro/app/build.gradle.kts
+          grep -q 'versionCode = 81' RPFEditorPro/app/build.gradle.kts
+          grep -q 'versionName = "0.7.56"' RPFEditorPro/app/build.gradle.kts
 
       - name: Align Java and Kotlin JVM targets
         run: |
