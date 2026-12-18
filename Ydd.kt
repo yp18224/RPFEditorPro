@@ -2,7 +2,37 @@ package com.example.rpfeditor
 
 import java.util.Locale
 
-// ===== Konversi model .ydd PC -> Android (v0.7.54) =====
+// ===== Konversi model .ydd PC -> Android (v0.7.58) =====
+// v0.7.58: uji perangkat v0.7.57, stripper_01/02 model
+// lain (Honoka/Mai, masing-masing 2 drawable, skeleton
+// tubuh lengkap 104 tulang, dua field jumlah tulang
+// sama) masih dilewati konverter. Bedah file masuk
+// membuktikan deteksi isi lolos; satu-satunya cabang
+// penolak yang tersisa adalah syarat file tujuan:
+// tujuan tidak terbaca (inspect null, mis. header
+// tersamar/versi beda) dihitung 0 drawable lalu deteksi
+// dibatalkan, sama seperti tujuan satu drawable.
+// Perbaikan: tujuan tidak terbaca tidak lagi membatalkan
+// deteksi ped utuh yang kuat. Tujuan satu drawable
+// tetap diblokir kecuali file aslinya sendiri punya
+// skeleton tubuh lengkap (slot ped satu drawable);
+// slot pakaian skeletonnya tidak lengkap tetap
+// mengikuti ON/OFF lama. Belum terbukti di perangkat;
+// ini APK uji.
+// v0.7.57: ped utuh Mai Shiranui (a_f_y_topless_01 diganti
+// nama jadi s_f_y_stripper_02) dilewati konverter: geometry
+// besar vertex/index 65532 layout tidak dikenal. Bedah file:
+// ped utuh PC hanya 2 drawable (syarat lama >= 4 tidak
+// terpenuhi), tetapi skeleton tubuh lengkap 104 tulang,
+// dua field jumlah tulang sama (104/104), semua nama wajib
+// pelvis/spine/head/upperarm/hand/thigh/foot ada. Pakaian/
+// rambut PC pembanding selalu 1 drawable dan skeletonnya
+// tidak lengkap (maksimal 6/7 nama wajib, Kappa 83 tulang
+// tanpa head); aksesori _p 3 drawable tanpa skeleton.
+// Perbaikan: syarat drawable ped utuh diturunkan >= 2,
+// skeleton tubuh lengkap tetap wajib, tujuan satu drawable
+// tetap membuat deteksi meragukan. Belum terbukti di
+// perangkat; ini APK uji.
 // v0.7.54: uji perangkat membuktikan file ped utuh PC
 // (s_f_y_stripper 7 drawable, skeleton 128 tulang) jalan
 // apa adanya dengan konversi .ydd OFF dan tampil utuh,
@@ -584,28 +614,50 @@ internal object YddConvert {
 
     /**
      * v0.7.54: deteksi ped utuh dari isi file, bukan nama.
-     * Kuat bila .ydd PC terbaca, drawable >= 4, ada skeleton
+     * v0.7.57: drawable >= 2 (ped utuh Mai Shiranui hanya
+     * 2 drawable); pakaian/rambut 1 drawable tetap di luar.
+     * Kuat bila .ydd PC terbaca, drawable >= 2, ada skeleton
      * tubuh lengkap (pelvis, spine, head, arms, hands, legs,
      * feet), jumlah tulang besar, dan dua field jumlah
-     * tulang skeleton (+0x1a dan +0x5e) sama. Bila file asli
-     * tujuan tersedia, ia juga harus multi-drawable; tujuan
-     * satu drawable (slot pakaian) membuat deteksi meragukan
-     * dan perilaku ON/OFF lama yang dipakai. Pakaian/rambut
-     * satu drawable tidak pernah masuk deteksi ini.
+     * tulang skeleton (+0x1a dan +0x5e) sama. v0.7.58:
+     * file asli tujuan multi-drawable atau tidak terbaca
+     * tidak membatalkan deteksi; tujuan satu drawable
+     * hanya boleh bila aslinya berskeleton tubuh lengkap,
+     * slot pakaian (skeleton tidak lengkap) membuat
+     * deteksi meragukan dan perilaku ON/OFF lama yang
+     * dipakai. Pakaian/rambut satu drawable tidak pernah
+     * masuk deteksi ini.
      */
     fun isFullPed(
         incomingBytes: ByteArray,
         originalBytes: ByteArray?
     ): Boolean = try {
         val parsed = parse(incomingBytes)
-        if (!parsed.isPc || parsed.drawableCount < 4) {
-            false
-        } else if (originalBytes != null &&
-            (inspect(originalBytes)?.drawableCount ?: 0) <= 1
+        if (!parsed.isPc || parsed.drawableCount < 2 ||
+            !fullBodySkeleton(parsed)
         ) {
             false
+        } else if (originalBytes == null) {
+            true
         } else {
-            fullBodySkeleton(parsed)
+            // v0.7.58: tujuan yang tidak terbaca (inspect
+            // null) bukan bukti slot pakaian, jadi tidak
+            // membatalkan deteksi kuat di atas. Tujuan
+            // multi-drawable jelas slot ped. Tujuan satu
+            // drawable hanya boleh bila file aslinya
+            // sendiri berskeleton tubuh lengkap (slot ped
+            // satu drawable); slot pakaian skeletonnya
+            // tidak lengkap dan tetap diblokir.
+            val originalInfo = inspect(originalBytes)
+            when {
+                originalInfo == null -> true
+                originalInfo.drawableCount > 1 -> true
+                else -> try {
+                    fullBodySkeleton(parse(originalBytes))
+                } catch (_: Throwable) {
+                    false
+                }
+            }
         }
     } catch (_: Throwable) {
         false
@@ -623,7 +675,14 @@ internal object YddConvert {
                 optSysPtr(r, drawableOff + 0x18, sys.size)
             } catch (_: Throwable) { null } ?: continue
             if (sk + 0x70 > sys.size) continue
-            if (r.u64(sk) != 0x1200585fL) continue
+            // Skeleton PC vtable-nya 0x1200585f; skeleton
+            // Android asli vtable-nya alamat 0x140xxxxxx
+            // (beda per build). Keduanya diterima agar
+            // file tujuan asli bisa dinilai skeletonnya.
+            val skVtable = r.u64(sk)
+            if (skVtable != 0x1200585fL &&
+                skVtable !in 0x140000000L until 0x141000000L
+            ) continue
             val bones = r.u8(sk + 0x1a)
             if (bones < 64) continue
             if (r.u16(sk + 0x5e) != bones) continue
