@@ -5,8 +5,8 @@ Credit by : Yudha Pratama
 Aplikasi Android untuk mengedit file RPF GTA V (RPF7 Legacy NONE/OPEN)
 langsung dari HP, tanpa PC.
 
-**Unduh APK v0.7.54:**
-https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.54/RPFEditorPro-v0.7.54.apk
+**Unduh APK v0.7.56:**
+https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.56/RPFEditorPro-v0.7.56.apk
 
 ▶️ **YouTube: [RPF Editor Pro](https://www.youtube.com/@RPFEditorPro)**
 — tutorial pemasangan mod GTA V Android:
@@ -91,6 +91,20 @@ https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.54/RPFEditorPro-v
 - Pratinjau sebelum replace tunggal dan batch: perbandingan format
   file masuk dan tujuan, dengan kesimpulan harus dikonversi atau
   tidak perlu konversi, plus pilihan konversi ON/OFF langsung di dialognya
+- Mod ped utuh terdeteksi otomatis dan dipasang apa adanya, jadi
+  tidak crash lagi walaupun konversi .ydd ON. Konversi .ytd tetap
+  berjalan seperti biasa, dan pakaian serta rambut tetap
+  dikonversi
+- Editor XML bisa cubit dua jari untuk zoom in dan zoom out teksnya,
+  ukuran teks pilihan tersimpan, dan mulai di mode lihat bebas:
+  geser satu jari untuk bergerak tanpa garis kursor muncul, ketuk
+  tombol Edit / salin teks untuk edit dan menyalin, lalu tombol
+  Lihat bebas untuk kembali menggeser tampilan
+- Logo di sebelah kiri tulisan RPF Editor Pro sama persis foto
+  profil YouTube
+- Di Menu pilihan bagian kunci AES ada keterangan abaikan jika
+  tidak memiliki kunci, aplikasi tetap berjalan, dan tombol
+  Lepaskan kunci AES kalau kunci sudah terimpor
 
 ## Cara pakai
 
@@ -121,17 +135,23 @@ https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.54/RPFEditorPro-v
 
 ## Versi terakhir
 
-v0.7.54 — mod ped utuh terdeteksi otomatis dan dipasang apa
-adanya, jadi tidak crash lagi walaupun konversi .ydd ON. Konversi
-.ytd tetap berjalan seperti biasa, dan pakaian serta rambut tetap
-dikonversi. Logo kubus tampil di kiri tulisan RPF Editor Pro,
-tombol tema hanya simbol bulan/matahari, dan tampilan atas lebih
-ringkas supaya bagian isi file lebih jelas.
+v0.7.56 — editor XML sekarang bisa cubit dua jari untuk zoom in
+dan zoom out teksnya, ukuran teks pilihan tersimpan, jadi
+menyalin baris seperti dlclist.xml lebih mudah. Editor XML mulai
+di mode lihat bebas, geser satu jari untuk bergerak tanpa garis
+kursor muncul. Ketuk tombol Edit / salin teks untuk edit dan
+menyalin, lalu tombol Lihat bebas untuk kembali menggeser
+tampilan. Logo di sebelah kiri tulisan RPF Editor Pro sekarang
+sama persis foto profil YouTube. Di Menu pilihan bagian kunci
+AES ada keterangan abaikan jika tidak memiliki kunci, aplikasi
+tetap berjalan, dan tombol Lepaskan kunci AES kalau kunci sudah
+terimpor.
 
 Panduan ON/OFF konversi `.ytd` dan `.ydd`: Import file mod tanpa
 aktifkan konversi. Jika mod gagal memuat/crash/terpotong gunakan
 file backup rpf yang belum di mod kemudian import mod dan aktifkan
 konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.54/RPFEditorPro-v0.7.54.apk
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.56/RPFEditorPro-v0.7.56.apk
+
 
