@@ -22,9 +22,13 @@ import android.text.TextUtils
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import android.util.TypedValue
 import android.view.View
 import android.util.Xml
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.HorizontalScrollView
@@ -213,9 +217,16 @@ internal object Lang {
         "Cari teks di XML…" to "Search text in XML…",
         "Cari teks di editor XML" to "Search text in the XML editor",
         "Isi file XML" to "XML file contents",
+        "Cubit dua jari untuk zoom teks" to "Pinch with two fingers to zoom the text",
+        "✏️ Edit / salin teks" to "✏️ Edit / copy text",
+        "👁 Lihat bebas" to "👁 Free view",
+        "Mode lihat bebas: geser satu jari untuk bergerak, cubit dua jari untuk zoom" to
+            "Free view mode: drag with one finger to move, pinch with two fingers to zoom",
+        "Mode edit: ketuk teks untuk edit / salin, cubit dua jari untuk zoom" to
+            "Edit mode: tap the text to edit / copy, pinch with two fingers to zoom",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.54" to "Version 0.7.54",
+        "Versi 0.7.56" to "Version 0.7.56",
         "Pilih arsip RPF7 NONE/OPEN untuk mulai. Buat cadangan sebelum mengedit." to
             "Choose a NONE/OPEN RPF7 archive to start. Make a backup before editing.",
         "DIHAPUS" to "DELETED",
@@ -251,6 +262,16 @@ internal object Lang {
         "Bersihkan cache" to "Clear cache",
         "Entry terenkripsi AES" to "AES-encrypted entries",
         "Impor kunci AES RPF" to "Import RPF AES key",
+        "Lepaskan kunci AES" to "Remove AES key",
+        "Lepaskan kunci AES?" to "Remove the AES key?",
+        "Kunci AES yang tersimpan di aplikasi akan dihapus. Entry terenkripsi AES tidak bisa dibuka lagi sampai kunci diimpor kembali. Aplikasi tetap berjalan." to
+            "The AES key stored in the app will be deleted. AES-encrypted entries cannot be opened again until the key is imported again. The app still works.",
+        "LEPASKAN" to "REMOVE",
+        "BATAL" to "CANCEL",
+        "Kunci AES dilepas. Aplikasi tetap berjalan." to
+            "AES key removed. The app still works.",
+        "Abaikan jika tidak memiliki kunci, aplikasi tetap berjalan." to
+            "Ignore this if you do not have a key, the app still works.",
         "Kunci AES sudah diimpor. Entry terenkripsi AES bisa dibuka, diekstrak, dan diedit." to
             "AES key imported. AES-encrypted entries can be opened, extracted, and edited.",
         "Kunci AES belum diimpor. Entry terenkripsi hanya bisa dibuka bila datanya sudah plaintext. Impor kunci dari instalasimu sendiri untuk dekripsi AES." to
@@ -1349,6 +1370,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var editorStatus: TextView
     private lateinit var editorInput: EditText
     private lateinit var editorSearch: EditText
+    private lateinit var editorModeButton: TextView
+    private lateinit var editorHint: TextView
+    // v0.7.56: editor XML mulai di mode lihat bebas; geser satu
+    // jari menggerakkan tampilan tanpa kursor edit.
+    private var editorFreeView: Boolean = true
     private var editorEntry: Rpf7Entry? = null
     private var editorStagedPath: String? = null
     private var editorOriginalText: String = ""
@@ -1783,7 +1809,13 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        topRow.addView(LogoView().apply {
+        // v0.7.55: gambar foto profil YouTube asli persis
+        // (res/drawable-nodpi/logo_header.jpg), bukan gambar ulang.
+        topRow.addView(ImageView(this).apply {
+            setImageResource(R.drawable.logo_header)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = roundedBg(Color.rgb(15, 23, 42), 12)
+            clipToOutline = true
             contentDescription = "Logo RPF Editor Pro"
         }, LinearLayout.LayoutParams(dp(46), dp(46)).apply {
             marginEnd = dp(10)
@@ -1844,13 +1876,13 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.54"
+            text = "0.7.56"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
             background = roundedBg(Theme.c(29, 33, 43), 999)
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            contentDescription = "Versi 0.7.54"
+            contentDescription = "Versi 0.7.56"
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
@@ -2090,8 +2122,21 @@ class MainActivity : ComponentActivity() {
             findNextInXmlEditor()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)))
         editorContainer.addView(editorSearchRow)
+        // v0.7.56: tombol mode editor XML. Mulai di lihat bebas
+        // supaya tampilan bisa digeser satu jari tanpa kursor;
+        // ketuk tombol ini untuk masuk edit / salin teks.
+        editorModeButton = makeButton("✏️ Edit / salin teks", accent = true) {
+            setXmlEditorFreeView(!editorFreeView, focusEditor = editorFreeView)
+        }
+        editorContainer.addView(editorModeButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        ).apply { bottomMargin = dp(10) })
+        // v0.7.55: ukuran teks editor XML tersimpan, diubah
+        // dengan cubit dua jari (pinch zoom) di area teks.
+        var editorTextSizeSp = getSharedPreferences("rpf_editor", MODE_PRIVATE)
+            .getFloat("xml_editor_text_size", 13.5f).coerceIn(10f, 28f)
         editorInput = TrEditText(this).apply {
-            textSize = 13.5f
+            textSize = editorTextSizeSp
             typeface = Typeface.MONOSPACE
             setTextColor(Theme.c(242, 243, 247))
             setHintTextColor(Theme.c(139, 148, 167))
@@ -2106,9 +2151,95 @@ class MainActivity : ComponentActivity() {
             isHorizontalScrollBarEnabled = true
             contentDescription = "Isi file XML"
         }
+        // Cubit dua jari mengubah ukuran teks saja di kedua mode.
+        // Di mode lihat bebas, geser satu jari menggerakkan
+        // tampilan ke segala arah tanpa kursor/seleksi; di mode
+        // edit, satu jari tetap kursor, seleksi, dan salin seperti
+        // biasa. Selama dua jari menyentuh layar, sentuhan ditahan
+        // di sini supaya tampilan tidak melompat, lalu ukuran
+        // disimpan.
+        val editorScaleDetector = ScaleGestureDetector(this,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    editorTextSizeSp = (editorTextSizeSp * detector.scaleFactor)
+                        .coerceIn(10f, 28f)
+                    editorInput.setTextSize(
+                        TypedValue.COMPLEX_UNIT_SP, editorTextSizeSp
+                    )
+                    return true
+                }
+                override fun onScaleEnd(detector: ScaleGestureDetector) {
+                    getSharedPreferences("rpf_editor", MODE_PRIVATE).edit()
+                        .putFloat("xml_editor_text_size", editorTextSizeSp)
+                        .apply()
+                }
+            })
+        var editorPinching = false
+        var editorCancelSent = false
+        var editorDragLastX = 0f
+        var editorDragLastY = 0f
+        editorInput.setOnTouchListener { view, event ->
+            if (editorCancelSent) return@setOnTouchListener false
+            if (event.pointerCount >= 2 && !editorPinching) {
+                editorPinching = true
+                // Batalkan sentuhan satu jari yang sedang berjalan di
+                // EditText supaya seleksi/scroll tidak ikut bergerak.
+                val cancel = MotionEvent.obtain(event)
+                cancel.action = MotionEvent.ACTION_CANCEL
+                editorCancelSent = true
+                view.onTouchEvent(cancel)
+                editorCancelSent = false
+                cancel.recycle()
+            }
+            if (editorPinching) {
+                editorScaleDetector.onTouchEvent(event)
+                if (event.actionMasked == MotionEvent.ACTION_UP ||
+                    event.actionMasked == MotionEvent.ACTION_CANCEL
+                ) {
+                    editorPinching = false
+                    getSharedPreferences("rpf_editor", MODE_PRIVATE).edit()
+                        .putFloat("xml_editor_text_size", editorTextSizeSp)
+                        .apply()
+                    clampXmlEditorScroll()
+                    view.performClick()
+                }
+                true
+            } else if (editorFreeView) {
+                // Lihat bebas: tahan semua sentuhan satu jari di sini
+                // supaya kursor edit tidak muncul, lalu geser
+                // tampilan mengikuti jari (dibatasi isi teks).
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        editorDragLastX = event.x
+                        editorDragLastY = event.y
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = editorDragLastX - event.x
+                        val dy = editorDragLastY - event.y
+                        editorDragLastX = event.x
+                        editorDragLastY = event.y
+                        scrollXmlEditorBy(dx, dy)
+                    }
+                    MotionEvent.ACTION_UP,
+                    MotionEvent.ACTION_CANCEL -> view.performClick()
+                }
+                true
+            } else {
+                false
+            }
+        }
         editorContainer.addView(editorInput, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
+        editorHint = TrTextView(this).apply {
+            text = "Mode lihat bebas: geser satu jari untuk bergerak, cubit dua jari untuk zoom"
+            textSize = 11.5f
+            gravity = Gravity.CENTER
+            setTextColor(Theme.c(139, 148, 167))
+            setPadding(0, dp(6), 0, 0)
+        }
+        editorContainer.addView(editorHint)
+        setXmlEditorFreeView(true)
         val editorButtons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(10), 0, 0)
@@ -2484,56 +2615,6 @@ class MainActivity : ComponentActivity() {
             getButton(which)?.setTextColor(Theme.c(167, 139, 250))
         }
         return this
-    }
-
-    /**
-     * v0.7.54: logo kubus resource seperti foto profil
-     * YouTube/ikon launcher (wireframe cyan, titik violet,
-     * latar navy), digambar kode agar tanpa resource baru.
-     */
-    private inner class LogoView : View(this) {
-        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(15, 23, 42)
-        }
-        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(34, 211, 238)
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(167, 139, 250)
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            val w = width.toFloat()
-            val h = height.toFloat()
-            val r = w * 0.22f
-            canvas.drawRoundRect(0f, 0f, w, h, r, r, bgPaint)
-            // Kubus di zona aman tengah, proporsi ikon 108dp:
-            // titik (54,28) (77,41) (77,67) (54,80) (31,67)
-            // (31,41), tengah (54,54), garis 5.
-            fun x(v: Float) = w * v / 108f
-            fun y(v: Float) = h * v / 108f
-            linePaint.strokeWidth = w * 5f / 108f
-            val pts = arrayOf(
-                54f to 28f, 77f to 41f, 77f to 67f,
-                54f to 80f, 31f to 67f, 31f to 41f
-            )
-            for (i in pts.indices) {
-                val a = pts[i]
-                val b = pts[(i + 1) % pts.size]
-                canvas.drawLine(
-                    x(a.first), y(a.second),
-                    x(b.first), y(b.second), linePaint
-                )
-            }
-            canvas.drawLine(x(31f), y(41f), x(54f), y(54f), linePaint)
-            canvas.drawLine(x(77f), y(41f), x(54f), y(54f), linePaint)
-            canvas.drawLine(x(54f), y(54f), x(54f), y(80f), linePaint)
-            canvas.drawCircle(x(54f), y(54f), w * 6.5f / 108f, dotPaint)
-        }
     }
 
     private fun makeButton(label: String, accent: Boolean = true, action: () -> Unit) = TrTextView(this).apply {
@@ -3280,17 +3361,52 @@ class MainActivity : ComponentActivity() {
             setTextColor(Theme.text())
             setPadding(0, dp(16), 0, dp(4))
         })
-        container.addView(TrTextView(this).apply {
+        val aesKeyStatus = TrTextView(this).apply {
             text = if (RpfCrypto.hasKey())
                 "Kunci AES sudah diimpor. Entry terenkripsi AES bisa dibuka, diekstrak, dan diedit."
             else
                 "Kunci AES belum diimpor. Entry terenkripsi hanya bisa dibuka bila datanya sudah plaintext. Impor kunci dari instalasimu sendiri untuk dekripsi AES."
             textSize = 12f
             setTextColor(Theme.c(139, 148, 167))
+        }
+        container.addView(aesKeyStatus)
+        container.addView(TrTextView(this).apply {
+            text = "Abaikan jika tidak memiliki kunci, aplikasi tetap berjalan."
+            textSize = 12f
+            setTextColor(Theme.c(139, 148, 167))
+            setPadding(0, dp(4), 0, 0)
         })
         container.addView(makeButton("Impor kunci AES RPF", accent = false) {
             chooseAesKey.launch(arrayOf("*/*"))
         }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+        // v0.7.55: lepaskan kunci yang sudah diimpor (hanya tampil
+        // bila kunci ada), dengan konfirmasi dulu.
+        lateinit var removeAesKeyButton: TextView
+        removeAesKeyButton = makeButton("Lepaskan kunci AES", accent = false) {
+            darkAlertBuilder()
+                .setTitle("Lepaskan kunci AES?")
+                .setMessage(
+                    "Kunci AES yang tersimpan di aplikasi akan dihapus. " +
+                    "Entry terenkripsi AES tidak bisa dibuka lagi sampai " +
+                    "kunci diimpor kembali. Aplikasi tetap berjalan."
+                )
+                .setPositiveButton("LEPASKAN") { _, _ ->
+                    try { aesKeyFile().delete() } catch (_: Throwable) { }
+                    RpfCrypto.aesKey?.fill(0)
+                    RpfCrypto.aesKey = null
+                    aesKeyStatus.text =
+                        "Kunci AES belum diimpor. Entry terenkripsi hanya bisa dibuka bila datanya sudah plaintext. Impor kunci dari instalasimu sendiri untuk dekripsi AES."
+                    removeAesKeyButton.visibility = View.GONE
+                    toast("Kunci AES dilepas. Aplikasi tetap berjalan.")
+                }
+                .setNegativeButton("BATAL", null)
+                .create().showDark()
+        }
+        removeAesKeyButton.visibility =
+            if (RpfCrypto.hasKey()) View.VISIBLE else View.GONE
+        container.addView(removeAesKeyButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(8) })
         // Ukuran cache + tombol bersihkan (v0.7.16).
@@ -5799,6 +5915,10 @@ class MainActivity : ComponentActivity() {
                     editorSearch.setText("")
                     editorInput.setText(decoded.text)
                     editorInput.setSelection(0)
+                    editorInput.scrollTo(0, 0)
+                    // Mulai di lihat bebas: langsung bisa digeser
+                    // tanpa kursor edit dan tanpa papan ketik.
+                    setXmlEditorFreeView(true)
                     if (psoDoc != null) {
                         editorStatus.text =
                             "File PSO biner: hanya NILAI yang boleh diubah. " +
@@ -5815,7 +5935,6 @@ class MainActivity : ComponentActivity() {
                         editorStatus.visibility = View.GONE
                     }
                     editorContainer.visibility = View.VISIBLE
-                    editorInput.requestFocus()
                     info.text = "Mengedit XML: $displayPath"
                 }
             } catch (e: Throwable) {
@@ -5893,6 +6012,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun closeXmlEditor() {
+        setXmlEditorFreeView(true)
         editorContainer.visibility = View.GONE
         editorEntry = null
         editorStagedPath = null
@@ -5901,6 +6021,68 @@ class MainActivity : ComponentActivity() {
         editorPso = null
         renderEntries()
         renderActions()
+    }
+
+    /**
+     * v0.7.56: mode editor XML. Lihat bebas (awal): geser satu
+     * jari menggerakkan tampilan, kursor dan seleksi mati, papan
+     * ketik tertutup. Edit: kursor, seleksi/salin, dan papan
+     * ketik seperti biasa. Cubit dua jari zoom di kedua mode.
+     */
+    private fun setXmlEditorFreeView(
+        free: Boolean,
+        focusEditor: Boolean = false,
+        showKeyboard: Boolean = true
+    ) {
+        editorFreeView = free
+        editorInput.isCursorVisible = !free
+        editorInput.isFocusable = !free
+        editorInput.isFocusableInTouchMode = !free
+        editorInput.setTextIsSelectable(!free)
+        editorModeButton.text =
+            if (free) "✏️ Edit / salin teks" else "👁 Lihat bebas"
+        editorModeButton.contentDescription =
+            if (free) "✏️ Edit / salin teks" else "👁 Lihat bebas"
+        editorModeButton.setTextColor(
+            if (free) Color.WHITE else Theme.c(226, 232, 240)
+        )
+        editorModeButton.background = roundedBg(
+            if (free) Theme.c(124, 58, 237) else Theme.c(35, 39, 51), 14
+        )
+        editorHint.text = if (free) {
+            "Mode lihat bebas: geser satu jari untuk bergerak, cubit dua jari untuk zoom"
+        } else {
+            "Mode edit: ketuk teks untuk edit / salin, cubit dua jari untuk zoom"
+        }
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE)
+            as? InputMethodManager
+        if (free) {
+            editorInput.clearFocus()
+            imm?.hideSoftInputFromWindow(editorInput.windowToken, 0)
+        } else if (focusEditor) {
+            editorInput.requestFocus()
+            if (showKeyboard) {
+                imm?.showSoftInput(editorInput, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
+    }
+
+    /** Geser tampilan editor XML, dibatasi tepi isi teks. */
+    private fun scrollXmlEditorBy(dx: Float, dy: Float) {
+        val layout = editorInput.layout ?: return
+        val maxX = (layout.width + editorInput.paddingLeft +
+            editorInput.paddingRight - editorInput.width).coerceAtLeast(0)
+        val maxY = (layout.height + editorInput.paddingTop +
+            editorInput.paddingBottom - editorInput.height).coerceAtLeast(0)
+        editorInput.scrollTo(
+            (editorInput.scrollX + dx.toInt()).coerceIn(0, maxX),
+            (editorInput.scrollY + dy.toInt()).coerceIn(0, maxY)
+        )
+    }
+
+    /** Sesudah zoom, tarik tampilan kembali ke dalam isi teks. */
+    private fun clampXmlEditorScroll() {
+        editorInput.post { scrollXmlEditorBy(0f, 0f) }
     }
 
     private fun checkXmlEditor() {
@@ -5935,6 +6117,7 @@ class MainActivity : ComponentActivity() {
                 val cursor = editorInput.selectionStart
                 editorInput.setText(formatted)
                 editorInput.setSelection(cursor.coerceIn(0, formatted.length))
+                clampXmlEditorScroll()
                 toast("XML dirapikan (indentasi 2 spasi).")
             }
         } catch (e: Throwable) {
@@ -5950,7 +6133,9 @@ class MainActivity : ComponentActivity() {
         var index = text.indexOf(query, from, ignoreCase = true)
         if (index < 0) index = text.indexOf(query, 0, ignoreCase = true)
         if (index < 0) return toast("Tidak ditemukan: $query")
-        editorInput.requestFocus()
+        // Hasil cari langsung bisa disalin: masuk mode edit tanpa
+        // memunculkan papan ketik, teks yang ketemu terseleksi.
+        setXmlEditorFreeView(false, focusEditor = true, showKeyboard = false)
         editorInput.setSelection(index, index + query.length)
     }
 
