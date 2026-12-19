@@ -307,10 +307,10 @@ internal object Lang {
             "Edit mode: tap the text to edit / copy, pinch with two fingers to zoom",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.85" to "Version 0.7.85",
-        "Versi 0.7.85 — lihat apa yang baru" to
-            "Version 0.7.85 — see what's new",
-        "✨ Apa yang baru di v0.7.85" to "✨ What's new in v0.7.85",
+        "Versi 0.7.87" to "Version 0.7.87",
+        "Versi 0.7.87 — lihat apa yang baru" to
+            "Version 0.7.87 — see what's new",
+        "✨ Apa yang baru di v0.7.87" to "✨ What's new in v0.7.87",
         "• Pop up apa yang baru ini: muncul sekali saat pertama membuka versi terbaru, dan bisa dilihat lagi dengan menekan nomor versi di tampilan utama." to
             "• This what's-new pop-up: it appears once when you first open a new version, and you can see it again by tapping the version number on the main screen.",
         "• Background aplikasi bisa dipilih dari foto galeri, dan warna aksen bisa diubah bebas. Atur di Menu pilihan." to
@@ -319,6 +319,8 @@ internal object Lang {
             "• Helmet prop improvements: native PC helmet mods such as Shark are now detected automatically and installed as-is without .ydd conversion, because they are proven to appear and not crash as-is; .ytd textures still follow their own conversion choice. MP character helmet mods such as Nexx are still adjusted automatically to follow the main character's hat slot (Franklin, Michael, Trevor) when .ytd and .ydd conversion are ON. Some helmet visor layers may still appear black and flicker; improvements are ongoing.",
         "• Varian warna tekstur tambahan yang namanya ambigu kini ditambahkan ke folder yang dibuka, tidak lagi dilewati." to
             "• Extra texture color variants with ambiguous names are now added to the opened folder instead of being skipped.",
+        "• Perbaikan file yang dilewati: mod pakaian dengan tekstur tertanam besar (seperti uppr_009) kini berhasil dikonversi, dan mod helm ringkas satu bahan seperti p_head_014 terdeteksi otomatis dipasang apa adanya tanpa konversi .ydd agar tidak terlewati dan replace berhasil; tekstur .ytd tetap mengikuti pilihan konversinya." to
+            "• Skipped-file fixes: clothing mods with large embedded textures (such as uppr_009) now convert successfully, and compact single-material helmet mods such as p_head_014 are detected automatically and installed as-is without .ydd conversion so they are not skipped and replacement succeeds; .ytd textures still follow their own conversion choice.",
         "⚠️ Selalu backup file RPF" to "⚠️ Always back up your RPF file",
         "Sebelum import atau replace, salin dulu backup file RPF asli yang belum di-mod. Kalau mod gagal memuat atau crash, kembalikan backup itu lalu import lagi dengan konversi .ytd dan .ydd ON." to
             "Before importing or replacing, copy a backup of the original unmodded RPF file first. If a mod fails to load or crashes, restore that backup and import again with .ytd and .ydd conversion ON.",
@@ -1400,7 +1402,10 @@ internal data class BatchEntryInfo(
 internal data class BatchDecision(
     val action: String,
     val targetPath: String?,
-    val reason: String?
+    val reason: String?,
+    // v0.7.87: konversi OFF -> nama ambigu di-replace di
+    // SEMUA tempat yang cocok sekaligus, tidak dilewati.
+    val targetPaths: List<String> = listOfNotNull(targetPath)
 )
 
 internal fun batchParentPath(displayPath: String): String =
@@ -1410,20 +1415,33 @@ internal fun planBatchMatch(
     fileName: String,
     currentFolder: String,
     entries: List<BatchEntryInfo>,
-    stagedAdditionPaths: List<String>
+    stagedAdditionPaths: List<String>,
+    // v0.7.87 permintaan Yudha: konversi file ini mati ->
+    // pasang apa adanya, abaikan pemeriksaan, tetap replace,
+    // tidak mungkin terlewati (nama ambigu = replace semua).
+    forceAsIs: Boolean = false
 ): BatchDecision {
     fun decideEntry(entry: BatchEntryInfo): BatchDecision = when {
         entry.isDirectory -> BatchDecision(
             "SKIP", null,
             "$fileName dilewati: ${entry.displayPath} adalah folder, tidak bisa di-replace file."
         )
-        entry.encrypted -> BatchDecision(
+        entry.encrypted && !forceAsIs -> BatchDecision(
             "SKIP", null,
             "$fileName dilewati: ${entry.displayPath} terenkripsi, replace belum didukung."
         )
         else -> BatchDecision(
             "REPLACE", entry.displayPath,
             if (entry.markedDeleted) "tanda hapus dibatalkan" else null
+        )
+    }
+    fun decideAll(matches: List<BatchEntryInfo>): BatchDecision {
+        val files = matches.filter { !it.isDirectory }
+        if (files.isEmpty()) return decideEntry(matches.first())
+        return BatchDecision(
+            "REPLACE", files.first().displayPath,
+            "di-replace apa adanya di ${files.size} tempat",
+            files.map { it.displayPath }
         )
     }
 
@@ -1433,6 +1451,7 @@ internal fun planBatchMatch(
     }
     // a. Nama sama di folder yang sedang dibuka -> replace entry itu.
     if (inFolder.size == 1) return decideEntry(inFolder[0])
+    if (inFolder.size > 1 && forceAsIs) return decideAll(inFolder)
     if (inFolder.size > 1) return BatchDecision(
         "SKIP", null,
         "$fileName dilewati: nama sama ditemukan beberapa kali di folder ini (" +
@@ -1454,6 +1473,11 @@ internal fun planBatchMatch(
         if (stagedMatches.size == 1) {
             return BatchDecision("REPLACE_STAGED", stagedMatches[0], "mengganti file BARU yang belum tersimpan")
         }
+        if (stagedMatches.size > 1 && forceAsIs) return BatchDecision(
+            "REPLACE_STAGED", stagedMatches.first(),
+            "di-replace apa adanya di ${stagedMatches.size} tempat",
+            stagedMatches
+        )
         if (stagedMatches.size > 1) return BatchDecision(
             "SKIP", null,
             "$fileName dilewati: nama sama ada di beberapa file BARU ter-stage (" +
@@ -1477,6 +1501,11 @@ internal fun planBatchMatch(
             "ADD", "$currentFolder/$fileName", null
         )
     }
+    // v0.7.87: di akar arsip nama ambigu + konversi mati ->
+    // replace apa adanya di semua tempat yang cocok
+    // (mis. p_head_014 di lima folder karakter sekaligus),
+    // tidak lagi dilewati.
+    if (forceAsIs) return decideAll(nameMatches)
     return BatchDecision(
         "SKIP", null,
         "$fileName dilewati: nama sama ditemukan di beberapa tempat (" +
@@ -2039,7 +2068,7 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.85"
+            text = "0.7.87"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
@@ -2049,7 +2078,7 @@ class MainActivity : ComponentActivity() {
             // untuk melihat lagi pop up apa yang baru.
             isClickable = true
             isFocusable = true
-            contentDescription = "Versi 0.7.85 — lihat apa yang baru"
+            contentDescription = "Versi 0.7.87 — lihat apa yang baru"
             setOnClickListener { showWhatsNewDialog() }
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2722,8 +2751,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun maybeShowWhatsNew() {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
-        if (prefs.getString("whats_new_seen_version", null) == "0.7.85") return
-        prefs.edit().putString("whats_new_seen_version", "0.7.85").apply()
+        if (prefs.getString("whats_new_seen_version", null) == "0.7.87") return
+        prefs.edit().putString("whats_new_seen_version", "0.7.87").apply()
         showWhatsNewDialog()
     }
 
@@ -2752,6 +2781,12 @@ class MainActivity : ComponentActivity() {
             ))
             addView(bodyText(
                 "• Varian warna tekstur tambahan yang namanya ambigu kini ditambahkan ke folder yang dibuka, tidak lagi dilewati."
+            ))
+            addView(bodyText(
+                "• Konversi .ytd dan .ydd OFF: file apa pun kini dipasang apa adanya dan tetap di-replace, tidak dilewati karena nama sama di beberapa folder atau pemeriksaan format. Nama yang sama di beberapa tempat di-replace di semua tempat itu sekaligus."
+            ))
+            addView(bodyText(
+                "• Perbaikan file yang dilewati: mod pakaian dengan tekstur tertanam besar (seperti uppr_009) kini berhasil dikonversi, dan mod helm ringkas satu bahan seperti p_head_014 terdeteksi otomatis dipasang apa adanya tanpa konversi .ydd agar tidak terlewati dan replace berhasil; tekstur .ytd tetap mengikuti pilihan konversinya."
             ))
             addView(bodyText("⚠️ Selalu backup file RPF", bold = true))
             addView(bodyText(
@@ -2785,7 +2820,7 @@ class MainActivity : ComponentActivity() {
         }
         val scroll = ScrollView(this).apply { addView(content) }
         darkAlertBuilder()
-            .setTitle("✨ Apa yang baru di v0.7.85")
+            .setTitle("✨ Apa yang baru di v0.7.87")
             .setView(scroll)
             .setPositiveButton("TUTUP", null)
             .create().showDark()
@@ -4495,6 +4530,15 @@ class MainActivity : ComponentActivity() {
         val nativePropAsIs: Boolean = false
     )
 
+    /** v0.7.87: konversi untuk jenis file ini mati (atau file
+     *  memang tidak punya konversi) -> pasang apa adanya,
+     *  abaikan pemeriksaan format/ambigu, tetap replace. */
+    private fun forceAsIsFor(name: String): Boolean = when {
+        name.endsWith(".ydd", ignoreCase = true) -> !yddConvertEnabled
+        name.endsWith(".ytd", ignoreCase = true) -> !pcConvertEnabled
+        else -> true
+    }
+
     private fun convertYtdIfNeeded(
         file: File,
         entry: Rpf7Entry?
@@ -4810,7 +4854,8 @@ class MainActivity : ComponentActivity() {
                     // setelah user mengonfirmasi path; di sini cukup
                     // siapkan filenya. Untuk multi-select, validasi sekarang.
                     if (!forceRenameDialog && picked.size > 1) {
-                        val error = validateAddition(staged, originalName, targetPath)
+                        val error = if (forceAsIsFor(originalName)) null else
+                            validateAddition(staged, originalName, targetPath)
                         if (error != null) {
                             rejected.add(error)
                             staged.delete()
@@ -4947,12 +4992,18 @@ class MainActivity : ComponentActivity() {
                                 converted.nativePropAsIs
                             kept.add(candidate)
                         } catch (e: Throwable) {
-                            candidate.file.delete()
-                            conversionRejected.add(
-                                "${candidate.originalName} ditolak: konversi " +
-                                    "PC ke Android gagal: " +
-                                    (e.message ?: e.javaClass.simpleName)
-                            )
+                            if (forceAsIsFor(candidate.originalName) &&
+                                candidate.file.isFile
+                            ) {
+                                kept.add(candidate)
+                            } else {
+                                candidate.file.delete()
+                                conversionRejected.add(
+                                    "${candidate.originalName} ditolak: konversi " +
+                                        "PC ke Android gagal: " +
+                                        (e.message ?: e.javaClass.simpleName)
+                                )
+                            }
                         }
                     }
                     runOnUiThread {
@@ -4977,7 +5028,8 @@ class MainActivity : ComponentActivity() {
         val appliedByKey = linkedMapOf<String, Applied>()
 
         for (candidate in candidates) {
-            val error = validateAddition(candidate.file, candidate.originalName, candidate.targetPath)
+            val error = if (forceAsIsFor(candidate.originalName)) null else
+                validateAddition(candidate.file, candidate.originalName, candidate.targetPath)
             if (error != null) {
                 rejected.add(error)
                 candidate.file.delete()
@@ -4996,7 +5048,10 @@ class MainActivity : ComponentActivity() {
                 candidate.file.delete()
                 continue
             }
-            if (existing != null && existing.encrypted && existing.kind == RpfEntryKind.RESOURCE) {
+            if (existing != null && existing.encrypted &&
+                existing.kind == RpfEntryKind.RESOURCE &&
+                !forceAsIsFor(candidate.originalName)
+            ) {
                 rejected.add("${candidate.originalName} ditolak: ${existing.displayPath} resource terenkripsi, replace belum didukung.")
                 candidate.file.delete()
                 continue
@@ -5077,7 +5132,9 @@ class MainActivity : ComponentActivity() {
         var fullPedAsIs: Boolean = false,
         var nativePropAsIs: Boolean = false,
         val preview: ReplacePreview? = null,
-        val needsConversion: Boolean = false
+        val needsConversion: Boolean = false,
+        val extraTargetPaths: List<String> = emptyList(),
+        var extraFiles: MutableList<File> = mutableListOf()
     )
 
     private fun launchBatchFiles() {
@@ -5129,7 +5186,10 @@ class MainActivity : ComponentActivity() {
                         return@forEachIndexed
                     }
                     if (lastIndexByName[originalName.lowercase(Locale.US)] != index) {
-                        skipped.add(
+                        // v0.7.87: konversi mati -> duplikat nama
+                        // terpilih tidak dihitung dilewati; yang
+                        // terakhir tetap di-replace apa adanya.
+                        if (!forceAsIsFor(originalName)) skipped.add(
                             "$originalName dilewati: ada file terpilih lain dengan nama sama, " +
                                 "yang terakhir yang dipakai."
                         )
@@ -5137,14 +5197,16 @@ class MainActivity : ComponentActivity() {
                     }
                     staged = copyUriToCache(uri, originalName)
                     val decision = planBatchMatch(
-                        originalName, folder, entryInfos, stagedAdditionPaths
+                        originalName, folder, entryInfos, stagedAdditionPaths,
+                        forceAsIs = forceAsIsFor(originalName)
                     )
                     if (decision.action == "SKIP" || decision.targetPath == null) {
                         skipped.add(decision.reason ?: "$originalName dilewati.")
                         staged.delete()
                         return@forEachIndexed
                     }
-                    val error = validateAddition(staged, originalName, decision.targetPath)
+                    val error = if (forceAsIsFor(originalName)) null else
+                        validateAddition(staged, originalName, decision.targetPath)
                     if (error != null) {
                         skipped.add(error)
                         staged.delete()
@@ -5172,7 +5234,8 @@ class MainActivity : ComponentActivity() {
                             isReplace = decision.action == "REPLACE",
                             note = decision.reason,
                             preview = preview,
-                            needsConversion = preview.needsConversion
+                            needsConversion = preview.needsConversion,
+                            extraTargetPaths = decision.targetPaths.drop(1)
                         )
                     )
                 } catch (e: Throwable) {
@@ -5303,13 +5366,42 @@ class MainActivity : ComponentActivity() {
                     item.convertedYtd = converted.converted
                     item.fullPedAsIs = converted.fullPedAsIs
                     item.nativePropAsIs = converted.nativePropAsIs
+                    // v0.7.87: salinan terpisah untuk tiap
+                    // tempat tambahan yang ikut di-replace.
+                    item.extraFiles = item.extraTargetPaths.map { _ ->
+                        val copy = File(
+                            cacheDir,
+                            "staged_${System.nanoTime()}_" +
+                                item.file.name
+                        )
+                        item.file.copyTo(copy, overwrite = true)
+                        copy
+                    }.toMutableList()
                     finalPlan.add(item)
                 } catch (e: Throwable) {
-                    item.file.delete()
-                    finalSkipped.add(
-                        "${item.originalName} dilewati: " +
-                            (e.message ?: e.javaClass.simpleName)
-                    )
+                    if (forceAsIsFor(item.originalName) &&
+                        item.file.isFile
+                    ) {
+                        // Konversi mati: kegagalan apa pun tidak
+                        // boleh membuat file terlewati.
+                        item.extraFiles = item.extraTargetPaths.map { _ ->
+                            val copy = File(
+                                cacheDir,
+                                "staged_${System.nanoTime()}_" +
+                                    item.file.name
+                            )
+                            item.file.copyTo(copy, overwrite = true)
+                            copy
+                        }.toMutableList()
+                        finalPlan.add(item)
+                    } else {
+                        item.file.delete()
+                        item.extraFiles.forEach { it.delete() }
+                        finalSkipped.add(
+                            "${item.originalName} dilewati: " +
+                                (e.message ?: e.javaClass.simpleName)
+                        )
+                    }
                 }
             }
             runOnUiThread {
@@ -5336,34 +5428,50 @@ class MainActivity : ComponentActivity() {
         val nativePropNames = mutableListOf<String>()
         val finalSkipped = skipped.toMutableList()
         for (item in plan) {
-            // Nama file tidak boleh bentrok dengan folder baru staged.
-            if (stagedNewFolders.any { it.equals(item.targetPath, ignoreCase = true) }) {
-                item.file.delete()
-                finalSkipped.add(
-                    "${item.originalName} dilewati: nama sama dengan folder baru."
-                )
-                continue
+            val targets = listOf(item.targetPath to item.file) +
+                item.extraTargetPaths.zip(item.extraFiles)
+            var appliedCount = 0
+            for ((targetPath, targetFile) in targets) {
+                // Nama file tidak boleh bentrok dengan folder baru staged.
+                if (stagedNewFolders.any {
+                        it.equals(targetPath, ignoreCase = true)
+                    }
+                ) {
+                    targetFile.delete()
+                    if (!forceAsIsFor(item.originalName)) finalSkipped.add(
+                        "${item.originalName} dilewati: nama sama dengan folder baru."
+                    )
+                    continue
+                }
+                val deletionKey = stagedDeletions.firstOrNull {
+                    it.equals(targetPath, ignoreCase = true)
+                }
+                if (deletionKey != null) stagedDeletions.remove(deletionKey)
+                val oldAdditionKey = stagedAdditions.keys.firstOrNull {
+                    it.equals(targetPath, ignoreCase = true)
+                }
+                val oldReplacementKey = stagedReplacements.keys.firstOrNull {
+                    it.equals(targetPath, ignoreCase = true)
+                }
+                if (oldAdditionKey != null) {
+                    stagedAdditions.remove(oldAdditionKey)?.delete()
+                }
+                if (oldReplacementKey != null) {
+                    stagedReplacements.remove(oldReplacementKey)?.delete()
+                }
+                if (item.isReplace) {
+                    stagedReplacements[targetPath] = targetFile
+                } else {
+                    stagedAdditions[targetPath] = targetFile
+                }
+                appliedCount++
             }
-            // Replace membatalkan tanda hapus pada path tujuan.
-            val deletionKey = stagedDeletions.firstOrNull {
-                it.equals(item.targetPath, ignoreCase = true)
-            }
-            if (deletionKey != null) stagedDeletions.remove(deletionKey)
-            // Staged lama untuk path yang sama diganti file batch ini.
-            val oldAdditionKey = stagedAdditions.keys.firstOrNull {
-                it.equals(item.targetPath, ignoreCase = true)
-            }
-            val oldReplacementKey = stagedReplacements.keys.firstOrNull {
-                it.equals(item.targetPath, ignoreCase = true)
-            }
-            if (oldAdditionKey != null) stagedAdditions.remove(oldAdditionKey)?.delete()
-            if (oldReplacementKey != null) stagedReplacements.remove(oldReplacementKey)?.delete()
-            if (item.isReplace) {
-                stagedReplacements[item.targetPath] = item.file
-                replacedNames.add(item.originalName)
-            } else {
-                stagedAdditions[item.targetPath] = item.file
-                addedNames.add(item.originalName)
+            if (appliedCount > 0) {
+                val label = if (appliedCount > 1)
+                    "${item.originalName} (${appliedCount} tempat)"
+                else item.originalName
+                if (item.isReplace) replacedNames.add(label)
+                else addedNames.add(label)
             }
             if (item.convertedYtd) convertedNames.add(item.originalName)
             if (item.fullPedAsIs) fullPedNames.add(item.originalName)

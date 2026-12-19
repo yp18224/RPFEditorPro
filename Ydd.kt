@@ -2,7 +2,25 @@ package com.example.rpfeditor
 
 import java.util.Locale
 
-// ===== Konversi model .ydd PC -> Android (v0.7.84) =====
+// ===== Konversi model .ydd PC -> Android (v0.7.86) =====
+// v0.7.86: dua file gagal kiriman Yudha. (1) uppr_009_u
+// dilewati "hasil konversi tidak valid (page map)":
+// layout page graphics hasil memilih page 1 MiB yang
+// ditolak verifikasi sendiri, padahal layout asli PC
+// (512 KiB x3 + 32 KiB) memuat tekstur tertanam hasil
+// konversi dan lolos verifikasi. Pemilihan layout
+// graphics kini hanya mempertimbangkan layout yang
+// lolos verifikasi page map (sama dengan asli/template
+// atau tiap page 8-256 KiB), dengan cadangan layout
+// pecah <=256 KiB bila belum ada yang muat. (2)
+// p_head_014 dilewati geometry besar layout tidak
+// dikenal: satu geometry stride 36 byte (posisi,
+// normal, Colour0, UV bergeser -16), satu bahan
+// 0xe4df46d5, tanpa skeleton. Permintaan Yudha: pola
+// itu terdeteksi otomatis aman tanpa konversi dan
+// dipasang apa adanya seperti Shark, tidak terlewati,
+// harus berhasil replace. Belum terbukti di perangkat;
+// ini APK uji.
 // v0.7.84: uji perangkat Yudha, helm Shark PC native
 // dipasang TANPA konversi sama sekali ternyata tampil
 // dan tidak crash, sedangkan hasil konversi v0.7.81-
@@ -1279,13 +1297,22 @@ internal object YddConvert {
      * vtable 0x100000000 dengan layout PC native sah,
      * satu drawable/satu model tanpa skeleton, dua
      * geometry declaration prop PC 52 byte persis, dan
-     * dua bahan ped + ped_alpha (urutan bebas). Tujuan
-     * asli bila tersedia wajib slot prop yang sama:
-     * satu drawable tanpa skeleton; tujuan tidak
-     * terbaca atau berskeleton membuat deteksi
-     * meragukan dan perilaku ON/OFF lama yang dipakai.
-     * Nexx ekspor Sollumz, pakaian, dan rambut tidak
-     * pernah masuk pola ini.
+     * dua bahan ped + ped_alpha (urutan bebas).
+     * v0.7.86: pola kedua atas permintaan Yudha, dari
+     * file gagal p_head_014 kirimannya yang dilewati
+     * geometry besar layout tidak dikenal: satu
+     * drawable/satu model/satu geometry tanpa skeleton
+     * dan tanpa tulang, stride 36 byte declaration
+     * persis (posisi, normal satuan, Colour0, UV
+     * bergeser -16), satu bahan 0xe4df46d5, index sah.
+     * Pola itu dipasang apa adanya tanpa konversi
+     * seperti Shark agar tidak terlewati dan replace
+     * berhasil. Tujuan asli bila tersedia wajib slot
+     * prop yang sama: satu drawable tanpa skeleton;
+     * tujuan tidak terbaca atau berskeleton membuat
+     * deteksi meragukan dan perilaku ON/OFF lama yang
+     * dipakai. Nexx ekspor Sollumz, pakaian, dan
+     * rambut tidak pernah masuk pola ini.
      */
     fun isNativePcPropAsIs(
         incomingBytes: ByteArray,
@@ -1294,34 +1321,82 @@ internal object YddConvert {
         val parsed = parse(incomingBytes)
         val sys = parsed.parts.system
         val r = BinReader(sys)
-        if (!parsed.isPc || !parsed.nativePc ||
+        fun declMatches(go: Int, declBytes: ByteArray): Boolean {
+            val vb = optSysPtr(r, go + 0x18, sys.size)
+            val decl = vb?.let { optSysPtr(r, it + 0x30, sys.size) }
+            return decl != null &&
+                decl + declBytes.size <= sys.size &&
+                declBytes.indices.all { sys[decl + it] == declBytes[it] }
+        }
+        val sharkPattern = parsed.nativePc &&
+            parsed.models[0].geometryOffsets.size == 2 &&
+            parsed.shaders.size == 2 &&
+            parsed.shaders.map {
+                r.u64(it.shaderOffset + 0x08)
+            }.toSet() == setOf(0x34d90761L, 0x44789aa6L) &&
+            parsed.models[0].geometryOffsets.all { go ->
+                r.u16(go + 0x70) == 52 &&
+                    declMatches(go, PROP_DECLARATION_52)
+            }
+        val compactPattern = run {
+            if (parsed.models[0].geometryOffsets.size != 1 ||
+                parsed.shaders.size != 1 ||
+                r.u64(parsed.shaders[0].shaderOffset + 0x08) !=
+                0xe4df46d5L
+            ) {
+                false
+            } else {
+                val go = parsed.models[0].geometryOffsets[0]
+                val vb = optSysPtr(r, go + 0x18, sys.size)
+                val ib = optSysPtr(r, go + 0x38, sys.size)
+                val vertexCount = r.u16(go + 0x60)
+                val indexCount =
+                    r.u32(go + 0x58).toLong() and 0xFFFFFFFFL
+                if (r.u16(go + 0x70) != 36 ||
+                    r.u16(go + 0x72) != 0 ||
+                    !declMatches(go, PROP_DECLARATION_36) ||
+                    vb == null || ib == null ||
+                    vb + 0x80 > sys.size || ib + 0x60 > sys.size ||
+                    vertexCount < 1 || indexCount < 3 ||
+                    indexCount % 3L != 0L ||
+                    r.u64(vb + 0x08) != 36L ||
+                    r.u64(vb + 0x18) != vertexCount.toLong() ||
+                    r.u64(ib + 0x08) != indexCount
+                ) {
+                    false
+                } else {
+                    val vData = optSysPtr(r, vb + 0x20, sys.size)
+                    val iData = optSysPtr(r, ib + 0x10, sys.size)
+                    vData != null && iData != null &&
+                        vData + vertexCount * 36 <= sys.size &&
+                        iData + indexCount * 2 <= sys.size &&
+                        (0 until vertexCount).all { v ->
+                            val off = vData + v * 36
+                            val nx = f32(r, off + 12)
+                            val ny = f32(r, off + 16)
+                            val nz = f32(r, off + 20)
+                            val nLen = kotlin.math.sqrt(
+                                nx * nx + ny * ny + nz * nz
+                            )
+                            (0 until 3).all { axis ->
+                                f32(r, off + axis * 4).isFinite()
+                            } && nLen in 0.99f..1.01f &&
+                                f32(r, off + 28) in -17f..-15f &&
+                                f32(r, off + 32) in -17f..-15f
+                        } &&
+                        (0 until indexCount.toInt()).all { i ->
+                            r.u16(iData + i * 2) < vertexCount
+                        }
+                }
+            }
+        }
+        if (!parsed.isPc ||
             parsed.drawableCount != 1 ||
             parsed.models.size != 1 ||
-            parsed.models[0].geometryOffsets.size != 2 ||
-            parsed.shaders.size != 2
-        ) {
-            false
-        } else if (optSysPtr(
+            optSysPtr(
                 r, parsed.drawableOffsets[0] + 0x18, sys.size
-            ) != null
-        ) {
-            false
-        } else if (parsed.shaders.map {
-                r.u64(it.shaderOffset + 0x08)
-            }.toSet() != setOf(0x34d90761L, 0x44789aa6L)
-        ) {
-            false
-        } else if (!parsed.models[0].geometryOffsets.all { go ->
-                val vb = optSysPtr(r, go + 0x18, sys.size)
-                val decl = vb?.let {
-                    optSysPtr(r, it + 0x30, sys.size)
-                }
-                r.u16(go + 0x70) == 52 && decl != null &&
-                    decl + PROP_DECLARATION_52.size <= sys.size &&
-                    PROP_DECLARATION_52.indices.all {
-                        sys[decl + it] == PROP_DECLARATION_52[it]
-                    }
-            }
+            ) != null ||
+            !(sharkPattern || compactPattern)
         ) {
             false
         } else if (originalBytes == null) {
@@ -1822,6 +1897,18 @@ internal object YddConvert {
     )
     private val PROP_DECLARATION_64 = byteArrayOf(
         0xF9.toByte(), 0x40, 0x00, 0x00, 0x40, 0x00, 0x00, 0x07,
+        0x96.toByte(), 0x69, 0x99.toByte(), 0x55,
+        0x55, 0x55, 0x55, 0x77
+    )
+
+    // v0.7.86: declaration prop ringkas stride-36
+    // (p_head_014 kiriman Yudha): posisi 3x f32, normal
+    // 3x f32 di +12, Colour0 di +24, UV 2x f32 di +28
+    // bergeser -16. Satu geometry besar tanpa tulang,
+    // satu bahan 0xe4df46d5; terdeteksi dipasang apa
+    // adanya seperti Shark atas permintaan Yudha.
+    private val PROP_DECLARATION_36 = byteArrayOf(
+        0x59, 0x00, 0x00, 0x00, 0x24, 0x00, 0x00, 0x04,
         0x96.toByte(), 0x69, 0x99.toByte(), 0x55,
         0x55, 0x55, 0x55, 0x77
     )
@@ -5556,8 +5643,53 @@ internal object YddConvert {
                 val cap = maxOf(parts.graphics.size, singlePage)
                 val candidates = allPageLayouts(4, cap).toMutableList()
                 candidates.add(layoutFromFlags(parts.graphicsFlags))
+                // v0.7.86: hanya layout yang lolos verifikasi
+                // page map hasil yang boleh dipilih (sama
+                // dengan layout asli PC/template, atau tiap
+                // page 8-256 KiB). Sebelumnya layout page
+                // 1 MiB terpilih karena totalnya sama dan
+                // page-nya lebih sedikit, lalu hasil
+                // ditolak verifikasi sendiri (uppr_009).
+                val origGfxPages = pageSizesFromFlags(
+                    parts.graphicsFlags
+                )
+                val templateGfxPages = template?.let {
+                    pageSizesFromFlags(
+                        it.parsed.parts.graphicsFlags
+                    )
+                }
+                fun layoutAcceptable(candidate: PageLayout): Boolean =
+                    candidate.pageSizes == origGfxPages ||
+                        candidate.pageSizes == templateGfxPages ||
+                        (candidate.pageSizes.size <= 64 &&
+                            candidate.pageSizes.all {
+                                it in 8192..262144
+                            })
+                val acceptable = candidates.filter {
+                    layoutAcceptable(it)
+                }.toMutableList()
+                // Cadangan layout pecah <=256 KiB bila belum
+                // ada layout yang dapat diterima yang muat
+                // (tekstur tertanam banyak, total besar).
+                if (acceptable.none { candidate ->
+                        candidate.size >= sumSizes &&
+                            placeTextures(candidate.pageSizes)
+                                .let { (need, crosses) ->
+                                    need <= candidate.size && !crosses
+                                }
+                    }
+                ) {
+                    var splitSize =
+                        (sumSizes + 8191) / 8192 * 8192
+                    while (splitSize <= cap) {
+                        splitPageLayout(splitSize)?.let {
+                            acceptable.add(it)
+                        }
+                        splitSize += 8192
+                    }
+                }
                 var best: PageLayout? = null
-                for (candidate in candidates) {
+                for (candidate in acceptable) {
                     if (candidate.size < sumSizes) continue
                     val (need, crosses) = placeTextures(candidate.pageSizes)
                     if (need > candidate.size || crosses) continue
