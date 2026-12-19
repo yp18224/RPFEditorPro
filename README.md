@@ -5,8 +5,8 @@ Credit by : Yudha Pratama
 Aplikasi Android untuk mengedit file RPF GTA V (RPF7 Legacy NONE/OPEN)
 langsung dari HP, tanpa PC.
 
-**Unduh APK v0.7.85:**
-https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.85/RPFEditorPro-v0.7.85.apk
+**Unduh APK v0.7.87:**
+https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.87/RPFEditorPro-v0.7.87.apk
 
 ▶️ **YouTube: [RPF Editor Pro](https://www.youtube.com/@RPFEditorPro)**
 — tutorial pemasangan mod GTA V Android:
@@ -23,6 +23,9 @@ Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android.
 
 ## Fitur
 
+- Varian warna ekstra: file tekstur tambahan (mis. *_01.ytd) ikut terbawa saat replace kendaraan, tidak lagi hilang.
+- Konversi .ytd dan .ydd OFF: replace apa adanya tanpa konversi untuk PC mod yang sudah pas, lebih cepat dan tidak ada file yang terlewati.
+- Perbaikan file yang dilewati: file yang sebelumnya tidak ikut saat replace kini ikut terbawa, termasuk deteksi p_head.
 - Deteksi prop helm PC asli: prop helm PC native (pola seperti Shark) dikenali dan dipasang apa adanya, tanpa diubah menjadi .ydd. Kaca pada helm tertentu mungkin masih tampak hitam atau berkedip, perbaikannya masih terus berjalan
 - Background foto dan warna aksen tampilan aplikasi bisa diganti, dan pop up apa yang baru tampil setelah update
    - Buka file RPF besar di atas 400MB
@@ -142,7 +145,7 @@ Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android.
 
 ## Versi terakhir
 
-v0.7.85 — deteksi prop helm PC asli, background foto, warna aksen, dan pop up apa yang baru. Prop helm PC native (pola seperti Shark) sekarang dikenali
+v0.7.87 — varian warna ekstra ikut terbawa saat replace kendaraan, konversi .ytd dan .ydd OFF untuk replace apa adanya tanpa file terlewati, dan perbaikan file yang sebelumnya dilewati termasuk deteksi p_head. Versi sebelumnya menambah deteksi prop helm PC asli, background foto, warna aksen, dan pop up apa yang baru. Prop helm PC native (pola seperti Shark) sekarang dikenali
 dan dipasang apa adanya, tanpa diubah menjadi .ydd.
 Kaca pada helm tertentu mungkin masih tampak hitam atau
 berkedip, perbaikannya masih terus berjalan.
@@ -161,7 +164,7 @@ berkedip, perbaikannya masih terus berjalan.
 ➡️ Import file mod tanpa aktifkan konversi.
 ➡️ Jika mod gagal memuat/crash/terpotong gunakan file backup rpf yang belum di mod kemudian import mod dan aktifkan konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.85/RPFEditorPro-v0.7.85.apk
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.87/RPFEditorPro-v0.7.87.apk
 
 
 
