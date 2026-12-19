@@ -258,6 +258,18 @@ internal object Lang {
         "Lihat 3D" to "View 3D",
         "📁 RPF Editor" to "📁 RPF Editor",
         "⬢ Editor 3D" to "⬢ 3D Editor",
+        "🔄 Konversi" to "🔄 Convert",
+        "🔄 Konversi Ped jadi dlc.rpf" to "🔄 Convert Ped to dlc.rpf",
+        "Ubah file ped .ydd, .ytd, .ymt, dan .yft menjadi dlc.rpf untuk folder dlcpacks, seperti dlc Misaki yang sudah terbukti aman di game. Pilih file ped-nya, periksa nama ped, lalu simpan ke folder dlcpacks. Sesudah itu tambahkan baris dlclist.xml yang ditampilkan aplikasi dan backup dlclist.xml aslimu dulu." to
+            "Turn ped .ydd, .ytd, .ymt, and .yft files into a dlc.rpf for the dlcpacks folder, like the Misaki dlc already proven safe in game. Pick the ped files, check the ped name, then save into the dlcpacks folder. Afterwards add the dlclist.xml line the app shows, and back up your original dlclist.xml first.",
+        "📂 Pilih file ped (.ydd .ytd .ymt .yft)" to "📂 Pick ped files (.ydd .ytd .ymt .yft)",
+        "Nama ped (dipakai di game):" to "Ped name (used in game):",
+        "👩 Ped perempuan" to "👩 Female ped",
+        "👨 Ped laki-laki" to "👨 Male ped",
+        "💾 Simpan ke folder dlcpacks" to "💾 Save to dlcpacks folder",
+        "💾 Simpan dlc.rpf saja" to "💾 Save dlc.rpf only",
+        "Belum ada file ped dipilih. Ketuk tombol Pilih file ped, lalu pilih file .ydd, .ytd, .ymt, dan .yft ped yang sama sekaligus." to
+            "No ped files picked yet. Tap Pick ped files, then pick the .ydd, .ytd, .ymt, and .yft of the same ped together.",
         "⬢ Editor 3D Kendaraan & Ped" to "⬢ 3D Vehicle & Ped Editor",
         "Menu khusus penampil dan editor 3D, terpisah dari menu RPF Editor. Buka dlc.rpf kendaraan atau ped, isinya dibaca otomatis sampai ke arsip di dalamnya. Ketuk file .yft atau .ydd untuk melihat 3D full dengan tekstur dari .ytd-nya, ketuk file .ytd untuk mengedit isi teksturnya." to
             "A dedicated 3D viewer and editor menu, separate from the RPF Editor menu. Open a vehicle or ped dlc.rpf and its contents are read automatically down into the archive inside it. Tap a .yft or .ydd file to see it in full 3D with its .ytd textures, tap a .ytd file to edit its textures.",
@@ -323,12 +335,14 @@ internal object Lang {
             "Edit mode: tap the text to edit / copy, pinch with two fingers to zoom",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.95" to "Version 0.7.95",
-        "Versi 0.7.95 — lihat apa yang baru" to
-            "Version 0.7.95 — see what's new",
-        "✨ Apa yang baru di v0.7.95" to "✨ What's new in v0.7.95",
-        "• Editor 3D: warna/livery kendaraan seperti motor KR150 dan mobil Skyline kini tampil di bodinya, tidak lagi polos gelap/merah, karena peta tekstur bodi yang kosong tidak lagi dipakai menggantikan peta tekstur aslinya dan warna cat dibaca dari carvariations.meta dlc-nya. Mobil besar seperti Dyfurai yang kemarin tidak bisa dibuka 3D-nya kini dibuka dengan tekstur yang dipakai saja supaya tidak kehabisan memori. Editor 3D juga bisa membuka motor dan ped: file .ydd ped seperti Sophia tampil satu outfit utuh (kepala, rambut, baju, celana, sepatu varian pertama) dengan teksturnya. Membuka dlc.rpf motor atau ped dibaca otomatis sampai ke arsip di dalamnya, daftar Editor 3D menampilkan file .yft, .ydd, dan .ytd, dan dari tampilan 3D tetap ada tombol Ekstrak, Replace, dan Edit isi tekstur .ytd. Ini masih penampil dan edit file, belum editor bentuk seperti Blender. Tekstur bersama yang tidak ada di dlc dan ASTC Android asli mungkin tampil polos." to
-            "• 3D Editor: vehicle colors/liveries such as the KR150 motorcycle and Skyline car now appear on the body instead of plain dark/red, because an empty body texture map no longer replaces the real texture map and the paint color is read from the dlc carvariations.meta. Large cars such as the Dyfurai that could not be opened in 3D before now open with only the textures actually used so memory does not run out. The 3D Editor can also open motorcycles and peds: ped .ydd files such as Sophia appear as one complete outfit (head, hair, top, pants, and shoes, first variant) with their textures. Opening a motorcycle or ped dlc.rpf reads automatically into the archive inside it, the 3D Editor list shows .yft, .ydd, and .ytd files, and the 3D view still has Extract, Replace, and Edit .ytd textures buttons. This is still a viewer and file editor, not a Blender-like shape editor. Shared textures that are not in the dlc and native Android ASTC textures may appear plain.",
+        "Versi 0.8.0" to "Version 0.8.0",
+        "Versi 0.8.0 — lihat apa yang baru" to
+            "Version 0.8.0 — see what's new",
+        "✨ Apa yang baru di v0.8.0" to "✨ What's new in v0.8.0",
+        "• Menu Konversi baru di antara RPF Editor dan Editor 3D: ubah file ped .ydd, .ytd, .ymt, dan .yft menjadi dlc.rpf untuk folder dlcpacks, mengikuti pola dlc Misaki yang sudah terbukti aman di game. Pilih file ped-nya sekaligus, periksa nama ped dan pilihan perempuan/laki-laki, lalu simpan ke folder dlcpacks atau simpan dlc.rpf-nya saja. Aplikasi menampilkan baris dlclist.xml yang perlu ditambahkan; backup dlclist.xml asli dulu. Baris menu utama diperkecil sedikit supaya isi di bawahnya lebih jelas." to
+            "• New Convert menu between RPF Editor and 3D Editor: turn ped .ydd, .ytd, .ymt, and .yft files into a dlc.rpf for the dlcpacks folder, following the Misaki dlc pattern already proven safe in game. Pick the ped files together, check the ped name and female/male choice, then save to the dlcpacks folder or save the dlc.rpf only. The app shows the dlclist.xml line to add; back up your original dlclist.xml first. The main menu row is slightly smaller so the content below is clearer.",
+        "• Editor 3D: kaca mobil kini jernih tembus pandang sehingga interior terlihat, tidak lagi putih pekat seperti fk8 di versi sebelumnya. Ban dan pelek pengganti kini sebesar roda asli kendaraan (dari vehicles.meta dlc-nya), dinding ban bertekstur dan berhuruf, pelek lima jari-jari dengan cakram rem di belakangnya. Ada tombol Warna untuk mengganti kombinasi warna cat dari carvariations.meta dlc dan tombol Livery untuk mengganti varian livery sign dari .ytd, jadi warna dan livery bisa dilihat semua. Cat, kaca, dan pelek kini berkilau, menu penampil diperkecil lagi supaya model lebih jelas. Editor 3D masih tahap pengembangan, beberapa file mod mungkin belum tampil sempurna, dan tekstur bersama yang tidak ada di dlc mungkin tampil polos." to
+            "• 3D Editor: car glass is now clear and translucent so the interior shows through, no longer solid white like the fk8 in the previous version. Substitute tyres and rims now match the vehicle's real wheel size (from its dlc vehicles.meta), with textured lettered tyre sidewalls and five-spoke rims with brake discs behind them. A Color button cycles the paint combinations from the dlc carvariations.meta and a Livery button cycles the sign livery variants from the .ytd, so every color and livery can be seen. Paint, glass, and rims now shine, and the viewer menu is smaller again so the model is clearer. The 3D Editor is still in development, some mod files may not display perfectly yet, and shared textures that are not in the dlc may appear plain.",
         "• Pop up apa yang baru ini: muncul sekali saat pertama membuka versi terbaru, dan bisa dilihat lagi dengan menekan nomor versi di tampilan utama." to
             "• This what's-new pop-up: it appears once when you first open a new version, and you can see it again by tapping the version number on the main screen.",
         "• Background aplikasi bisa dipilih dari foto galeri, dan warna aksen bisa diubah bebas. Atur di Menu pilihan." to
@@ -591,6 +605,14 @@ internal object Lang {
     }
 
     private val phrases = listOf(
+        "🎨 Warna" to "🎨 Color",
+        "👕 Baju" to "👕 Outfit",
+        "Pilihan baju/model lain tidak ada di ped ini." to
+            "This ped has no other outfit/model choices.",
+        "Pilihan warna baju lain tidak ada di .ytd ini." to
+            "This .ytd has no other outfit color choices.",
+        "• Editor 3D ped: kini ada tombol pilihan baju/model seperti tombol Warna dan Livery pada kendaraan. Tombol Baju mengganti varian model tiap komponen ped (rambut, atasan, bawahan, sepatu, jaket, dan lain-lain) dan tombol Warna mengganti varian warna tekstur bajunya dari isi .ytd, jadi semua pilihan baju dan warnanya bisa dilihat di preview 3D." to
+            "• 3D Editor ped: there are now outfit/model choice buttons like the Color and Livery buttons on vehicles. The Outfit button cycles the model variant of each ped component (hair, top, bottoms, shoes, jacket, and more) and the Color button cycles the outfit texture color variants from the .ytd, so every outfit and color choice can be seen in the 3D preview.",
         "File masuk:" to "Incoming file:",
         "Tujuan:" to "Target:",
         "Kesimpulan:" to "Conclusion:",
@@ -1583,7 +1605,20 @@ class MainActivity : ComponentActivity() {
     // v0.7.91 permintaan Yudha: menu Editor 3D dipisah dari
     // menu RPF Editor, masing-masing fokus sendiri.
     private lateinit var rpfModeButton: TextView
+    private lateinit var convertModeButton: TextView
     private lateinit var editor3dModeButton: TextView
+    // v0.8.0 permintaan Yudha: menu Konversi ped jadi
+    // dlc.rpf di antara RPF Editor dan Editor 3D, sesudah
+    // dlc Misaki buatan tangan terbukti aman di game.
+    private lateinit var convertContainer: LinearLayout
+    private lateinit var convertStatus: TrTextView
+    private lateinit var convertNameInput: TrEditText
+    private lateinit var convertFemaleChip: TextView
+    private lateinit var convertMaleChip: TextView
+    private var convertMode: Boolean = false
+    private var convertFemale: Boolean = true
+    private val convertFiles = linkedMapOf<String, File>()
+    private val convertOriginalNames = linkedMapOf<String, String>()
     private lateinit var editor3dContainer: LinearLayout
     private lateinit var editor3dStatus: TextView
     private lateinit var editor3dList: LinearLayout
@@ -1593,6 +1628,23 @@ class MainActivity : ComponentActivity() {
     private var modelPairEntry: Rpf7Entry? = null
     private var modelExtractButton: TextView? = null
     private var modelReplaceButton: TextView? = null
+    // Kombinasi warna cat + varian livery model yang
+    // sedang tampil, untuk tombol Warna/Livery penampil.
+    private var modelPaintCombos: List<IntArray> = emptyList()
+    private var modelPaintIndex: Int = 0
+    private var modelLiveryTextures: List<String> = emptyList()
+    private var modelLiveryIndex: Int = 0
+    private var modelColorButton: TextView? = null
+    private var modelLiveryButton: TextView? = null
+    // v0.7.99 pilihan baju ped: tombol Warna/Livery
+    // kendaraan berubah jadi tombol Baju (varian model
+    // tiap komponen) dan Warna (varian warna tekstur
+    // baju) saat model yang tampil adalah ped .ydd.
+    private var modelIsPed: Boolean = false
+    private var modelPedModelCount: Int = 1
+    private var modelPedModelIndex: Int = 0
+    private var modelPedTextureCount: Int = 1
+    private var modelPedTextureIndex: Int = 0
     private val editor3dAutoOpened = mutableSetOf<Int>()
     // v0.7.92: part kendaraan (spoiler, bumper, livery, dan
     // lain-lain) dari arsip modifikasi di arsip induk ikut
@@ -1892,6 +1944,29 @@ class MainActivity : ComponentActivity() {
             if (uri != null) importBackgroundPhoto(uri)
         }
 
+    // v0.8.0 Konversi ped -> dlc.rpf: pilih file ped,
+    // simpan hasil ke folder dlcpacks atau sebagai dlc.rpf saja.
+    private val chooseConvertFiles =
+        registerForActivityResult(
+            ActivityResultContracts.OpenMultipleDocuments()
+        ) { uris ->
+            if (uris.isNotEmpty()) handlePickedConvertFiles(uris)
+        }
+
+    private val saveConvertDlc =
+        registerForActivityResult(
+            ActivityResultContracts.CreateDocument("application/octet-stream")
+        ) { uri ->
+            if (uri != null) saveConvertDlcToUri(uri)
+        }
+
+    private val chooseConvertDlcpacksTree =
+        registerForActivityResult(
+            ActivityResultContracts.OpenDocumentTree()
+        ) { uri ->
+            if (uri != null) saveConvertDlcToTree(uri)
+        }
+
     private fun aesKeyFile(): File = File(filesDir, "rpf-aes-key.bin")
 
     private fun loadAesKey() {
@@ -2125,7 +2200,7 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.95"
+            text = "0.8.0"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
@@ -2135,7 +2210,7 @@ class MainActivity : ComponentActivity() {
             // untuk melihat lagi pop up apa yang baru.
             isClickable = true
             isFocusable = true
-            contentDescription = "Versi 0.7.95 — lihat apa yang baru"
+            contentDescription = "Versi 0.8.0 — lihat apa yang baru"
             setOnClickListener { showWhatsNewDialog() }
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2181,24 +2256,41 @@ class MainActivity : ComponentActivity() {
         ))
         main.addView(header)
 
-        // v0.7.91: dua menu terpisah di atas. RPF Editor fokus
-        // daftar file seperti sebelumnya; Editor 3D menu khusus
-        // penampil/editor kendaraan.
+        // v0.7.91: menu terpisah di atas. RPF Editor fokus
+        // daftar file; Editor 3D penampil/editor kendaraan.
+        // v0.8.0 permintaan Yudha: menu Konversi ped jadi
+        // dlc.rpf di antara keduanya, ukuran baris menu
+        // diperkecil sedikit supaya isi di bawahnya jelas.
         val modeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(8), 0, dp(2))
+            setPadding(0, dp(6), 0, dp(2))
         }
         rpfModeButton = makeButton("📁 RPF Editor", accent = true) {
-            setEditor3dMode(false)
-        }.apply { textSize = 14f; maxLines = 2; ellipsize = null }
+            setMainMode(0)
+        }.apply {
+            textSize = 12.5f; maxLines = 2; ellipsize = null
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        convertModeButton = makeButton("🔄 Konversi", accent = false) {
+            setMainMode(1)
+        }.apply {
+            textSize = 12.5f; maxLines = 2; ellipsize = null
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
         editor3dModeButton = makeButton("⬢ Editor 3D", accent = false) {
-            setEditor3dMode(true)
-        }.apply { textSize = 14f; maxLines = 2; ellipsize = null }
+            setMainMode(2)
+        }.apply {
+            textSize = 12.5f; maxLines = 2; ellipsize = null
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
         modeRow.addView(rpfModeButton, LinearLayout.LayoutParams(
-            0, dp(52), 1f
-        ).apply { marginEnd = dp(8) })
+            0, dp(46), 1f
+        ).apply { marginEnd = dp(6) })
+        modeRow.addView(convertModeButton, LinearLayout.LayoutParams(
+            0, dp(46), 1f
+        ).apply { marginEnd = dp(6) })
         modeRow.addView(editor3dModeButton, LinearLayout.LayoutParams(
-            0, dp(52), 1f
+            0, dp(46), 1f
         ))
         main.addView(modeRow)
 
@@ -2334,7 +2426,7 @@ class MainActivity : ComponentActivity() {
         }
         editor3dContainer.addView(TrTextView(this).apply {
             text = "⬢ Editor 3D Kendaraan & Ped"
-            textSize = 17f
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.text())
         })
@@ -2376,13 +2468,132 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
+        // Panel menu Konversi (v0.8.0): ubah file ped
+        // .ydd/.ytd/.ymt/.yft menjadi dlc.rpf untuk dlcpacks.
+        convertContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(8), 0, 0)
+        }
+        val convertScrollContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        convertScrollContent.addView(TrTextView(this).apply {
+            text = "🔄 Konversi Ped jadi dlc.rpf"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+        })
+        convertScrollContent.addView(TrTextView(this).apply {
+            text = "Ubah file ped .ydd, .ytd, .ymt, dan .yft menjadi dlc.rpf untuk folder dlcpacks, seperti dlc Misaki yang sudah terbukti aman di game. Pilih file ped-nya, periksa nama ped, lalu simpan ke folder dlcpacks. Sesudah itu tambahkan baris dlclist.xml yang ditampilkan aplikasi dan backup dlclist.xml aslimu dulu."
+            textSize = 13f
+            setTextColor(Theme.c(154, 163, 178))
+            setPadding(0, dp(6), 0, dp(10))
+        })
+        convertScrollContent.addView(makeButton(
+            "📂 Pilih file ped (.ydd .ytd .ymt .yft)", accent = true
+        ) {
+            chooseConvertFiles.launch(arrayOf("*/*"))
+        }.apply {
+            textSize = 13.5f; maxLines = 2; ellipsize = null
+            minimumHeight = dp(52); setPadding(dp(8), dp(8), dp(8), dp(8))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        convertStatus = TrTextView(this).apply {
+            text = "Belum ada file ped dipilih. Ketuk tombol Pilih file ped, lalu pilih file .ydd, .ytd, .ymt, dan .yft ped yang sama sekaligus."
+            textSize = 13f
+            setTextColor(Theme.c(196, 181, 253))
+            setPadding(0, dp(10), 0, dp(6))
+        }
+        convertScrollContent.addView(convertStatus)
+        convertScrollContent.addView(TrTextView(this).apply {
+            text = "Nama ped (dipakai di game):"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+            setPadding(0, dp(6), 0, dp(4))
+        })
+        convertNameInput = TrEditText(this).apply {
+            hint = "misaki"
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(Theme.text())
+            setHintTextColor(Theme.c(139, 148, 167))
+            background = roundedBg(
+                Theme.c(26, 30, 40), 14, Theme.c(38, 44, 58)
+            )
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            minHeight = dp(48)
+            contentDescription = "Nama ped"
+        }
+        convertScrollContent.addView(convertNameInput)
+        val convertGenderRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        convertFemaleChip = makeButton("👩 Ped perempuan", accent = true) {
+            convertFemale = true
+            refreshConvertGenderChips()
+        }.apply {
+            textSize = 13f; maxLines = 2; ellipsize = null
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        convertMaleChip = makeButton("👨 Ped laki-laki", accent = false) {
+            convertFemale = false
+            refreshConvertGenderChips()
+        }.apply {
+            textSize = 13f; maxLines = 2; ellipsize = null
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        convertGenderRow.addView(convertFemaleChip,
+            LinearLayout.LayoutParams(0, dp(48), 1f)
+                .apply { marginEnd = dp(6) })
+        convertGenderRow.addView(convertMaleChip,
+            LinearLayout.LayoutParams(0, dp(48), 1f))
+        convertScrollContent.addView(convertGenderRow)
+        convertScrollContent.addView(makeButton(
+            "💾 Simpan ke folder dlcpacks", accent = true
+        ) {
+            if (convertReadyOrToast()) {
+                chooseConvertDlcpacksTree.launch(null)
+            }
+        }.apply {
+            textSize = 13.5f; maxLines = 2; ellipsize = null
+            minimumHeight = dp(52); setPadding(dp(8), dp(8), dp(8), dp(8))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+        convertScrollContent.addView(makeButton(
+            "💾 Simpan dlc.rpf saja", accent = false
+        ) {
+            if (convertReadyOrToast()) saveConvertDlc.launch("dlc.rpf")
+        }.apply {
+            textSize = 13.5f; maxLines = 2; ellipsize = null
+            minimumHeight = dp(52); setPadding(dp(8), dp(8), dp(8), dp(8))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+        convertContainer.addView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(convertScrollContent)
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        main.addView(convertContainer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
 
         // Editor XML layar-penuh (v9): menggantikan daftar file
         // sementara. EditText monospace tanpa wrap (scroll vertikal
         // dan horizontal) supaya indentasi terbaca apa adanya.
         editorContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(12))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
             setBackgroundColor(Theme.c(17, 19, 24))
             visibility = View.GONE
             isClickable = true
@@ -2758,7 +2969,7 @@ class MainActivity : ComponentActivity() {
         // Penampil 3D kendaraan (v0.7.88 uji): overlay layar penuh.
         modelContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(12))
+            setPadding(dp(12), dp(10), dp(12), dp(8))
             setBackgroundColor(Theme.c(17, 19, 24))
             visibility = View.GONE
             isClickable = true
@@ -2770,12 +2981,15 @@ class MainActivity : ComponentActivity() {
         }
         modelHeader.addView(makeButton("← Tutup 3D", accent = false) {
             closeModelViewer()
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply {
-            marginEnd = dp(10)
+        }.apply {
+            textSize = 12f; minimumHeight = dp(36)
+            setPadding(dp(10), dp(2), dp(10), dp(2))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+            marginEnd = dp(8)
         })
         modelTitle = TrTextView(this).apply {
             text = "Lihat 3D"
-            textSize = 17f
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.text())
             maxLines = 1
@@ -2787,9 +3001,10 @@ class MainActivity : ComponentActivity() {
         modelContainer.addView(modelHeader)
         modelStatus = TrTextView(this).apply {
             text = "Geser satu jari untuk memutar, cubit dua jari untuk zoom"
-            textSize = 12.5f
+            textSize = 11f
+            maxLines = 2
             setTextColor(Theme.c(139, 148, 167))
-            setPadding(0, dp(8), 0, dp(8))
+            setPadding(0, dp(2), 0, dp(2))
         }
         modelContainer.addView(modelStatus)
         // v0.7.91 permintaan Yudha: ekstrak dan replace langsung
@@ -2799,21 +3014,21 @@ class MainActivity : ComponentActivity() {
             firstAction: () -> Unit, secondAction: () -> Unit
         ) = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 0, 0, dp(8))
+            setPadding(0, 0, 0, dp(5))
             addView(makeButton(first, accent = false) { firstAction() }
                 .apply {
-                    textSize = 13.5f; maxLines = 2; ellipsize = null
-                    minimumHeight = dp(56)
-                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    textSize = 12f; maxLines = 1; ellipsize = null
+                    minimumHeight = dp(38)
+                    setPadding(dp(6), dp(4), dp(6), dp(4))
                 },
                 LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
                 ).apply { marginEnd = dp(8) })
             addView(makeButton(second, accent = false) { secondAction() }
                 .apply {
-                    textSize = 13.5f; maxLines = 2; ellipsize = null
-                    minimumHeight = dp(56)
-                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    textSize = 12f; maxLines = 1; ellipsize = null
+                    minimumHeight = dp(38)
+                    setPadding(dp(6), dp(4), dp(6), dp(4))
                 },
                 LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
@@ -2832,10 +3047,22 @@ class MainActivity : ComponentActivity() {
             { extractModelEntry(modelPairEntry) },
             { replaceModelEntry(modelPairEntry) }
         ))
-        // v0.7.91 permintaan Yudha: edit isi .ytd langsung dari
-        // tampilan 3D, memakai editor tekstur yang sudah ada.
-        modelContainer.addView(makeButton(
-            "✏️ Edit isi tekstur .ytd", accent = true
+        // Edit isi .ytd + ganti warna cat + ganti livery,
+        // satu baris kecil supaya model dapat ruang lebih
+        // (permintaan Yudha menu diperkecil).
+        val modelEditRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(5))
+        }
+        fun modelSmallButton(
+            label: String, accent: Boolean, action: () -> Unit
+        ) = makeButton(label, accent = accent) { action() }.apply {
+            textSize = 11.5f; maxLines = 1; ellipsize = null
+            minimumHeight = dp(38)
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+        }
+        modelEditRow.addView(modelSmallButton(
+            "✏️ Edit isi .ytd", true
         ) {
             val pair = modelPairEntry
             if (pair == null) {
@@ -2844,13 +3071,67 @@ class MainActivity : ComponentActivity() {
                 closeModelViewer()
                 openYtdEditor(pair, null)
             }
-        }.apply {
-            textSize = 13.5f; maxLines = 2; ellipsize = null
-            minimumHeight = dp(52); setPadding(dp(8), dp(8), dp(8), dp(8))
         }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(8) })
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f
+        ).apply { marginEnd = dp(6) })
+        val colorBtn = modelSmallButton("🎨 Warna 1/1", false) {
+            if (modelIsPed) {
+                if (modelPedModelCount > 1) {
+                    modelPedModelIndex =
+                        (modelPedModelIndex + 1) %
+                            modelPedModelCount
+                    modelGlView.setPedOutfit(
+                        modelPedModelIndex,
+                        modelPedTextureIndex
+                    )
+                    updateModelColorLiveryButtons()
+                } else {
+                    toast("Pilihan baju/model lain tidak ada di ped ini.")
+                }
+            } else if (modelPaintCombos.size > 1) {
+                modelPaintIndex =
+                    (modelPaintIndex + 1) % modelPaintCombos.size
+                val combo = modelPaintCombos[modelPaintIndex]
+                modelGlView.setPaintOverride(combo[0], combo[1])
+                updateModelColorLiveryButtons()
+            } else {
+                toast("Kombinasi warna lain tidak ada di dlc ini.")
+            }
+        }
+        modelColorButton = colorBtn
+        modelEditRow.addView(colorBtn, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { marginEnd = dp(6) })
+        val liveryBtn = modelSmallButton("🖼 Livery 1/1", false) {
+            if (modelIsPed) {
+                if (modelPedTextureCount > 1) {
+                    modelPedTextureIndex =
+                        (modelPedTextureIndex + 1) %
+                            modelPedTextureCount
+                    modelGlView.setPedOutfit(
+                        modelPedModelIndex,
+                        modelPedTextureIndex
+                    )
+                    updateModelColorLiveryButtons()
+                } else {
+                    toast("Pilihan warna baju lain tidak ada di .ytd ini.")
+                }
+            } else if (modelLiveryTextures.size > 1) {
+                modelLiveryIndex =
+                    (modelLiveryIndex + 1) % modelLiveryTextures.size
+                modelGlView.setLiveryOverride(
+                    modelLiveryTextures[modelLiveryIndex]
+                )
+                updateModelColorLiveryButtons()
+            } else {
+                toast("Varian livery lain tidak ada di .ytd ini.")
+            }
+        }
+        modelLiveryButton = liveryBtn
+        modelEditRow.addView(liveryBtn, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        modelContainer.addView(modelEditRow)
         modelGlView = ModelGlView(this)
         modelContainer.addView(modelGlView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
@@ -2996,8 +3277,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun maybeShowWhatsNew() {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
-        if (prefs.getString("whats_new_seen_version", null) == "0.7.95") return
-        prefs.edit().putString("whats_new_seen_version", "0.7.95").apply()
+        if (prefs.getString("whats_new_seen_version", null) == "0.8.0") return
+        prefs.edit().putString("whats_new_seen_version", "0.8.0").apply()
         showWhatsNewDialog()
     }
 
@@ -3016,7 +3297,13 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(bodyText(
-                "• Editor 3D: warna/livery kendaraan seperti motor KR150 dan mobil Skyline kini tampil di bodinya, tidak lagi polos gelap/merah, karena peta tekstur bodi yang kosong tidak lagi dipakai menggantikan peta tekstur aslinya dan warna cat dibaca dari carvariations.meta dlc-nya. Mobil besar seperti Dyfurai yang kemarin tidak bisa dibuka 3D-nya kini dibuka dengan tekstur yang dipakai saja supaya tidak kehabisan memori. Editor 3D juga bisa membuka motor dan ped: file .ydd ped seperti Sophia tampil satu outfit utuh (kepala, rambut, baju, celana, sepatu varian pertama) dengan teksturnya. Membuka dlc.rpf motor atau ped dibaca otomatis sampai ke arsip di dalamnya, daftar Editor 3D menampilkan file .yft, .ydd, dan .ytd, dan dari tampilan 3D tetap ada tombol Ekstrak, Replace, dan Edit isi tekstur .ytd. Ini masih penampil dan edit file, belum editor bentuk seperti Blender. Tekstur bersama yang tidak ada di dlc dan ASTC Android asli mungkin tampil polos."
+                "• Menu Konversi baru di antara RPF Editor dan Editor 3D: ubah file ped .ydd, .ytd, .ymt, dan .yft menjadi dlc.rpf untuk folder dlcpacks, mengikuti pola dlc Misaki yang sudah terbukti aman di game. Pilih file ped-nya sekaligus, periksa nama ped dan pilihan perempuan/laki-laki, lalu simpan ke folder dlcpacks atau simpan dlc.rpf-nya saja. Aplikasi menampilkan baris dlclist.xml yang perlu ditambahkan; backup dlclist.xml asli dulu. Baris menu utama diperkecil sedikit supaya isi di bawahnya lebih jelas."
+            ))
+            addView(bodyText(
+                "• Editor 3D ped: kini ada tombol pilihan baju/model seperti tombol Warna dan Livery pada kendaraan. Tombol Baju mengganti varian model tiap komponen ped (rambut, atasan, bawahan, sepatu, jaket, dan lain-lain) dan tombol Warna mengganti varian warna tekstur bajunya dari isi .ytd, jadi semua pilihan baju dan warnanya bisa dilihat di preview 3D."
+            ))
+            addView(bodyText(
+                "• Editor 3D: ban dan velg pengganti kini mengikuti isi .ytd mod-nya. Tekstur ban dipakai untuk tapak dan dinding ban (termasuk ban berbentuk strip seperti dyfurai), tekstur velg dari .ytd dipakai pada jari-jari dan bibir velg, jumlah jari-jari dan warna velg dibaca dari gambar velg di .ytd bila terbaca, cakram rem tampil berlubang sesuai teksturnya, dan kaliper rem dari .ytd ikut ditampilkan. Semua tekstur dari semua .ytd di dlc tetap dimuat dan digambarkan di preview 3D. Editor 3D masih tahap pengembangan, beberapa file mod mungkin belum tampil sempurna, bentuk 3D roda asli memang tidak ada di file .yft mobil (di game roda dipasang terpisah) jadi rodanya pengganti bertekstur .ytd, dan tekstur bersama yang tidak ada di dlc mungkin tampil polos."
             ))
             addView(bodyText(
                 "• Pop up apa yang baru ini: muncul sekali saat pertama membuka versi terbaru, dan bisa dilihat lagi dengan menekan nomor versi di tampilan utama."
@@ -3068,7 +3355,7 @@ class MainActivity : ComponentActivity() {
         }
         val scroll = ScrollView(this).apply { addView(content) }
         darkAlertBuilder()
-            .setTitle("✨ Apa yang baru di v0.7.95")
+            .setTitle("✨ Apa yang baru di v0.8.0")
             .setView(scroll)
             .setPositiveButton("TUTUP", null)
             .create().showDark()
@@ -3876,7 +4163,7 @@ class MainActivity : ComponentActivity() {
                 else Color.argb(178, 17, 19, 24)
             )
             mainContainer.setBackgroundColor(Color.TRANSPARENT)
-            // v0.7.95: editor XML/.ytd layar penuh tetap solid
+            // v0.7.96: editor XML/.ytd layar penuh tetap solid
             // walau foto background aktif. Sebelumnya wadahnya
             // transparan sehingga tulisan menu utama di
             // belakangnya tembus dan tumpang tindih dengan
@@ -7427,36 +7714,610 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // ---------- MENU KONVERSI PED -> DLC.RPF (v0.8.0) ----------
+    // Pola dlc mengikuti dlc Misaki yang dibuatkan untuk Yudha
+    // dan terbukti aman di game (2026-12-20): content.xml,
+    // setup2.xml, common/data/peds.meta, dan
+    // android/models/cdimages/<nama>.rpf berisi file ped
+    // .ydd/.yft/.ymt/.ytd apa adanya.
+
+    private fun refreshConvertGenderChips() {
+        if (!::convertFemaleChip.isInitialized) return
+        fun style(chip: TextView, selected: Boolean) {
+            chip.background = roundedBg(
+                if (selected) Theme.c(124, 58, 237)
+                else Theme.c(35, 39, 51), 14
+            )
+            chip.setTextColor(
+                if (selected) Theme.onAccent()
+                else Theme.c(226, 232, 240)
+            )
+        }
+        style(convertFemaleChip, convertFemale)
+        style(convertMaleChip, !convertFemale)
+    }
+
+    private fun sanitizePedName(raw: String): String =
+        raw.trim().lowercase(Locale.US)
+            .replace(Regex("[^a-z0-9_]+"), "_")
+            .trim('_')
+            .take(31)
+
+    private fun convertPedNameOrNull(): String? {
+        val name = sanitizePedName(convertNameInput.text.toString())
+        return if (name.matches(Regex("[a-z][a-z0-9_]*"))) name else null
+    }
+
+    private fun convertReadyOrToast(): Boolean {
+        if ("ydd" !in convertFiles || "ytd" !in convertFiles) {
+            toast(
+                "Pilih dulu file ped-nya: wajib ada .ydd dan .ytd " +
+                    "ped yang sama, .ymt dan .yft ikutkan bila ada."
+            )
+            return false
+        }
+        if (convertPedNameOrNull() == null) {
+            toast(
+                "Nama ped tidak valid. Pakai huruf kecil, angka, " +
+                    "dan garis bawah, diawali huruf. Contoh: misaki"
+            )
+            return false
+        }
+        return true
+    }
+
+    private fun refreshConvertStatus() {
+        if (!::convertStatus.isInitialized) return
+        if (convertFiles.isEmpty()) {
+            convertStatus.text =
+                "Belum ada file ped dipilih. Ketuk tombol Pilih file ped, " +
+                    "lalu pilih file .ydd, .ytd, .ymt, dan .yft ped " +
+                    "yang sama sekaligus."
+            return
+        }
+        val lines = mutableListOf<String>()
+        for (ext in listOf("ydd", "ytd", "ymt", "yft")) {
+            val file = convertFiles[ext]
+            if (file != null) {
+                lines.add(
+                    "✅ ." + ext + " — " +
+                        (convertOriginalNames[ext] ?: file.name) +
+                        " (" + formatSize(file.length()) + ")"
+                )
+            } else {
+                lines.add(
+                    if (ext == "ydd" || ext == "ytd") {
+                        "❌ ." + ext + " — belum dipilih (wajib)"
+                    } else {
+                        "⚠️ ." + ext + " — tidak ada, dlc dibuat " +
+                            "tanpa file ini"
+                    }
+                )
+            }
+        }
+        convertStatus.text = lines.joinToString("\n")
+    }
+
+    private fun handlePickedConvertFiles(uris: List<Uri>) {
+        val picked = uris.map { uri -> uri to cleanFileName(queryName(uri)) }
+        showPrepareProgress("Menyiapkan file ped…", 0, picked.size)
+        worker.execute {
+            val accepted = linkedMapOf<String, File>()
+            val acceptedNames = linkedMapOf<String, String>()
+            val rejected = mutableListOf<String>()
+            for ((index, pair) in picked.withIndex()) {
+                val (uri, originalName) = pair
+                showPrepareProgress(
+                    "Menyiapkan file ped…", index + 1, picked.size,
+                    originalName
+                )
+                val ext = originalName.substringAfterLast('.', "")
+                    .lowercase(Locale.US)
+                if (ext !in setOf("ydd", "ytd", "ymt", "yft")) {
+                    rejected.add(
+                        "$originalName dilewati: bukan file ped " +
+                            ".ydd/.ytd/.ymt/.yft."
+                    )
+                    continue
+                }
+                if (ext in accepted) {
+                    rejected.add(
+                        "$originalName dilewati: file .$ext sudah " +
+                            "dipilih, satu ped hanya satu file .$ext."
+                    )
+                    continue
+                }
+                var staged: File? = null
+                try {
+                    staged = copyUriToCache(uri, originalName)
+                    val magic = ByteArray(4)
+                    val read = FileInputStream(staged).use { it.read(magic) }
+                    if (read != 4 || !magic.contentEquals(
+                            byteArrayOf(0x52, 0x53, 0x43, 0x37)
+                        )
+                    ) {
+                        rejected.add(
+                            "$originalName ditolak: bukan resource " +
+                                "RSC7 valid."
+                        )
+                        staged.delete()
+                        continue
+                    }
+                    accepted[ext] = staged
+                    acceptedNames[ext] = originalName
+                } catch (e: Throwable) {
+                    staged?.delete()
+                    rejected.add(
+                        describeError("$originalName gagal dibaca", e)
+                    )
+                }
+            }
+            runOnUiThread {
+                hideProgress()
+                if (accepted.isEmpty()) {
+                    toast(
+                        rejected.firstOrNull()
+                            ?: "Tidak ada file ped yang bisa dipakai."
+                    )
+                    return@runOnUiThread
+                }
+                convertFiles.values.forEach { it.delete() }
+                convertFiles.clear()
+                convertFiles.putAll(accepted)
+                convertOriginalNames.clear()
+                convertOriginalNames.putAll(acceptedNames)
+                val stem = (acceptedNames["ydd"] ?: acceptedNames.values.first())
+                    .substringBeforeLast('.')
+                convertNameInput.setText(sanitizePedName(stem))
+                refreshConvertStatus()
+                if (rejected.isNotEmpty()) {
+                    toast(rejected.joinToString("\n"))
+                }
+            }
+        }
+    }
+
+    private fun convertContentXml(name: String): String {
+        val upper = name.uppercase(Locale.US)
+        return """<?xml version="1.0" encoding="UTF-8"?>
+<CDataFileMgr__ContentsOfDataFileXml>
+  <disabledFiles />
+  <includedXmlFiles />
+  <includedDataFiles />
+  <dataFiles>
+    <Item>
+      <filename>dlc_$name:/%PLATFORM%/models/cdimages/$name.rpf</filename>
+      <fileType>RPF_FILE</fileType>
+      <overlay value="false" />
+      <disabled value="true" />
+      <persistent value="true" />
+    </Item>
+    <Item>
+      <filename>dlc_$name:/common/data/peds.meta</filename>
+      <fileType>PED_METADATA_FILE</fileType>
+      <overlay value="false" />
+      <disabled value="true" />
+      <persistent value="true" />
+    </Item>
+  </dataFiles>
+  <contentChangeSets>
+    <Item>
+      <changeSetName>${upper}_AUTOGEN</changeSetName>
+      <filesToDisable />
+      <filesToEnable>
+        <Item>dlc_$name:/%PLATFORM%/models/cdimages/$name.rpf</Item>
+        <Item>dlc_$name:/common/data/peds.meta</Item>
+      </filesToEnable>
+      <txdToLoad />
+      <txdToUnload />
+      <residentResources />
+      <unregisterResources />
+    </Item>
+  </contentChangeSets>
+  <patchFiles />
+</CDataFileMgr__ContentsOfDataFileXml>
+"""
+    }
+
+    private fun convertSetup2Xml(name: String): String {
+        val upper = name.uppercase(Locale.US)
+        return """<?xml version="1.0" encoding="UTF-8"?>
+<SSetupData>
+  <deviceName>dlc_$name</deviceName>
+  <datFile>content.xml</datFile>
+  <timeStamp>11/25/2026 12:00:00</timeStamp>
+  <nameHash>$name</nameHash>
+  <contentChangeSetGroups>
+    <Item>
+      <NameHash>GROUP_STARTUP</NameHash>
+      <ContentChangeSets>
+        <Item>${upper}_AUTOGEN</Item>
+      </ContentChangeSets>
+    </Item>
+  </contentChangeSetGroups>
+  <startupScript />
+  <scriptCallstackSize value="0" />
+  <type>EXTRACONTENT_COMPAT_PACK</type>
+  <order value="30" />
+  <minorOrder value="0" />
+  <isLevelPack value="false" />
+  <dependencyPackHash />
+  <requiredVersion />
+  <subPackCount value="0" />
+</SSetupData>
+"""
+    }
+
+    // Template peds.meta persis pola Misaki/Sophia (perempuan,
+    // terbukti aman). Pilihan laki-laki mengganti field jenis
+    // kelamin/gerakan/personality-nya saja.
+    private fun convertPedsMeta(name: String, female: Boolean): String {
+        var meta = """<?xml version="1.0" encoding="UTF-8"?>
+<CPedModelInfo__InitDataList>
+   <InitDatas>
+      <Item>
+      <Name>$name</Name>
+      <PropsName>null</PropsName>
+      <ClipDictionaryName>move_f@multiplayer</ClipDictionaryName>
+      <BlendShapeFileName>null</BlendShapeFileName>
+      <ExpressionSetName>expr_set_mp_f_freemode_01</ExpressionSetName>
+      <ExpressionDictionaryName>null</ExpressionDictionaryName>
+      <ExpressionName>null</ExpressionName>
+      <Pedtype>CIVFEMALE</Pedtype>
+      <MovementClipSet>MOVE_F@MULTIPLAYER</MovementClipSet>
+      <MovementClipSets/>
+      <StrafeClipSet>MOVE_PED_STRAFING</StrafeClipSet>
+      <MovementToStrafeClipSet>MOVE_PED_TO_STRAFE</MovementToStrafeClipSet>
+      <InjuredStrafeClipSet>MOVE_STRAFE_INJURED</InjuredStrafeClipSet>
+      <FullBodyDamageClipSet>DAM_KO</FullBodyDamageClipSet>
+      <AdditiveDamageClipSet>DAM_AD</AdditiveDamageClipSet>
+      <DefaultGestureClipSet>ANIM_GROUP_GESTURE_M_GENERIC</DefaultGestureClipSet>
+      <FacialClipsetGroupName>facial_clipset_group_gen_male</FacialClipsetGroupName>
+      <DefaultVisemeClipSet>ANIM_GROUP_VISEMES_M_LO</DefaultVisemeClipSet>
+      <SidestepClipSet>CLIP_SET_ID_INVALID</SidestepClipSet>
+      <PoseMatcherName>Male</PoseMatcherName>
+      <PoseMatcherProneName>Male_prone</PoseMatcherProneName>
+      <GetupSetHash>NMBS_SLOW_GETUPS</GetupSetHash>
+      <CreatureMetadataName>null</CreatureMetadataName>
+      <DecisionMakerName>Gang</DecisionMakerName>
+      <MotionTaskDataSetName>STANDARD_PED</MotionTaskDataSetName>
+      <DefaultTaskDataSetName>STANDARD_PED</DefaultTaskDataSetName>
+      <PedCapsuleName>STANDARD_PLAYER_MALE</PedCapsuleName>
+      <PedLayoutName/>
+      <PedComponentSetName/>
+      <PedComponentClothName/>
+      <PedIKSettingsName/>
+      <TaskDataName/>
+      <IsStreamedGfx value="false"/>
+      <AmbulanceShouldRespondTo value="true"/>
+      <CanRideBikeWithNoHelmet value="false"/>
+      <CanSpawnInCar value="true"/>
+      <IsHeadBlendPed value="false"/>
+      <bOnlyBulkyItemVariations value="false"/>
+      <RelationshipGroup>AMBIENT_GANG_LOST</RelationshipGroup>
+      <NavCapabilitiesName>STANDARD_PED</NavCapabilitiesName>
+      <PerceptionInfo>DEFAULT_PERCEPTION</PerceptionInfo>
+      <DefaultBrawlingStyle>BS_AI</DefaultBrawlingStyle>
+      <DefaultUnarmedWeapon>WEAPON_UNARMED</DefaultUnarmedWeapon>
+      <Personality>MP_F_Freemode</Personality>
+      <CombatInfo>Gang</CombatInfo>
+      <VfxInfoName>VFXPEDINFO_HUMAN_GENERIC</VfxInfoName>
+      <AmbientClipsForFlee>FLEE</AmbientClipsForFlee>
+      <Radio1>RADIO_GENRE_PUNK</Radio1>
+      <Radio2>RADIO_GENRE_MODERN_ROCK</Radio2>
+      <FUpOffset value="0.00000000"/>
+      <RUpOffset value="0.00000000"/>
+      <FFrontOffset value="0.00000000"/>
+      <RFrontOffset value="0.14700000"/>
+      <MinActivationImpulse value="20.00000000"/>
+      <Stubble value="0.00000000"/>
+      <HDDist value="0.00000000"/>
+      <TargetingThreatModifier value="1.00000000"/>
+      <KilledPerceptionRangeModifer value="-1.00000000"/>
+      <Sexiness/>
+      <Age value="0"/>
+      <MaxPassengersInCar value="0"/>
+      <ExternallyDrivenDOFs/>
+      <PedVoiceGroup>SILENT_MP_PVG</PedVoiceGroup>
+      <AnimalAudioObject/>
+      <AbilityType>SAT_NONE</AbilityType>
+      <ThermalBehaviour>TB_WARM</ThermalBehaviour>
+      <SuperlodType>LODType_SuperLOD</SuperlodType>
+      <ScenarioPopStreamingSlot>SCENARIO_POP_STREAMING_NORMAL</ScenarioPopStreamingSlot>
+      <DefaultSpawningPreference>DSP_NORMAL</DefaultSpawningPreference>
+      <DefaultRemoveRangeMultiplier value="1.00000000"/>
+      <AllowCloseSpawning value="false"/>
+    </Item>
+   </InitDatas>
+</CPedModelInfo__InitDataList>
+"""
+        if (!female) {
+            meta = meta
+                .replace("move_f@multiplayer", "move_m@multiplayer")
+                .replace(
+                    "expr_set_mp_f_freemode_01",
+                    "expr_set_mp_m_freemode_01"
+                )
+                .replace("CIVFEMALE", "CIVMALE")
+                .replace("MOVE_F@MULTIPLAYER", "MOVE_M@MULTIPLAYER")
+                .replace("MP_F_Freemode", "MP_M_Freemode")
+        }
+        return meta
+    }
+
+    /** Buat dlc.rpf di cache dan verifikasi dibaca balik. */
+    private fun buildConvertDlcFile(name: String): File {
+        val stamp = System.nanoTime()
+        val inner = File(cacheDir, "convert_${stamp}_$name.rpf")
+        val contentFile = File(cacheDir, "convert_${stamp}_content.xml")
+        val setupFile = File(cacheDir, "convert_${stamp}_setup2.xml")
+        val metaFile = File(cacheDir, "convert_${stamp}_peds.meta")
+        val outer = File(cacheDir, "convert_${stamp}_dlc.rpf")
+        try {
+            val innerFiles = linkedMapOf<String, File>()
+            for (ext in listOf("ydd", "yft", "ymt", "ytd")) {
+                convertFiles[ext]?.let { innerFiles["$name.$ext"] = it }
+            }
+            ParcelFileDescriptor.open(
+                inner, ParcelFileDescriptor.MODE_CREATE or
+                    ParcelFileDescriptor.MODE_READ_WRITE or
+                    ParcelFileDescriptor.MODE_TRUNCATE
+            ).use { pfd -> Rpf7Writer.create(pfd, innerFiles) }
+            contentFile.writeText(convertContentXml(name))
+            setupFile.writeText(convertSetup2Xml(name))
+            metaFile.writeText(convertPedsMeta(name, convertFemale))
+            ParcelFileDescriptor.open(
+                outer, ParcelFileDescriptor.MODE_CREATE or
+                    ParcelFileDescriptor.MODE_READ_WRITE or
+                    ParcelFileDescriptor.MODE_TRUNCATE
+            ).use { pfd ->
+                Rpf7Writer.create(
+                    pfd,
+                    linkedMapOf(
+                        "android/models/cdimages/$name.rpf" to inner,
+                        "common/data/peds.meta" to metaFile,
+                        "content.xml" to contentFile,
+                        "setup2.xml" to setupFile
+                    )
+                )
+            }
+            // Verifikasi baca balik: struktur luar dan dalam utuh.
+            val outerParsed = ParcelFileDescriptor.open(
+                outer, ParcelFileDescriptor.MODE_READ_ONLY
+            ).use { Rpf7Archive.parse(it, outer.length()) }
+            val outerPaths = outerParsed.entries
+                .map { it.displayPath }.toSet()
+            require(
+                "content.xml" in outerPaths &&
+                    "setup2.xml" in outerPaths &&
+                    "common/data/peds.meta" in outerPaths &&
+                    "android/models/cdimages/$name.rpf" in outerPaths
+            ) { "Hasil dlc.rpf tidak lengkap saat dibaca balik." }
+            val innerParsed = ParcelFileDescriptor.open(
+                inner, ParcelFileDescriptor.MODE_READ_ONLY
+            ).use { Rpf7Archive.parse(it, inner.length()) }
+            val innerNames = innerParsed.entries.map { it.name }.toSet()
+            for (ext in innerFiles.keys) {
+                require(ext in innerNames) {
+                    "File $ext hilang dari arsip ped hasil konversi."
+                }
+            }
+            return outer
+        } catch (e: Throwable) {
+            outer.delete()
+            throw e
+        } finally {
+            inner.delete()
+            contentFile.delete()
+            setupFile.delete()
+            metaFile.delete()
+        }
+    }
+
+    private fun showConvertResultDialog(name: String, whereText: String) {
+        val body = TrTextView(this).apply {
+            text = whereText + "\n\n" +
+                "Langkah berikutnya:\n" +
+                "1. Backup dulu dlclist.xml aslimu.\n" +
+                "2. Tambahkan baris ini di dlclist.xml:\n" +
+                "<Item>dlcpacks:/$name/</Item>\n" +
+                "3. Di game, ped-nya dipanggil dengan nama $name."
+            textSize = 14f
+            setTextColor(Theme.c(242, 243, 247))
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            setTextIsSelectable(true)
+        }
+        darkAlertBuilder()
+            .setTitle("✅ dlc.rpf selesai dibuat")
+            .setView(ScrollView(this).apply { addView(body) })
+            .setPositiveButton("TUTUP", null)
+            .create().showDark()
+    }
+
+    private fun saveConvertDlcToUri(uri: Uri) {
+        val name = convertPedNameOrNull() ?: return
+        showPrepareProgress("Membuat dlc.rpf…", 1, 1, "$name/dlc.rpf")
+        worker.execute {
+            var built: File? = null
+            try {
+                built = buildConvertDlcFile(name)
+                val out = contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IllegalStateException(
+                        "File tujuan tidak dapat dibuat."
+                    )
+                out.use { output ->
+                    built.inputStream().buffered(1024 * 1024).use { input ->
+                        input.copyTo(output, 1024 * 1024)
+                    }
+                }
+                val size = built.length()
+                runOnUiThread {
+                    hideProgress()
+                    showConvertResultDialog(
+                        name,
+                        "dlc.rpf ped $name tersimpan (" +
+                            formatSize(size) + "). Taruh file ini di " +
+                            "dalam folder dlcpacks/$name/ " +
+                            "(buat folder $name di dlcpacks bila belum ada)."
+                    )
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    toast(describeError("Konversi dlc.rpf gagal", e))
+                }
+            } finally {
+                built?.delete()
+            }
+        }
+    }
+
+    private fun saveConvertDlcToTree(treeUri: Uri) {
+        val name = convertPedNameOrNull() ?: return
+        showPrepareProgress("Membuat dlc.rpf…", 1, 1, "$name/dlc.rpf")
+        worker.execute {
+            var built: File? = null
+            try {
+                built = buildConvertDlcFile(name)
+                val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+                val rootDocUri = DocumentsContract
+                    .buildDocumentUriUsingTree(treeUri, rootDocId)
+                fun findChild(parentDocId: String, childName: String): Pair<String, String>? {
+                    val childrenUri = DocumentsContract
+                        .buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+                    contentResolver.query(
+                        childrenUri,
+                        arrayOf(
+                            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document.COLUMN_MIME_TYPE
+                        ),
+                        null, null, null
+                    )?.use { cursor ->
+                        while (cursor.moveToNext()) {
+                            if ((cursor.getString(1) ?: "")
+                                    .equals(childName, ignoreCase = true)
+                            ) {
+                                return (cursor.getString(0) ?: "") to
+                                    (cursor.getString(2) ?: "")
+                            }
+                        }
+                    }
+                    return null
+                }
+                val folder = findChild(rootDocId, name)
+                val folderDocId: String
+                if (folder == null) {
+                    val created = DocumentsContract.createDocument(
+                        contentResolver, rootDocUri,
+                        DocumentsContract.Document.MIME_TYPE_DIR, name
+                    ) ?: throw IllegalStateException(
+                        "Folder $name tidak dapat dibuat di folder " +
+                            "yang dipilih."
+                    )
+                    folderDocId = DocumentsContract.getDocumentId(created)
+                } else {
+                    require(
+                        folder.second ==
+                            DocumentsContract.Document.MIME_TYPE_DIR
+                    ) {
+                        "Di folder yang dipilih sudah ada file bernama " +
+                            "$name, bukan folder. Ganti nama ped atau " +
+                            "pindahkan file itu dulu."
+                    }
+                    folderDocId = folder.first
+                }
+                val folderDocUri = DocumentsContract
+                    .buildDocumentUriUsingTree(treeUri, folderDocId)
+                val existing = findChild(folderDocId, "dlc.rpf")
+                val targetUri = if (existing == null) {
+                    DocumentsContract.createDocument(
+                        contentResolver, folderDocUri,
+                        "application/octet-stream", "dlc.rpf"
+                    ) ?: throw IllegalStateException(
+                        "File dlc.rpf tidak dapat dibuat di folder $name."
+                    )
+                } else {
+                    DocumentsContract.buildDocumentUriUsingTree(
+                        treeUri, existing.first
+                    )
+                }
+                val out = contentResolver.openOutputStream(targetUri, "wt")
+                    ?: throw IllegalStateException(
+                        "File dlc.rpf tujuan tidak dapat ditulis."
+                    )
+                out.use { output ->
+                    built.inputStream().buffered(1024 * 1024).use { input ->
+                        input.copyTo(output, 1024 * 1024)
+                    }
+                }
+                val size = built.length()
+                val replaced = existing != null
+                runOnUiThread {
+                    hideProgress()
+                    showConvertResultDialog(
+                        name,
+                        "Folder $name/dlc.rpf " +
+                            (if (replaced) "sudah ditimpa" else "sudah dibuat") +
+                            " di folder yang kamu pilih (" +
+                            formatSize(size) + "). Pastikan folder yang " +
+                            "dipilih tadi adalah folder dlcpacks game."
+                    )
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    toast(describeError("Konversi dlc.rpf gagal", e))
+                }
+            } finally {
+                built?.delete()
+            }
+        }
+    }
+
     // ---------- MENU EDITOR 3D TERPISAH (v0.7.91) ----------
 
     private fun setEditor3dMode(enabled: Boolean) {
-        editor3dMode = enabled
+        setMainMode(if (enabled) 2 else 0)
+    }
+
+    /** Mode menu utama: 0 RPF Editor, 1 Konversi, 2 Editor 3D. */
+    private fun setMainMode(mode: Int) {
+        editor3dMode = mode == 2
+        convertMode = mode == 1
         if (::editor3dContainer.isInitialized) {
             editor3dContainer.visibility =
-                if (enabled) View.VISIBLE else View.GONE
+                if (mode == 2) View.VISIBLE else View.GONE
+        }
+        if (::convertContainer.isInitialized) {
+            convertContainer.visibility =
+                if (mode == 1) View.VISIBLE else View.GONE
         }
         rpfOnlyViews.forEach {
-            it.visibility = if (enabled) View.GONE else View.VISIBLE
+            it.visibility = if (mode == 0) View.VISIBLE else View.GONE
         }
         if (::rpfModeButton.isInitialized) {
-            rpfModeButton.background = roundedBg(
-                if (!enabled) Theme.c(124, 58, 237)
-                else Theme.c(35, 39, 51), 14
-            )
-            rpfModeButton.setTextColor(
-                if (!enabled) Theme.onAccent()
-                else Theme.c(226, 232, 240)
-            )
-            editor3dModeButton.background = roundedBg(
-                if (enabled) Theme.c(124, 58, 237)
-                else Theme.c(35, 39, 51), 14
-            )
-            editor3dModeButton.setTextColor(
-                if (enabled) Theme.onAccent()
-                else Theme.c(226, 232, 240)
-            )
+            fun style(button: TextView, selected: Boolean) {
+                button.background = roundedBg(
+                    if (selected) Theme.c(124, 58, 237)
+                    else Theme.c(35, 39, 51), 14
+                )
+                button.setTextColor(
+                    if (selected) Theme.onAccent()
+                    else Theme.c(226, 232, 240)
+                )
+            }
+            style(rpfModeButton, mode == 0)
+            if (::convertModeButton.isInitialized) {
+                style(convertModeButton, mode == 1)
+            }
+            style(editor3dModeButton, mode == 2)
         }
-        if (enabled) refreshEditor3dList()
+        if (mode == 2) refreshEditor3dList()
+        if (mode == 1) {
+            refreshConvertStatus()
+            refreshConvertGenderChips()
+        }
     }
 
     // Kartu daftar Editor 3D: ikon, nama, dan keterangan sama
@@ -7835,6 +8696,24 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    private fun updateModelColorLiveryButtons() {
+        if (modelIsPed) {
+            modelColorButton?.text = "👕 Baju " +
+                "${modelPedModelIndex + 1}/" +
+                "${maxOf(1, modelPedModelCount)}"
+            modelLiveryButton?.text = "🎨 Warna " +
+                "${modelPedTextureIndex + 1}/" +
+                "${maxOf(1, modelPedTextureCount)}"
+        } else {
+            modelColorButton?.text = "🎨 Warna " +
+                "${modelPaintIndex + 1}/" +
+                "${maxOf(1, modelPaintCombos.size)}"
+            modelLiveryButton?.text = "🖼 Livery " +
+                "${modelLiveryIndex + 1}/" +
+                "${maxOf(1, modelLiveryTextures.size)}"
+        }
+    }
+
     private fun openModelViewer(entry: Rpf7Entry) {
         if (blockedByAutoRebuild()) return
         if (entry.encrypted) return toast("Entry terenkripsi belum didukung.")
@@ -8074,45 +8953,44 @@ class MainActivity : ComponentActivity() {
                         level.third, 0, false
                     )
                 }
-                // Warna cat primer/sekunder dari
-                // carvariations.meta dlc ini, kombinasi
-                // pertama untuk model kendaraan ini. Tanpa
-                // ini semua kendaraan memakai warna bawaan
-                // Grotti: Skyline yang hitam tampil merah
-                // polos, Dyfurai yang baja hitam ikut merah.
-                val paintColorsRgb = try {
-                    val modelBase = base.removeSuffix("_hi")
-                        .lowercase(Locale.US)
-                    var found: IntArray? = null
-                    val archivesToSearch = mutableListOf<
-                        Triple<Rpf7Archive, File?,
-                            Map<String, File>>>()
-                    if (archiveSnap != null) {
-                        archivesToSearch.add(
-                            Triple(
-                                archiveSnap, nestedSource,
-                                currentStaged
-                            )
+                // Semua kombinasi warna cat dari
+                // carvariations.meta dlc ini untuk model ini
+                // (primer, sekunder, warna roda), plus
+                // jari-jari roda dari vehicles.meta
+                // (wheelScale). Tombol Warna di penampil
+                // mengganti kombinasi tanpa membaca ulang
+                // model; contoh fk8 kombinasinya hitam,
+                // merah, biru, putih.
+                val modelBase = base.removeSuffix("_hi")
+                    .lowercase(Locale.US)
+                val archivesToSearch = mutableListOf<
+                    Triple<Rpf7Archive, File?,
+                        Map<String, File>>>()
+                if (archiveSnap != null) {
+                    archivesToSearch.add(
+                        Triple(
+                            archiveSnap, nestedSource,
+                            currentStaged
                         )
-                    }
-                    for (level in levelSnaps.asReversed()) {
-                        archivesToSearch.add(
-                            Triple(level.first, level.second,
-                                level.third)
-                        )
-                    }
+                    )
+                }
+                for (level in levelSnaps.asReversed()) {
+                    archivesToSearch.add(
+                        Triple(level.first, level.second,
+                            level.third)
+                    )
+                }
+                fun readMetaText(fileName: String): String? {
                     for ((arch, source, staged) in
                         archivesToSearch) {
-                        if (found != null) break
                         val metaEntry = arch.entries.firstOrNull {
                             it.kind == RpfEntryKind.BINARY &&
                                 it.name.equals(
-                                    "carvariations.meta",
-                                    ignoreCase = true
+                                    fileName, ignoreCase = true
                                 )
                         } ?: continue
-                        val metaText = try {
-                            String(
+                        try {
+                            return String(
                                 readEntryFrom(
                                     source, metaEntry,
                                     staged[metaEntry.displayPath]
@@ -8120,9 +8998,88 @@ class MainActivity : ComponentActivity() {
                                 Charsets.UTF_8
                             )
                         } catch (_: Throwable) { continue }
-                        // Blok <Item> per model: cari modelName
-                        // yang cocok, lalu indices pertama
-                        // sesudahnya.
+                    }
+                    return null
+                }
+                val paintCombos: List<IntArray> = try {
+                    val combos = mutableListOf<IntArray>()
+                    val metaText = readMetaText(
+                        "carvariations.meta"
+                    )
+                    if (metaText != null) {
+                        val lower = metaText.lowercase(Locale.US)
+                        var searchFrom = 0
+                        while (true) {
+                            val nameAt = lower.indexOf(
+                                "<modelname>", searchFrom
+                            )
+                            if (nameAt < 0) break
+                            val nameEnd = lower.indexOf(
+                                "</modelname>", nameAt
+                            )
+                            if (nameEnd < 0) break
+                            val modelName = lower.substring(
+                                nameAt + 11, nameEnd
+                            ).trim()
+                            // Blok model ini sampai modelName
+                            // berikutnya; semua <indices> di
+                            // dalamnya adalah kombinasi warna.
+                            val nextName = lower.indexOf(
+                                "<modelname>", nameEnd
+                            )
+                            val blockEnd = if (nextName < 0)
+                                metaText.length else nextName
+                            if (modelName == modelBase) {
+                                var at = nameEnd
+                                while (true) {
+                                    val indicesAt = lower.indexOf(
+                                        "<indices", at
+                                    )
+                                    if (indicesAt < 0 ||
+                                        indicesAt >= blockEnd
+                                    ) break
+                                    val indicesEnd = lower.indexOf(
+                                        "</indices>", indicesAt
+                                    )
+                                    if (indicesEnd < 0) break
+                                    val nums = Regex("-?\\d+")
+                                        .findAll(
+                                            metaText.substring(
+                                                indicesAt, indicesEnd
+                                            )
+                                        ).map {
+                                            it.value.toIntOrNull()
+                                        }.filterNotNull().toList()
+                                    if (nums.isNotEmpty()) {
+                                        combos.add(intArrayOf(
+                                            vehiclePaintRgb(nums[0]),
+                                            vehiclePaintRgb(
+                                                nums.getOrElse(1) {
+                                                    nums[0]
+                                                }
+                                            ),
+                                            vehiclePaintRgb(
+                                                nums.getOrElse(3) { 0 }
+                                            )
+                                        ))
+                                    }
+                                    at = indicesEnd
+                                }
+                                if (combos.isNotEmpty()) break
+                            }
+                            searchFrom = nameEnd
+                        }
+                    }
+                    combos
+                } catch (_: Throwable) { emptyList() }
+                val paintColorsRgb = paintCombos.firstOrNull()
+                    ?.let { intArrayOf(it[0], it[1]) }
+                val wheelColorRgb = paintCombos.firstOrNull()
+                    ?.getOrElse(2) { -1 } ?: -1
+                val wheelScales: FloatArray? = try {
+                    val metaText = readMetaText("vehicles.meta")
+                    var found: FloatArray? = null
+                    if (metaText != null) {
                         val lower = metaText.lowercase(Locale.US)
                         var searchFrom = 0
                         while (found == null) {
@@ -8137,53 +9094,59 @@ class MainActivity : ComponentActivity() {
                             val modelName = lower.substring(
                                 nameAt + 11, nameEnd
                             ).trim()
-                            val indicesAt = lower.indexOf(
-                                "<indices", nameEnd
+                            val nextName = lower.indexOf(
+                                "<modelname>", nameEnd
                             )
-                            if (indicesAt < 0) break
-                            val indicesEnd = lower.indexOf(
-                                "</indices>", indicesAt
-                            )
-                            if (indicesEnd < 0) break
+                            val blockEnd = if (nextName < 0)
+                                metaText.length else nextName
                             if (modelName == modelBase) {
-                                val nums = Regex("-?\\d+")
-                                    .findAll(
-                                        metaText.substring(
-                                            indicesAt, indicesEnd
-                                        )
-                                    ).map {
-                                        it.value.toIntOrNull()
-                                    }.filterNotNull().toList()
-                                if (nums.isNotEmpty()) {
-                                    found = intArrayOf(
-                                        vehiclePaintRgb(nums[0]),
-                                        vehiclePaintRgb(
-                                            nums.getOrElse(1) {
-                                                nums[0]
-                                            }
-                                        )
+                                val block = metaText.substring(
+                                    nameEnd, blockEnd
+                                )
+                                fun scale(tag: String): Float? =
+                                    Regex(
+                                        "<" + tag +
+                                            "\\s+value=\"([0-9.]+)\""
+                                    ).find(block)?.groupValues
+                                        ?.get(1)?.toFloatOrNull()
+                                val front = scale("wheelScale")
+                                if (front != null) {
+                                    found = floatArrayOf(
+                                        front,
+                                        scale("wheelScaleRear")
+                                            ?: front
                                     )
                                 }
                             }
-                            searchFrom = indicesEnd
+                            searchFrom = nameEnd
                         }
                     }
                     found
                 } catch (_: Throwable) { null }
                 val model = YftModel.parse(
-                    yftBytes, ytdBytesList, paintColorsRgb
+                    yftBytes, ytdBytesList, paintColorsRgb,
+                    wheelScales, wheelColorRgb
                 )
                 runOnUiThread {
                     hideProgress()
                     modelTitle.text = entry.name
+                    modelPaintCombos = paintCombos
+                    modelPaintIndex = 0
+                    modelLiveryTextures = model.liveryTextures
+                    modelLiveryIndex = 0
+                    modelIsPed = model.isPed
+                    modelPedModelCount = model.pedModelCount
+                    modelPedModelIndex = 0
+                    modelPedTextureCount =
+                        model.pedTextureCount
+                    modelPedTextureIndex = 0
+                    updateModelColorLiveryButtons()
                     modelStatus.text =
-                        "Geser satu jari untuk memutar, cubit dua jari untuk zoom • " +
-                        "${model.geometries.size} bagian • " +
-                        "${model.vertexCount} titik • " +
-                        "${ytdBytesList.size} file .ytd, " +
-                        "${model.textures.size} tekstur terbaca" +
+                        "Geser: putar • Cubit: zoom • " +
+                        "${model.visibleParts} bagian • " +
+                        "${model.textures.size} tekstur .ytd terbaca" +
                         if (model.missingTextures.isNotEmpty())
-                            " • ${model.missingTextures.size} tekstur bersama tidak ada di dlc ini, tampil polos"
+                            " • ${model.missingTextures.size} tekstur bersama polos"
                         else ""
                     modelContainer.visibility = View.VISIBLE
                     modelGlView.onResume()
