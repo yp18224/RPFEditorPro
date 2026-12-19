@@ -5,13 +5,15 @@ Credit by : Yudha Pratama
 Aplikasi Android untuk mengedit file RPF GTA V (RPF7 Legacy NONE/OPEN)
 langsung dari HP, tanpa PC.
 
-**Unduh APK v0.7.95:**
-https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.95/RPFEditorPro-v0.7.95.apk
+**Unduh APK v0.8.0:**
+https://github.com/yp18224/RPFEditorPro/releases/download/v0.8.0/RPFEditorPro-v0.8.0.apk
 
 ▶️ **YouTube: [RPF Editor Pro](https://www.youtube.com/@RPFEditorPro)**
 — tutorial pemasangan mod GTA V Android:
 
-- [Cara Pasang Mod Kendaraan Add-On GTA V Android](https://youtu.be/Y5TMByhGC-c)
+
+- [Editor 3D Kendaraan & Ped Langsung dari dlc.rpf!](https://youtu.be/tvzXwD3R8S0)
+-  [Cara Pasang Mod Kendaraan Add-On GTA V Android](https://youtu.be/Y5TMByhGC-c)
 - [Cara Pasang Mod Kepala Franklin GTA V Android](https://youtu.be/e0oAbSbjGKw)
 - [Cara Pasang Mod Sound Kendaraan GTA V Android](https://youtu.be/89aDlCygoOQ)
 - [Cara Ganti Livery Kendaraan GTA V Android](https://youtu.be/BEW7VSs2Lec)
@@ -24,7 +26,11 @@ Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android.
 ## Fitur
 
 
-- Editor 3D (v0.7.95): buka dlc.rpf lalu ketuk file .yft (kendaraan/motor) atau .ydd (ped) — model tampil utuh bersama teksturnya; ketuk bagian tekstur mana pun untuk menggantinya, pratinjau 3D langsung diperbarui sebelum disimpan.
+- Konversi ped jadi dlc.rpf (v0.8.0): menu di tab dlc.rpf / Add-on untuk membuat dlc.rpf ped siap pakai dari file .ydd + .ytd (+ .yft opsional) atau satu folder ped utuh, lengkap dengan content.xml, setup2.xml, dan peds.meta.
+- Editor 3D ped tombol Baju dan Warna (v0.8.0): ganti baju per komponen (atas, bawah, sepatu, topi, kacamata, aksesoris) dan ganti warna tekstur baju langsung di pratinjau 3D.
+- Editor 3D semua isi .ytd (v0.8.0): tekstur yang tidak terpetakan ke model tetap ditampilkan sebagai pratinjau, lengkap dengan tombol Warna/Livery.
+- Ban dan velg kendaraan mengikuti diameter roda asli dari data model (v0.8.0), tidak lagi selalu sama untuk semua kendaraan.
+- Editor 3D (v0.8.0): buka dlc.rpf lalu ketuk file .yft (kendaraan/motor) atau .ydd (ped) — model tampil utuh bersama teksturnya; ketuk bagian tekstur mana pun untuk menggantinya, pratinjau 3D langsung diperbarui sebelum disimpan.
 - Varian warna ekstra: file tekstur tambahan (mis. *_01.ytd) ikut terbawa saat replace kendaraan, tidak lagi hilang.
 - Konversi .ytd dan .ydd OFF: replace apa adanya tanpa konversi untuk PC mod yang sudah pas, lebih cepat dan tidak ada file yang terlewati.
 - Perbaikan file yang dilewati: file yang sebelumnya tidak ikut saat replace kini ikut terbawa, termasuk deteksi p_head.
@@ -147,7 +153,7 @@ Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android.
 
 ## Versi terakhir
 
-v0.7.95 — Editor 3D kendaraan, motor, dan ped dari dlc.rpf: buka dlc.rpf lalu ketuk file .yft (kendaraan/motor) atau .ydd (ped), model tampil utuh bersama teksturnya. Ketuk bagian tekstur mana pun untuk menggantinya, pratinjau 3D langsung diperbarui, jadi hasil edit terlihat sebelum disimpan. Contoh: dlc.rpf → zentorno.yft atau Dyfurai.ydd.
+v0.8.0 — Editor 3D kendaraan, motor, dan ped dari dlc.rpf: buka dlc.rpf lalu ketuk file .yft (kendaraan/motor) atau .ydd (ped), model tampil utuh bersama teksturnya. Ketuk bagian tekstur mana pun untuk menggantinya, pratinjau 3D langsung diperbarui, jadi hasil edit terlihat sebelum disimpan. Contoh: dlc.rpf → zentorno.yft atau Dyfurai.ydd.
 
 🧍 Panduan skin ped utuh:
 ➡️ Skin ped utuh tidak perlu konversi .ydd. Aplikasi otomatis mendeteksinya dan memasang file .ydd apa adanya, walaupun pilihan konversi .ydd sedang ON.
@@ -163,7 +169,7 @@ v0.7.95 — Editor 3D kendaraan, motor, dan ped dari dlc.rpf: buka dlc.rpf lalu 
 ➡️ Import file mod tanpa aktifkan konversi.
 ➡️ Jika mod gagal memuat/crash/terpotong gunakan file backup rpf yang belum di mod kemudian import mod dan aktifkan konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v0.7.95/RPFEditorPro-v0.7.95.apk
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v0.8.0/RPFEditorPro-v0.8.0.apk
 
 
 
