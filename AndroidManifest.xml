@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.example.rpfeditor"
-    android:versionCode="110"
-    android:versionName="0.7.85">
+    android:versionCode="112"
+    android:versionName="0.7.87">
 
     <uses-sdk
         android:minSdkVersion="26"
