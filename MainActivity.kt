@@ -255,6 +255,22 @@ internal object Lang {
 
     private val exact = mapOf(
         "BATAL" to "CANCEL",
+        "Lihat 3D" to "View 3D",
+        "📁 RPF Editor" to "📁 RPF Editor",
+        "⬢ Editor 3D" to "⬢ 3D Editor",
+        "⬢ Editor 3D Kendaraan & Ped" to "⬢ 3D Vehicle & Ped Editor",
+        "Menu khusus penampil dan editor 3D, terpisah dari menu RPF Editor. Buka dlc.rpf kendaraan atau ped, isinya dibaca otomatis sampai ke arsip di dalamnya. Ketuk file .yft atau .ydd untuk melihat 3D full dengan tekstur dari .ytd-nya, ketuk file .ytd untuk mengedit isi teksturnya." to
+            "A dedicated 3D viewer and editor menu, separate from the RPF Editor menu. Open a vehicle or ped dlc.rpf and its contents are read automatically down into the archive inside it. Tap a .yft or .ydd file to see it in full 3D with its .ytd textures, tap a .ytd file to edit its textures.",
+        "Buka RPF kendaraan / ped" to "Open vehicle / ped RPF",
+        "⇩ Ekstrak .yft" to "⇩ Extract .yft",
+        "⇄ Replace .yft" to "⇄ Replace .yft",
+        "⇩ Ekstrak .ydd" to "⇩ Extract .ydd",
+        "⇄ Replace .ydd" to "⇄ Replace .ydd",
+        "⇩ Ekstrak tekstur .ytd" to "⇩ Extract .ytd textures",
+        "⇄ Replace tekstur .ytd" to "⇄ Replace .ytd textures",
+        "✏️ Edit isi tekstur .ytd" to "✏️ Edit .ytd textures",
+        "← Tutup 3D" to "← Close 3D",
+        "Geser satu jari untuk memutar, cubit dua jari untuk zoom" to "Drag with one finger to rotate, pinch with two fingers to zoom",
         "TUTUP" to "CLOSE",
         "TERAPKAN" to "APPLY",
         "TAMBAHKAN" to "ADD",
@@ -307,10 +323,12 @@ internal object Lang {
             "Edit mode: tap the text to edit / copy, pinch with two fingers to zoom",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.87" to "Version 0.7.87",
-        "Versi 0.7.87 — lihat apa yang baru" to
-            "Version 0.7.87 — see what's new",
-        "✨ Apa yang baru di v0.7.87" to "✨ What's new in v0.7.87",
+        "Versi 0.7.95" to "Version 0.7.95",
+        "Versi 0.7.95 — lihat apa yang baru" to
+            "Version 0.7.95 — see what's new",
+        "✨ Apa yang baru di v0.7.95" to "✨ What's new in v0.7.95",
+        "• Editor 3D: warna/livery kendaraan seperti motor KR150 dan mobil Skyline kini tampil di bodinya, tidak lagi polos gelap/merah, karena peta tekstur bodi yang kosong tidak lagi dipakai menggantikan peta tekstur aslinya dan warna cat dibaca dari carvariations.meta dlc-nya. Mobil besar seperti Dyfurai yang kemarin tidak bisa dibuka 3D-nya kini dibuka dengan tekstur yang dipakai saja supaya tidak kehabisan memori. Editor 3D juga bisa membuka motor dan ped: file .ydd ped seperti Sophia tampil satu outfit utuh (kepala, rambut, baju, celana, sepatu varian pertama) dengan teksturnya. Membuka dlc.rpf motor atau ped dibaca otomatis sampai ke arsip di dalamnya, daftar Editor 3D menampilkan file .yft, .ydd, dan .ytd, dan dari tampilan 3D tetap ada tombol Ekstrak, Replace, dan Edit isi tekstur .ytd. Ini masih penampil dan edit file, belum editor bentuk seperti Blender. Tekstur bersama yang tidak ada di dlc dan ASTC Android asli mungkin tampil polos." to
+            "• 3D Editor: vehicle colors/liveries such as the KR150 motorcycle and Skyline car now appear on the body instead of plain dark/red, because an empty body texture map no longer replaces the real texture map and the paint color is read from the dlc carvariations.meta. Large cars such as the Dyfurai that could not be opened in 3D before now open with only the textures actually used so memory does not run out. The 3D Editor can also open motorcycles and peds: ped .ydd files such as Sophia appear as one complete outfit (head, hair, top, pants, and shoes, first variant) with their textures. Opening a motorcycle or ped dlc.rpf reads automatically into the archive inside it, the 3D Editor list shows .yft, .ydd, and .ytd files, and the 3D view still has Extract, Replace, and Edit .ytd textures buttons. This is still a viewer and file editor, not a Blender-like shape editor. Shared textures that are not in the dlc and native Android ASTC textures may appear plain.",
         "• Pop up apa yang baru ini: muncul sekali saat pertama membuka versi terbaru, dan bisa dilihat lagi dengan menekan nomor versi di tampilan utama." to
             "• This what's-new pop-up: it appears once when you first open a new version, and you can see it again by tapping the version number on the main screen.",
         "• Background aplikasi bisa dipilih dari foto galeri, dan warna aksen bisa diubah bebas. Atur di Menu pilihan." to
@@ -1403,7 +1421,7 @@ internal data class BatchDecision(
     val action: String,
     val targetPath: String?,
     val reason: String?,
-    // v0.7.87: konversi OFF -> nama ambigu di-replace di
+    // v0.7.88: konversi OFF -> nama ambigu di-replace di
     // SEMUA tempat yang cocok sekaligus, tidak dilewati.
     val targetPaths: List<String> = listOfNotNull(targetPath)
 )
@@ -1416,7 +1434,7 @@ internal fun planBatchMatch(
     currentFolder: String,
     entries: List<BatchEntryInfo>,
     stagedAdditionPaths: List<String>,
-    // v0.7.87 permintaan Yudha: konversi file ini mati ->
+    // v0.7.88 permintaan Yudha: konversi file ini mati ->
     // pasang apa adanya, abaikan pemeriksaan, tetap replace,
     // tidak mungkin terlewati (nama ambigu = replace semua).
     forceAsIs: Boolean = false
@@ -1501,7 +1519,7 @@ internal fun planBatchMatch(
             "ADD", "$currentFolder/$fileName", null
         )
     }
-    // v0.7.87: di akar arsip nama ambigu + konversi mati ->
+    // v0.7.88: di akar arsip nama ambigu + konversi mati ->
     // replace apa adanya di semua tempat yang cocok
     // (mis. p_head_014 di lima folder karakter sekaligus),
     // tidak lagi dilewati.
@@ -1558,6 +1576,37 @@ class MainActivity : ComponentActivity() {
     private var editorOriginalText: String = ""
     private var editorDecoded: XmlDecoded? = null
     private var editorPso: Pso.Document? = null
+    private lateinit var modelContainer: LinearLayout
+    private lateinit var modelTitle: TextView
+    private lateinit var modelStatus: TextView
+    private lateinit var modelGlView: ModelGlView
+    // v0.7.91 permintaan Yudha: menu Editor 3D dipisah dari
+    // menu RPF Editor, masing-masing fokus sendiri.
+    private lateinit var rpfModeButton: TextView
+    private lateinit var editor3dModeButton: TextView
+    private lateinit var editor3dContainer: LinearLayout
+    private lateinit var editor3dStatus: TextView
+    private lateinit var editor3dList: LinearLayout
+    private var editor3dMode: Boolean = false
+    private val rpfOnlyViews = mutableListOf<View>()
+    private var modelEntry: Rpf7Entry? = null
+    private var modelPairEntry: Rpf7Entry? = null
+    private var modelExtractButton: TextView? = null
+    private var modelReplaceButton: TextView? = null
+    private val editor3dAutoOpened = mutableSetOf<Int>()
+    // v0.7.92: part kendaraan (spoiler, bumper, livery, dan
+    // lain-lain) dari arsip modifikasi di arsip induk ikut
+    // ditampilkan di daftar Editor 3D, tidak hanya .yft/.ytd
+    // kendaraan utama (screenshot Skyline Yudha).
+    private data class Editor3dPart(
+        val partEntry: Rpf7Entry,
+        val levelIndex: Int,
+        val archiveEntry: Rpf7Entry
+    )
+    private var editor3dPartsCacheKey: String? = null
+    private var editor3dPartsCache: List<Editor3dPart> = emptyList()
+    private var editor3dPartsScanningKey: String? = null
+    private var pendingEditor3dPart: String? = null
     private lateinit var ytdContainer: LinearLayout
     private lateinit var ytdTitle: TextView
     private lateinit var ytdPath: TextView
@@ -1908,6 +1957,12 @@ class MainActivity : ComponentActivity() {
                     confirmCloseXmlEditor()
                     return
                 }
+                if (::modelContainer.isInitialized &&
+                    modelContainer.visibility == View.VISIBLE
+                ) {
+                    closeModelViewer()
+                    return
+                }
                 if (::ytdContainer.isInitialized &&
                     ytdContainer.visibility == View.VISIBLE
                 ) {
@@ -1917,6 +1972,8 @@ class MainActivity : ComponentActivity() {
                 }
                 if (blockedByAutoRebuild()) return
                 when {
+                    editor3dMode && archiveStack.isEmpty() &&
+                        currentFolderPath.isEmpty() -> setEditor3dMode(false)
                     currentFolderPath.isNotEmpty() -> {
                         currentFolderPath = currentFolderPath.substringBeforeLast('/', "")
                         selectedEntry = null
@@ -2068,7 +2125,7 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.87"
+            text = "0.7.95"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
@@ -2078,7 +2135,7 @@ class MainActivity : ComponentActivity() {
             // untuk melihat lagi pop up apa yang baru.
             isClickable = true
             isFocusable = true
-            contentDescription = "Versi 0.7.87 — lihat apa yang baru"
+            contentDescription = "Versi 0.7.95 — lihat apa yang baru"
             setOnClickListener { showWhatsNewDialog() }
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2124,6 +2181,27 @@ class MainActivity : ComponentActivity() {
         ))
         main.addView(header)
 
+        // v0.7.91: dua menu terpisah di atas. RPF Editor fokus
+        // daftar file seperti sebelumnya; Editor 3D menu khusus
+        // penampil/editor kendaraan.
+        val modeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, dp(2))
+        }
+        rpfModeButton = makeButton("📁 RPF Editor", accent = true) {
+            setEditor3dMode(false)
+        }.apply { textSize = 14f; maxLines = 2; ellipsize = null }
+        editor3dModeButton = makeButton("⬢ Editor 3D", accent = false) {
+            setEditor3dMode(true)
+        }.apply { textSize = 14f; maxLines = 2; ellipsize = null }
+        modeRow.addView(rpfModeButton, LinearLayout.LayoutParams(
+            0, dp(52), 1f
+        ).apply { marginEnd = dp(8) })
+        modeRow.addView(editor3dModeButton, LinearLayout.LayoutParams(
+            0, dp(52), 1f
+        ))
+        main.addView(modeRow)
+
         // Status di layar utama hanya untuk pesan penting singkat
         // (mis. error). Ringkasan import tampil di dialog tengah,
         // jadi teks status panjang tidak lagi memenuhi layar:
@@ -2143,6 +2221,7 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(6), 0, dp(2))
         }
         main.addView(info)
+        rpfOnlyViews.add(info)
 
         // Breadcrumb folder (bisa digeser menyamping bila panjang).
         breadcrumbContainer = LinearLayout(this).apply {
@@ -2150,10 +2229,12 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(3), 0, dp(5))
         }
-        main.addView(HorizontalScrollView(this).apply {
+        val breadcrumbScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(breadcrumbContainer)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        main.addView(breadcrumbScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        rpfOnlyViews.add(breadcrumbScroll)
 
         // Pencarian file di folder aktif.
         searchInput = TrEditText(this).apply {
@@ -2203,6 +2284,7 @@ class MainActivity : ComponentActivity() {
         main.addView(searchRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(8) })
+        rpfOnlyViews.add(searchRow)
         refreshFilterButton()
 
         // Daftar file (scroll) di tengah.
@@ -2214,6 +2296,7 @@ class MainActivity : ComponentActivity() {
         main.addView(entriesScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
+        rpfOnlyViews.add(entriesScroll)
 
         // Aksi sekunder sebagai chip menyamping, hanya bila relevan.
         actionContainer = LinearLayout(this).apply {
@@ -2221,10 +2304,12 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(8), 0, dp(2))
         }
-        main.addView(HorizontalScrollView(this).apply {
+        val actionScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(actionContainer)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        main.addView(actionScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        rpfOnlyViews.add(actionScroll)
 
         // Dua tombol utama di bawah.
         val mainButtons = LinearLayout(this).apply {
@@ -2238,6 +2323,58 @@ class MainActivity : ComponentActivity() {
         mainButtons.addView(openButton, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginEnd = dp(8) })
         mainButtons.addView(addButton, LinearLayout.LayoutParams(0, dp(54), 1.4f))
         main.addView(mainButtons)
+        rpfOnlyViews.add(mainButtons)
+
+        // Panel menu Editor 3D (v0.7.91): menggantikan daftar
+        // file RPF saat mode Editor 3D aktif.
+        editor3dContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(8), 0, 0)
+        }
+        editor3dContainer.addView(TrTextView(this).apply {
+            text = "⬢ Editor 3D Kendaraan & Ped"
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+        })
+        editor3dContainer.addView(TrTextView(this).apply {
+            text = "Menu khusus penampil dan editor 3D, terpisah dari menu RPF Editor. Buka dlc.rpf kendaraan, lalu pilih file .yft di bawah. Model tampil 3D dan bisa diputar; dari tampilan 3D bisa ekstrak dan replace file .yft serta tekstur .ytd pasangannya."
+            textSize = 13f
+            setTextColor(Theme.c(154, 163, 178))
+            setPadding(0, dp(6), 0, dp(10))
+        })
+        val editor3dButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        // v0.7.91 permintaan Yudha: tombol Muat ulang daftar
+        // dihilangkan, daftar terisi otomatis saat arsip dibuka.
+        editor3dButtons.addView(makeButton("Buka RPF kendaraan / ped", accent = true) {
+            if (!blockedByAutoRebuild()) openFile.launch(arrayOf("*/*"))
+        }.apply {
+            textSize = 13.5f; maxLines = 2; ellipsize = null
+            minimumHeight = dp(56); setPadding(dp(8), dp(8), dp(8), dp(8))
+        },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        editor3dContainer.addView(editor3dButtons)
+        editor3dStatus = TrTextView(this).apply {
+            textSize = 13f
+            setTextColor(Theme.c(196, 181, 253))
+            setPadding(0, dp(10), 0, dp(6))
+        }
+        editor3dContainer.addView(editor3dStatus)
+        editor3dList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        editor3dContainer.addView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(editor3dList)
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        main.addView(editor3dContainer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
 
 
         // Editor XML layar-penuh (v9): menggantikan daftar file
@@ -2618,6 +2755,107 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { toast("Proses berjalan, tunggu sampai selesai…") }
         }
 
+        // Penampil 3D kendaraan (v0.7.88 uji): overlay layar penuh.
+        modelContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(12))
+            setBackgroundColor(Theme.c(17, 19, 24))
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+        }
+        val modelHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        modelHeader.addView(makeButton("← Tutup 3D", accent = false) {
+            closeModelViewer()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply {
+            marginEnd = dp(10)
+        })
+        modelTitle = TrTextView(this).apply {
+            text = "Lihat 3D"
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        modelHeader.addView(modelTitle, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        modelContainer.addView(modelHeader)
+        modelStatus = TrTextView(this).apply {
+            text = "Geser satu jari untuk memutar, cubit dua jari untuk zoom"
+            textSize = 12.5f
+            setTextColor(Theme.c(139, 148, 167))
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        modelContainer.addView(modelStatus)
+        // v0.7.91 permintaan Yudha: ekstrak dan replace langsung
+        // dari tampilan 3D, dua baris agar label terbaca penuh.
+        fun modelActionRow(
+            first: String, second: String,
+            firstAction: () -> Unit, secondAction: () -> Unit
+        ) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(8))
+            addView(makeButton(first, accent = false) { firstAction() }
+                .apply {
+                    textSize = 13.5f; maxLines = 2; ellipsize = null
+                    minimumHeight = dp(56)
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                },
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { marginEnd = dp(8) })
+            addView(makeButton(second, accent = false) { secondAction() }
+                .apply {
+                    textSize = 13.5f; maxLines = 2; ellipsize = null
+                    minimumHeight = dp(56)
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                },
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ))
+        }
+        val modelRow = modelActionRow(
+            "⇩ Ekstrak .yft", "⇄ Replace .yft",
+            { extractModelEntry(modelEntry) },
+            { replaceModelEntry(modelEntry) }
+        )
+        modelExtractButton = modelRow.getChildAt(0) as? TextView
+        modelReplaceButton = modelRow.getChildAt(1) as? TextView
+        modelContainer.addView(modelRow)
+        modelContainer.addView(modelActionRow(
+            "⇩ Ekstrak tekstur .ytd", "⇄ Replace tekstur .ytd",
+            { extractModelEntry(modelPairEntry) },
+            { replaceModelEntry(modelPairEntry) }
+        ))
+        // v0.7.91 permintaan Yudha: edit isi .ytd langsung dari
+        // tampilan 3D, memakai editor tekstur yang sudah ada.
+        modelContainer.addView(makeButton(
+            "✏️ Edit isi tekstur .ytd", accent = true
+        ) {
+            val pair = modelPairEntry
+            if (pair == null) {
+                toast("Tekstur pasangan .ytd tidak ditemukan di folder ini.")
+            } else {
+                closeModelViewer()
+                openYtdEditor(pair, null)
+            }
+        }.apply {
+            textSize = 13.5f; maxLines = 2; ellipsize = null
+            minimumHeight = dp(52); setPadding(dp(8), dp(8), dp(8), dp(8))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) })
+        modelGlView = ModelGlView(this)
+        modelContainer.addView(modelGlView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
         // v0.7.62: foto background galeri di lapisan paling
         // belakang + lapisan tema tembus pandang di atasnya
         // agar tulisan tetap terbaca; kartu tetap solid.
@@ -2646,6 +2884,9 @@ class MainActivity : ComponentActivity() {
             addView(ytdContainer, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             ))
+            addView(modelContainer, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
             addView(progressOverlay, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             ))
@@ -2662,6 +2903,10 @@ class MainActivity : ComponentActivity() {
                 dp(16), dp(12) + insets.systemWindowInsetBottom
             )
             ytdContainer.setPadding(
+                dp(16), dp(16) + insets.systemWindowInsetTop,
+                dp(16), dp(12) + insets.systemWindowInsetBottom
+            )
+            modelContainer.setPadding(
                 dp(16), dp(16) + insets.systemWindowInsetTop,
                 dp(16), dp(12) + insets.systemWindowInsetBottom
             )
@@ -2751,8 +2996,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun maybeShowWhatsNew() {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
-        if (prefs.getString("whats_new_seen_version", null) == "0.7.87") return
-        prefs.edit().putString("whats_new_seen_version", "0.7.87").apply()
+        if (prefs.getString("whats_new_seen_version", null) == "0.7.95") return
+        prefs.edit().putString("whats_new_seen_version", "0.7.95").apply()
         showWhatsNewDialog()
     }
 
@@ -2770,6 +3015,9 @@ class MainActivity : ComponentActivity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(bodyText(
+                "• Editor 3D: warna/livery kendaraan seperti motor KR150 dan mobil Skyline kini tampil di bodinya, tidak lagi polos gelap/merah, karena peta tekstur bodi yang kosong tidak lagi dipakai menggantikan peta tekstur aslinya dan warna cat dibaca dari carvariations.meta dlc-nya. Mobil besar seperti Dyfurai yang kemarin tidak bisa dibuka 3D-nya kini dibuka dengan tekstur yang dipakai saja supaya tidak kehabisan memori. Editor 3D juga bisa membuka motor dan ped: file .ydd ped seperti Sophia tampil satu outfit utuh (kepala, rambut, baju, celana, sepatu varian pertama) dengan teksturnya. Membuka dlc.rpf motor atau ped dibaca otomatis sampai ke arsip di dalamnya, daftar Editor 3D menampilkan file .yft, .ydd, dan .ytd, dan dari tampilan 3D tetap ada tombol Ekstrak, Replace, dan Edit isi tekstur .ytd. Ini masih penampil dan edit file, belum editor bentuk seperti Blender. Tekstur bersama yang tidak ada di dlc dan ASTC Android asli mungkin tampil polos."
+            ))
             addView(bodyText(
                 "• Pop up apa yang baru ini: muncul sekali saat pertama membuka versi terbaru, dan bisa dilihat lagi dengan menekan nomor versi di tampilan utama."
             ))
@@ -2820,10 +3068,74 @@ class MainActivity : ComponentActivity() {
         }
         val scroll = ScrollView(this).apply { addView(content) }
         darkAlertBuilder()
-            .setTitle("✨ Apa yang baru di v0.7.87")
+            .setTitle("✨ Apa yang baru di v0.7.95")
             .setView(scroll)
             .setPositiveButton("TUTUP", null)
             .create().showDark()
+    }
+
+    /**
+     * Warna cat kendaraan GTA dari nomor indeks
+     * carvariations.meta (primer/sekunder), RGB terkemas.
+     * Nilai pendekatan warna resmi game untuk indeks yang
+     * umum; indeks tak dikenal tampil perak.
+     */
+    private fun vehiclePaintRgb(index: Int): Int = when (index) {
+        0 -> 0x0D1116; 1 -> 0x1C1E21; 2 -> 0x32383D
+        3 -> 0x454B52; 4 -> 0x999DA0; 5 -> 0xC2C4C6
+        6 -> 0x979A97; 7 -> 0x637380; 8 -> 0x485663
+        9 -> 0x3C3F47; 10 -> 0x23292E; 11 -> 0x1D2129
+        12 -> 0x13181F; 13 -> 0x121110; 14 -> 0x0F0F10
+        15 -> 0x121110; 16 -> 0x1E2429; 17 -> 0x333A3C
+        18 -> 0xFFCF20; 19 -> 0xF78616; 20 -> 0xE08E1A
+        21 -> 0xB8642A; 22 -> 0xA77441; 23 -> 0x916532
+        24 -> 0x785F33; 25 -> 0x7A5C3B; 26 -> 0x800000
+        27 -> 0x6B0000; 28 -> 0x690000; 29 -> 0x380C00
+        30 -> 0x611009; 31 -> 0x771E19; 32 -> 0xA51E23
+        33 -> 0x8C1B1B; 34 -> 0x6F1818; 35 -> 0xDA1918
+        36 -> 0xF23D1E; 37 -> 0xB6111B; 38 -> 0xF6682E
+        39 -> 0xC64D2A; 40 -> 0x731A14; 41 -> 0xB84A2B
+        42 -> 0xD9A679; 43 -> 0x9B8C78; 44 -> 0x755C2E
+        45 -> 0x5A3E2B; 46 -> 0x2E1F18; 47 -> 0x1F2A1D
+        48 -> 0x2D4226; 49 -> 0x23401D; 50 -> 0x122E1F
+        51 -> 0x1E261E; 52 -> 0x2F3D29; 53 -> 0x3B4A2F
+        54 -> 0x5C6B47; 55 -> 0x6B7F5E; 56 -> 0x7A8B6F
+        57 -> 0x9DB08C; 58 -> 0x4A5D23; 59 -> 0x3E4A1F
+        60 -> 0x2F3B4C; 61 -> 0x1E2A38; 62 -> 0x0F1E2E
+        63 -> 0x1B2F4A; 64 -> 0x253D5C; 65 -> 0x2E4A6B
+        66 -> 0x375A7F; 67 -> 0x4A6B8A; 68 -> 0x5C7A99
+        69 -> 0x6E8CA8; 70 -> 0x1F3A5F; 71 -> 0x16283F
+        72 -> 0x0E1A2B; 73 -> 0x1C4E80; 74 -> 0x2A6FA1
+        75 -> 0x3A8FB7; 76 -> 0x5FB4D9; 77 -> 0x8FD0E8
+        78 -> 0xB8E2F2; 79 -> 0x1A5276; 80 -> 0x154360
+        81 -> 0x0B2C4A; 82 -> 0x1F618D; 83 -> 0x2E86C1
+        84 -> 0x3498DB; 85 -> 0x5DADE2; 86 -> 0x85C1E9
+        87 -> 0xAED6F1; 88 -> 0xD6EAF8; 89 -> 0xF9E79F
+        90 -> 0xF7DC6F; 91 -> 0xF4D03F; 92 -> 0xD4AC0D
+        93 -> 0xB7950B; 94 -> 0x7D6608; 95 -> 0x6E5100
+        96 -> 0x5D4037; 97 -> 0x4E342E; 98 -> 0x3E2723
+        99 -> 0x8D6E63; 100 -> 0xA1887F; 101 -> 0xBCAAA4
+        102 -> 0xD7CCC8; 103 -> 0xEFEBE9; 104 -> 0xF5F5F5
+        105 -> 0xE0E0E0; 106 -> 0xBDBDBD; 107 -> 0x9E9E9E
+        108 -> 0x757575; 109 -> 0x616161; 110 -> 0x424242
+        111 -> 0xF2F3F4; 112 -> 0xEAEAEA; 113 -> 0xD5CDB8
+        114 -> 0xC9BFA5; 115 -> 0xB8A88F; 116 -> 0xA99B7E
+        117 -> 0x8A8D8F; 118 -> 0x575961; 119 -> 0x9BA0A3
+        120 -> 0xD8D8D8; 121 -> 0xE8E8E8; 122 -> 0xC0C0C0
+        123 -> 0xFF8C00; 124 -> 0xFF6F00; 125 -> 0xE65100
+        126 -> 0xBF360C; 127 -> 0x8D6E00; 128 -> 0x6D4C00
+        129 -> 0x4A148C; 130 -> 0x6A1B9A; 131 -> 0x8E24AA
+        132 -> 0xAB47BC; 133 -> 0xCE93D8; 134 -> 0xF8BBD0
+        135 -> 0xF48FB1; 136 -> 0xEC407A; 137 -> 0xD81B60
+        138 -> 0xAD1457; 139 -> 0x880E4F; 140 -> 0x00ACC1
+        141 -> 0x0097A7; 142 -> 0x00838F; 143 -> 0x006064
+        144 -> 0x26A69A; 145 -> 0x00897B; 146 -> 0x00796B
+        147 -> 0x004D40; 148 -> 0x7CB342; 149 -> 0x558B2F
+        150 -> 0x33691E; 151 -> 0x1B5E20; 152 -> 0x2E7D32
+        153 -> 0x43A047; 154 -> 0x66BB6A; 155 -> 0xA5D6A7
+        156 -> 0x9E9E9E; 157 -> 0xFFD54F; 158 -> 0xFFB300
+        159 -> 0xFB8C00; 160 -> 0xF4511E
+        else -> 0xB8BCC2
     }
 
     private fun dp(value: Int): Int =
@@ -3564,11 +3876,19 @@ class MainActivity : ComponentActivity() {
                 else Color.argb(178, 17, 19, 24)
             )
             mainContainer.setBackgroundColor(Color.TRANSPARENT)
+            // v0.7.95: editor XML/.ytd layar penuh tetap solid
+            // walau foto background aktif. Sebelumnya wadahnya
+            // transparan sehingga tulisan menu utama di
+            // belakangnya tembus dan tumpang tindih dengan
+            // judul editor (screenshot Yudha v0.7.92).
             if (::editorContainer.isInitialized) {
-                editorContainer.setBackgroundColor(Color.TRANSPARENT)
+                editorContainer.setBackgroundColor(Theme.c(17, 19, 24))
             }
             if (::ytdContainer.isInitialized) {
-                ytdContainer.setBackgroundColor(Color.TRANSPARENT)
+                ytdContainer.setBackgroundColor(Theme.c(17, 19, 24))
+            }
+            if (::modelContainer.isInitialized) {
+                modelContainer.setBackgroundColor(Theme.c(17, 19, 24))
             }
         } else {
             backgroundImage.visibility = View.GONE
@@ -4530,7 +4850,7 @@ class MainActivity : ComponentActivity() {
         val nativePropAsIs: Boolean = false
     )
 
-    /** v0.7.87: konversi untuk jenis file ini mati (atau file
+    /** v0.7.88: konversi untuk jenis file ini mati (atau file
      *  memang tidak punya konversi) -> pasang apa adanya,
      *  abaikan pemeriksaan format/ambigu, tetap replace. */
     private fun forceAsIsFor(name: String): Boolean = when {
@@ -5186,7 +5506,7 @@ class MainActivity : ComponentActivity() {
                         return@forEachIndexed
                     }
                     if (lastIndexByName[originalName.lowercase(Locale.US)] != index) {
-                        // v0.7.87: konversi mati -> duplikat nama
+                        // v0.7.88: konversi mati -> duplikat nama
                         // terpilih tidak dihitung dilewati; yang
                         // terakhir tetap di-replace apa adanya.
                         if (!forceAsIsFor(originalName)) skipped.add(
@@ -5366,7 +5686,7 @@ class MainActivity : ComponentActivity() {
                     item.convertedYtd = converted.converted
                     item.fullPedAsIs = converted.fullPedAsIs
                     item.nativePropAsIs = converted.nativePropAsIs
-                    // v0.7.87: salinan terpisah untuk tiap
+                    // v0.7.88: salinan terpisah untuk tiap
                     // tempat tambahan yang ikut di-replace.
                     item.extraFiles = item.extraTargetPaths.map { _ ->
                         val copy = File(
@@ -6195,6 +6515,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun renderEntries() {
+        if (::editor3dList.isInitialized) refreshEditor3dList()
         entriesContainer.removeAllViews()
         renderBreadcrumb()
         val parsed = archive
@@ -6556,6 +6877,13 @@ class MainActivity : ComponentActivity() {
         if (entry.name.lowercase(Locale.US).endsWith(".ytd")) {
             options.add(MenuAction("▦", "Buka isi .ytd (tekstur)", false) {
                 openYtdEditor(entry, null)
+            })
+        }
+        if (entry.kind == RpfEntryKind.RESOURCE &&
+            (entry.name.lowercase(Locale.US).endsWith(".yft") ||
+                entry.name.lowercase(Locale.US).endsWith(".ydd"))) {
+            options.add(MenuAction("⬢", "Lihat 3D", false) {
+                openModelViewer(entry)
             })
         }
         if (entry.kind == RpfEntryKind.BINARY || entry.kind == RpfEntryKind.RESOURCE) {
@@ -7096,6 +7424,782 @@ class MainActivity : ComponentActivity() {
                 "Edit XML disiapkan: $displayPath. Tekan " + saveLabel() +
                     " untuk menerapkan."
             )
+        }
+    }
+
+    // ---------- MENU EDITOR 3D TERPISAH (v0.7.91) ----------
+
+    private fun setEditor3dMode(enabled: Boolean) {
+        editor3dMode = enabled
+        if (::editor3dContainer.isInitialized) {
+            editor3dContainer.visibility =
+                if (enabled) View.VISIBLE else View.GONE
+        }
+        rpfOnlyViews.forEach {
+            it.visibility = if (enabled) View.GONE else View.VISIBLE
+        }
+        if (::rpfModeButton.isInitialized) {
+            rpfModeButton.background = roundedBg(
+                if (!enabled) Theme.c(124, 58, 237)
+                else Theme.c(35, 39, 51), 14
+            )
+            rpfModeButton.setTextColor(
+                if (!enabled) Theme.onAccent()
+                else Theme.c(226, 232, 240)
+            )
+            editor3dModeButton.background = roundedBg(
+                if (enabled) Theme.c(124, 58, 237)
+                else Theme.c(35, 39, 51), 14
+            )
+            editor3dModeButton.setTextColor(
+                if (enabled) Theme.onAccent()
+                else Theme.c(226, 232, 240)
+            )
+        }
+        if (enabled) refreshEditor3dList()
+    }
+
+    // Kartu daftar Editor 3D: ikon, nama, dan keterangan sama
+    // seperti kartu daftar isi RPF Editor (permintaan Yudha).
+    private fun makeEditor3dCard(
+        entry: Rpf7Entry, actionLabel: String, action: () -> Unit
+    ): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundedBg(
+                Theme.c(26, 30, 40), 16, Theme.c(38, 44, 58)
+            )
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            minimumHeight = dp(66)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "$actionLabel ${entry.displayPath}"
+            setOnClickListener { action() }
+        }
+        val (glyph, iconBg) = entryIcon(entry.name, entry.kind)
+        card.addView(TrTextView(this).apply {
+            text = glyph
+            textSize = if (glyph.length > 1) 13f else 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.c(221, 214, 254))
+            gravity = Gravity.CENTER
+            background = roundedBg(iconBg, 12)
+            contentDescription = entryTypeLabel(entry.name, entry.kind)
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+            marginEnd = dp(11)
+        })
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        texts.addView(TrTextView(this).apply {
+            text = entry.name
+            textSize = 15.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        texts.addView(TrTextView(this).apply {
+            text = entryTypeLabel(entry.name, entry.kind) + " · " +
+                formatSize(
+                    if (entry.kind == RpfEntryKind.RESOURCE) {
+                        entry.storedSize
+                    } else if (entry.uncompressedSize > 0L) {
+                        entry.uncompressedSize
+                    } else entry.storedSize
+                ) + " · " + entry.displayPath
+            textSize = 12.5f
+            setTextColor(Theme.c(139, 148, 167))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        card.addView(texts, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        card.addView(TrTextView(this).apply {
+            text = "›"; textSize = 20f
+            setTextColor(Theme.c(100, 116, 139))
+            gravity = Gravity.CENTER
+            setPadding(dp(6), 0, dp(2), 0)
+        })
+        card.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(7) }
+        return card
+    }
+
+    private fun refreshEditor3dList() {
+        if (!::editor3dList.isInitialized) return
+        editor3dList.removeAllViews()
+        val parsed = archive
+        if (parsed == null) {
+            editor3dStatus.text =
+                "Belum ada arsip dibuka. Tekan Buka RPF kendaraan / ped, " +
+                "pilih dlc.rpf kendaraan atau ped kamu."
+            return
+        }
+        val yfts = parsed.entries.filter {
+            it.kind == RpfEntryKind.RESOURCE &&
+                (it.name.lowercase(Locale.US).endsWith(".yft") ||
+                    it.name.lowercase(Locale.US).endsWith(".ydd"))
+        }.sortedBy { it.displayPath.lowercase(Locale.US) }
+        val ytds = parsed.entries.filter {
+            it.kind == RpfEntryKind.RESOURCE &&
+                it.name.lowercase(Locale.US).endsWith(".ytd")
+        }.sortedBy { it.displayPath.lowercase(Locale.US) }
+        val nested = parsed.entries.filter {
+            it.kind == RpfEntryKind.BINARY &&
+                it.name.lowercase(Locale.US).endsWith(".rpf")
+        }.sortedBy { it.displayPath.lowercase(Locale.US) }
+        // v0.7.91 permintaan Yudha: dlc.rpf dibaca otomatis
+        // sampai ke vehicles.rpf di dalamnya, tidak perlu ketuk
+        // arsip di dalam arsip satu per satu. Sekali per arsip
+        // induk supaya tombol kembali tidak terjebak membuka lagi.
+        if (editor3dMode && yfts.isEmpty() && nested.isNotEmpty()) {
+            val key = System.identityHashCode(parsed)
+            if (key !in editor3dAutoOpened) {
+                editor3dAutoOpened.add(key)
+                val target = nested.firstOrNull {
+                    it.name.equals("vehicles.rpf", ignoreCase = true)
+                } ?: nested.firstOrNull {
+                    it.displayPath.contains("vehicle", ignoreCase = true)
+                } ?: nested.singleOrNull()
+                if (target != null) {
+                    editor3dStatus.text =
+                        "Membaca isi dlc otomatis: membuka " +
+                        target.displayPath + "…"
+                    openNestedArchive(target)
+                    return
+                }
+            }
+        }
+        if (yfts.isEmpty() && ytds.isEmpty() && nested.isEmpty()) {
+            editor3dStatus.text =
+                "Tidak ada file .yft/.ydd di arsip ini. Buka dlc.rpf " +
+                "kendaraan atau ped, modelnya biasanya di arsip di dalamnya."
+            return
+        }
+        editor3dStatus.text =
+            "${yfts.size} file model .yft/.ydd, ${ytds.size} tekstur " +
+            ".ytd" +
+            (if (nested.isNotEmpty()) {
+                ", ${nested.size} arsip .rpf di dalam"
+            } else "") +
+            ". Ketuk .yft/.ydd untuk melihat 3D full dengan teksturnya, " +
+            "ketuk .ytd untuk mengedit isi teksturnya:"
+        yfts.take(200).forEach { entry ->
+            editor3dList.addView(makeEditor3dCard(entry, "Lihat 3D") {
+                openModelViewer(entry)
+            })
+        }
+        ytds.take(200).forEach { entry ->
+            editor3dList.addView(
+                makeEditor3dCard(entry, "Edit isi tekstur") {
+                    openYtdEditor(entry, null)
+                }
+            )
+        }
+        nested.take(100).forEach { entry ->
+            editor3dList.addView(makeEditor3dCard(entry, "Buka arsip") {
+                openNestedArchive(entry)
+            })
+        }
+        appendEditor3dParts(parsed)
+    }
+
+    // Part dari arsip .rpf lain di arsip induk (mis.
+    // x64/vehiclemods/skyline_mods.rpf saat yang dibuka
+    // vehicles.rpf). Dipindai di worker, hasilnya di-cache
+    // per susunan arsip supaya daftar tidak memindai ulang.
+    private fun appendEditor3dParts(parsed: Rpf7Archive) {
+        if (archiveStack.isEmpty()) return
+        val parentNested = mutableListOf<Pair<Int, Rpf7Entry>>()
+        for ((levelIndex, level) in archiveStack.withIndex()) {
+            val childPath = if (levelIndex == archiveStack.lastIndex) {
+                currentParentEntryPath
+            } else {
+                archiveStack[levelIndex + 1].parentEntryPath
+            }
+            for (e in level.archive.entries) {
+                if (e.kind == RpfEntryKind.BINARY &&
+                    e.name.lowercase(Locale.US).endsWith(".rpf") &&
+                    e.displayPath != childPath
+                ) parentNested.add(levelIndex to e)
+            }
+        }
+        if (parentNested.isEmpty()) return
+        val key = (archiveStack.map {
+            System.identityHashCode(it.archive)
+        } + System.identityHashCode(parsed)).joinToString("|")
+        if (editor3dPartsCacheKey == key) {
+            if (editor3dPartsCache.isEmpty()) return
+            editor3dList.addView(TrTextView(this).apply {
+                text = "Part kendaraan dari arsip modifikasi " +
+                    "(${editor3dPartsCache.size} part):"
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Theme.text())
+                setPadding(dp(2), dp(12), dp(2), dp(8))
+            })
+            editor3dPartsCache.take(300).forEach { part ->
+                editor3dList.addView(
+                    makeEditor3dCard(part.partEntry, "Lihat 3D part") {
+                        openEditor3dPart(part)
+                    }
+                )
+            }
+            return
+        }
+        if (editor3dPartsScanningKey == key) return
+        editor3dPartsScanningKey = key
+        val levelsSnap = archiveStack.map {
+            Triple(it.archive, it.sourceFile,
+                LinkedHashMap(it.stagedReplacements))
+        }
+        val topUriSnap = selectedUri
+        worker.execute {
+            val parts = mutableListOf<Editor3dPart>()
+            try {
+                for ((levelIndex, nestedEntry) in
+                    parentNested.take(20)
+                ) {
+                    if (parts.size >= 300) break
+                    var tempNested: File? = null
+                    try {
+                        tempNested = File(
+                            cacheDir,
+                            "editor3d_parts_" +
+                                System.nanoTime() + ".rpf"
+                        )
+                        val stagedNested = levelsSnap[levelIndex]
+                            .third[nestedEntry.displayPath]
+                        if (stagedNested != null &&
+                            stagedNested.isFile
+                        ) {
+                            FileInputStream(stagedNested).use {
+                                input ->
+                                tempNested.outputStream()
+                                    .buffered(1024 * 1024)
+                                    .use { out ->
+                                        input.copyTo(
+                                            out, 1024 * 1024
+                                        )
+                                    }
+                            }
+                        } else {
+                            val src = levelsSnap[levelIndex]
+                                .second?.let {
+                                    ParcelFileDescriptor.open(
+                                        it,
+                                        ParcelFileDescriptor
+                                            .MODE_READ_ONLY
+                                    )
+                                } ?: (topUriSnap?.let {
+                                    contentResolver
+                                        .openFileDescriptor(it, "r")
+                                } ?: continue)
+                            src.use { pfd ->
+                                tempNested.outputStream()
+                                    .buffered(1024 * 1024)
+                                    .use { out ->
+                                        Rpf7Archive.extractBinary(
+                                            pfd, nestedEntry, out
+                                        )
+                                    }
+                            }
+                        }
+                        val parsedNested =
+                            ParcelFileDescriptor.open(
+                                tempNested,
+                                ParcelFileDescriptor.MODE_READ_ONLY
+                            ).use { pfd ->
+                                Rpf7Archive.parse(
+                                    pfd, tempNested.length()
+                                )
+                            }
+                        for (e in parsedNested.entries) {
+                            if (e.kind ==
+                                RpfEntryKind.RESOURCE &&
+                                e.name.lowercase(Locale.US)
+                                    .endsWith(".yft")
+                            ) {
+                                parts.add(
+                                    Editor3dPart(
+                                        e, levelIndex, nestedEntry
+                                    )
+                                )
+                            }
+                        }
+                    } catch (_: Throwable) {
+                        // Arsip part gagal dibaca: lewati.
+                    } finally {
+                        tempNested?.delete()
+                    }
+                }
+            } catch (_: Throwable) {
+                // Pemindaian part gagal: daftar utama tetap ada.
+            }
+            runOnUiThread {
+                if (editor3dPartsScanningKey == key) {
+                    editor3dPartsScanningKey = null
+                }
+                // Hanya pakai hasil bila susunan arsip masih sama.
+                val nowKey = (archiveStack.map {
+                    System.identityHashCode(it.archive)
+                } + System.identityHashCode(archive))
+                    .joinToString("|")
+                if (nowKey == key && editor3dMode) {
+                    editor3dPartsCacheKey = key
+                    editor3dPartsCache = parts
+                        .sortedBy {
+                            it.partEntry.displayPath
+                                .lowercase(Locale.US)
+                        }
+                    refreshEditor3dList()
+                }
+            }
+        }
+    }
+
+    private fun openEditor3dPart(part: Editor3dPart) {
+        if (blockedByAutoRebuild()) return
+        val stagedAbove = hasStagedChanges() ||
+            archiveStack.drop(part.levelIndex + 1).any {
+                it.stagedReplacements.isNotEmpty() ||
+                    it.stagedAdditions.isNotEmpty() ||
+                    it.stagedDeletions.isNotEmpty()
+            }
+        if (stagedAbove) {
+            toast(
+                "Simpan dulu perubahan di arsip ini sebelum " +
+                    "membuka part dari arsip modifikasi."
+            )
+            return
+        }
+        pendingEditor3dPart = part.partEntry.displayPath
+        while (archiveStack.size > part.levelIndex) {
+            doNavigateToParent(null)
+        }
+        openNestedArchive(part.archiveEntry)
+    }
+
+    private fun extractModelEntry(entry: Rpf7Entry?) {
+        if (entry == null) {
+            toast("Tekstur pasangan .ytd tidak ditemukan di folder ini.")
+            return
+        }
+        if (entry.encrypted) {
+            toast("Resource terenkripsi belum didukung.")
+            return
+        }
+        closeModelViewer()
+        pendingExtract = entry
+        saveExtracted.launch(entry.name)
+    }
+
+    private fun replaceModelEntry(entry: Rpf7Entry?) {
+        if (entry == null) {
+            toast("Tekstur pasangan .ytd tidak ditemukan di folder ini.")
+            return
+        }
+        if (entry.encrypted) {
+            toast("Resource terenkripsi belum didukung.")
+            return
+        }
+        closeModelViewer()
+        pendingReplacement = entry
+        chooseReplacement.launch(arrayOf("*/*"))
+    }
+
+    // ---------- PENAMPIL 3D .YFT (v0.7.92 uji) ----------
+
+    private fun closeModelViewer() {
+        if (::modelContainer.isInitialized) {
+            modelContainer.visibility = View.GONE
+        }
+        if (::modelGlView.isInitialized) modelGlView.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::modelContainer.isInitialized &&
+            modelContainer.visibility == View.VISIBLE &&
+            ::modelGlView.isInitialized
+        ) modelGlView.onResume()
+    }
+
+    override fun onPause() {
+        if (::modelGlView.isInitialized) modelGlView.onPause()
+        super.onPause()
+    }
+
+    private fun openModelViewer(entry: Rpf7Entry) {
+        if (blockedByAutoRebuild()) return
+        if (entry.encrypted) return toast("Entry terenkripsi belum didukung.")
+        if (stagedDeletions.any {
+                entry.displayPath == it ||
+                    entry.displayPath.startsWith("$it/")
+            }
+        ) return toast("File ini ditandai untuk dihapus.")
+        val archiveSnap = archive
+        val nestedSource = currentArchiveFile
+        val topUri = selectedUri
+        val stagedYft = stagedReplacements[entry.displayPath]
+        val base = entry.name
+            .removeSuffix(".yft").removeSuffix(".YFT")
+            .removeSuffix(".ydd").removeSuffix(".YDD")
+        val modelExt = if (entry.name.lowercase(Locale.US)
+                .endsWith(".ydd")
+            ) ".ydd" else ".yft"
+        modelExtractButton?.text = "⇩ Ekstrak $modelExt"
+        modelReplaceButton?.text = "⇄ Replace $modelExt"
+        val pairNames = listOf(
+            "$base.ytd",
+            base.removeSuffix("_hi") + ".ytd",
+            base.removeSuffix("_hi") + "+hi.ytd"
+        )
+        modelEntry = entry
+        val pairEntry = archiveSnap?.entries?.firstOrNull { e ->
+            e.path == entry.path &&
+                pairNames.any { it.equals(e.name, ignoreCase = true) }
+        }
+        modelPairEntry = pairEntry
+        // v0.7.92 permintaan Yudha: semua file .ytd otomatis
+        // terbaca, semua teksturnya terlihat, tidak hanya
+        // livery. Pengumpulan .ytd sekarang menyeluruh:
+        // arsip yang dibuka (semua folder), arsip .rpf di
+        // dalamnya (mis. vehiclemods), dan arsip induk sampai
+        // dlc.rpf teratas beserta .rpf di dalamnya. Urutan:
+        // pasangan kendaraan dulu, lalu +hi, lalu .ytd lain,
+        // vehshare terakhir; nama tekstur yang sama yang
+        // pertama menang di YftModel.parse.
+        val levelSnaps = archiveStack.map {
+            Triple(it.archive, it.sourceFile,
+                LinkedHashMap(it.stagedReplacements))
+        }
+        val currentStaged = LinkedHashMap(stagedReplacements)
+        fun readEntryFrom(
+            source: File?, e: Rpf7Entry, staged: File?
+        ): ByteArray {
+            if (staged != null && staged.isFile) {
+                require(staged.length() <= 256L * 1024 * 1024) {
+                    "File lebih dari 256 MB, terlalu besar untuk penampil 3D."
+                }
+                return staged.readBytes()
+            }
+            require(e.storedSize <= 256L * 1024 * 1024) {
+                "File lebih dari 256 MB, terlalu besar untuk penampil 3D."
+            }
+            val temp = File(cacheDir, "model3d_${System.nanoTime()}.bin")
+            try {
+                FileOutputStream(temp).use { out ->
+                    if (source != null) {
+                        ParcelFileDescriptor.open(
+                            source, ParcelFileDescriptor.MODE_READ_ONLY
+                        ).use { pfd -> Rpf7Archive.extractEntry(pfd, e, out) }
+                    } else if (topUri != null) {
+                        (contentResolver.openFileDescriptor(topUri, "r")
+                            ?: throw IllegalStateException(
+                                "Sumber arsip tidak dapat dibuka."
+                            )).use { pfd ->
+                            Rpf7Archive.extractEntry(pfd, e, out)
+                        }
+                    } else throw IllegalStateException(
+                        "Sumber arsip tidak tersedia."
+                    )
+                }
+                return temp.readBytes()
+            } finally { temp.delete() }
+        }
+        fun readEntry(e: Rpf7Entry, staged: File?): ByteArray =
+            readEntryFrom(nestedSource, e, staged)
+        info.text = "Membuka penampil 3D: ${entry.displayPath}…"
+        showProgress("Membaca ${entry.name}…")
+        worker.execute {
+            try {
+                val yftBytes = readEntry(entry, stagedYft)
+                val ytdBytesList = mutableListOf<ByteArray>()
+                var ytdTotal = 0L
+                val seenYtd = mutableSetOf<String>()
+                val seenNested = mutableSetOf<String>()
+                fun collectYtd(
+                    arch: Rpf7Archive, source: File?,
+                    staged: Map<String, File>, depth: Int,
+                    isCurrent: Boolean
+                ) {
+                    if (depth > 3 || ytdBytesList.size >= 300 ||
+                        ytdTotal > 256L * 1024 * 1024
+                    ) return
+                    val ytds = arch.entries.filter { e ->
+                        e.kind == RpfEntryKind.RESOURCE &&
+                            !e.encrypted &&
+                            e.name.lowercase(Locale.US)
+                                .endsWith(".ytd")
+                    }.sortedBy { e ->
+                        when {
+                            isCurrent && pairEntry != null &&
+                                e.index == pairEntry.index -> 0
+                            e.name.contains("+hi", true) -> 1
+                            e.name.equals(
+                                "vehshare.ytd", ignoreCase = true
+                            ) -> 3
+                            else -> 2
+                        }
+                    }
+                    for (ytdEntry in ytds) {
+                        if (ytdBytesList.size >= 300 ||
+                            ytdTotal > 256L * 1024 * 1024
+                        ) break
+                        val key = ytdEntry.displayPath.lowercase(
+                            Locale.US
+                        ) + "|" + ytdEntry.storedSize
+                        if (!seenYtd.add(key)) continue
+                        try {
+                            val bytes = readEntryFrom(
+                                source, ytdEntry,
+                                staged[ytdEntry.displayPath]
+                            )
+                            if (ytdTotal + bytes.size <=
+                                256L * 1024 * 1024
+                            ) {
+                                ytdBytesList.add(bytes)
+                                ytdTotal += bytes.size
+                            }
+                        } catch (_: Throwable) {
+                            // Satu .ytd gagal: lanjut yang lain.
+                        }
+                    }
+                    // Arsip .rpf di dalam arsip ini (vehiclemods
+                    // dan sejenisnya) ikut dibaca .ytd-nya.
+                    // Arsip bersarang raksasa (mis. vehicles.rpf
+                    // Dyfurai 286 MB di dlc induk) tidak disalin
+                    // dan dipindai ulang: .ytd-nya sudah terbaca
+                    // dari arsip kendaraan yang dibuka, menyalin
+                    // ratusan MB ke cache membuat mobil besar
+                    // tidak bisa dibuka 3D sama sekali.
+                    val nestedRpfs = arch.entries.filter { e ->
+                        e.kind == RpfEntryKind.BINARY &&
+                            e.name.lowercase(Locale.US)
+                                .endsWith(".rpf") &&
+                            e.uncompressedSize <=
+                                64L * 1024 * 1024
+                    }
+                    for (nestedEntry in nestedRpfs) {
+                        if (seenNested.size >= 50) break
+                        val nKey = nestedEntry.name.lowercase(
+                            Locale.US
+                        ) + "|" + nestedEntry.uncompressedSize
+                        if (!seenNested.add(nKey)) continue
+                        var tempNested: File? = null
+                        try {
+                            tempNested = File(
+                                cacheDir,
+                                "model3d_nested_" +
+                                    System.nanoTime() + ".rpf"
+                            )
+                            val stagedNested =
+                                staged[nestedEntry.displayPath]
+                            if (stagedNested != null &&
+                                stagedNested.isFile
+                            ) {
+                                FileInputStream(stagedNested).use {
+                                    input ->
+                                    tempNested.outputStream()
+                                        .buffered(1024 * 1024)
+                                        .use { out ->
+                                            input.copyTo(
+                                                out, 1024 * 1024
+                                            )
+                                        }
+                                }
+                            } else {
+                                val src = source?.let {
+                                    ParcelFileDescriptor.open(
+                                        it,
+                                        ParcelFileDescriptor
+                                            .MODE_READ_ONLY
+                                    )
+                                } ?: (topUri?.let {
+                                    contentResolver
+                                        .openFileDescriptor(it, "r")
+                                } ?: throw IllegalStateException(
+                                    "Sumber arsip tidak tersedia."
+                                ))
+                                src.use { pfd ->
+                                    tempNested.outputStream()
+                                        .buffered(1024 * 1024)
+                                        .use { out ->
+                                            Rpf7Archive
+                                                .extractBinary(
+                                                    pfd, nestedEntry,
+                                                    out
+                                                )
+                                        }
+                                }
+                            }
+                            val parsedNested =
+                                ParcelFileDescriptor.open(
+                                    tempNested,
+                                    ParcelFileDescriptor
+                                        .MODE_READ_ONLY
+                                ).use { pfd ->
+                                    Rpf7Archive.parse(
+                                        pfd, tempNested.length()
+                                    )
+                                }
+                            collectYtd(
+                                parsedNested, tempNested,
+                                emptyMap(), depth + 1, false
+                            )
+                        } catch (_: Throwable) {
+                            // Arsip di dalam gagal dibaca:
+                            // lanjut yang lain.
+                        } finally {
+                            tempNested?.delete()
+                        }
+                    }
+                }
+                if (archiveSnap != null) {
+                    collectYtd(
+                        archiveSnap, nestedSource,
+                        currentStaged, 0, true
+                    )
+                }
+                // Arsip induk sampai dlc teratas, terdekat dulu.
+                for (level in levelSnaps.asReversed()) {
+                    collectYtd(
+                        level.first, level.second,
+                        level.third, 0, false
+                    )
+                }
+                // Warna cat primer/sekunder dari
+                // carvariations.meta dlc ini, kombinasi
+                // pertama untuk model kendaraan ini. Tanpa
+                // ini semua kendaraan memakai warna bawaan
+                // Grotti: Skyline yang hitam tampil merah
+                // polos, Dyfurai yang baja hitam ikut merah.
+                val paintColorsRgb = try {
+                    val modelBase = base.removeSuffix("_hi")
+                        .lowercase(Locale.US)
+                    var found: IntArray? = null
+                    val archivesToSearch = mutableListOf<
+                        Triple<Rpf7Archive, File?,
+                            Map<String, File>>>()
+                    if (archiveSnap != null) {
+                        archivesToSearch.add(
+                            Triple(
+                                archiveSnap, nestedSource,
+                                currentStaged
+                            )
+                        )
+                    }
+                    for (level in levelSnaps.asReversed()) {
+                        archivesToSearch.add(
+                            Triple(level.first, level.second,
+                                level.third)
+                        )
+                    }
+                    for ((arch, source, staged) in
+                        archivesToSearch) {
+                        if (found != null) break
+                        val metaEntry = arch.entries.firstOrNull {
+                            it.kind == RpfEntryKind.BINARY &&
+                                it.name.equals(
+                                    "carvariations.meta",
+                                    ignoreCase = true
+                                )
+                        } ?: continue
+                        val metaText = try {
+                            String(
+                                readEntryFrom(
+                                    source, metaEntry,
+                                    staged[metaEntry.displayPath]
+                                ),
+                                Charsets.UTF_8
+                            )
+                        } catch (_: Throwable) { continue }
+                        // Blok <Item> per model: cari modelName
+                        // yang cocok, lalu indices pertama
+                        // sesudahnya.
+                        val lower = metaText.lowercase(Locale.US)
+                        var searchFrom = 0
+                        while (found == null) {
+                            val nameAt = lower.indexOf(
+                                "<modelname>", searchFrom
+                            )
+                            if (nameAt < 0) break
+                            val nameEnd = lower.indexOf(
+                                "</modelname>", nameAt
+                            )
+                            if (nameEnd < 0) break
+                            val modelName = lower.substring(
+                                nameAt + 11, nameEnd
+                            ).trim()
+                            val indicesAt = lower.indexOf(
+                                "<indices", nameEnd
+                            )
+                            if (indicesAt < 0) break
+                            val indicesEnd = lower.indexOf(
+                                "</indices>", indicesAt
+                            )
+                            if (indicesEnd < 0) break
+                            if (modelName == modelBase) {
+                                val nums = Regex("-?\\d+")
+                                    .findAll(
+                                        metaText.substring(
+                                            indicesAt, indicesEnd
+                                        )
+                                    ).map {
+                                        it.value.toIntOrNull()
+                                    }.filterNotNull().toList()
+                                if (nums.isNotEmpty()) {
+                                    found = intArrayOf(
+                                        vehiclePaintRgb(nums[0]),
+                                        vehiclePaintRgb(
+                                            nums.getOrElse(1) {
+                                                nums[0]
+                                            }
+                                        )
+                                    )
+                                }
+                            }
+                            searchFrom = indicesEnd
+                        }
+                    }
+                    found
+                } catch (_: Throwable) { null }
+                val model = YftModel.parse(
+                    yftBytes, ytdBytesList, paintColorsRgb
+                )
+                runOnUiThread {
+                    hideProgress()
+                    modelTitle.text = entry.name
+                    modelStatus.text =
+                        "Geser satu jari untuk memutar, cubit dua jari untuk zoom • " +
+                        "${model.geometries.size} bagian • " +
+                        "${model.vertexCount} titik • " +
+                        "${ytdBytesList.size} file .ytd, " +
+                        "${model.textures.size} tekstur terbaca" +
+                        if (model.missingTextures.isNotEmpty())
+                            " • ${model.missingTextures.size} tekstur bersama tidak ada di dlc ini, tampil polos"
+                        else ""
+                    modelContainer.visibility = View.VISIBLE
+                    modelGlView.onResume()
+                    modelGlView.showModel(model)
+                    info.text = "Penampil 3D: ${entry.displayPath}"
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    val message = describeError(
+                        "Tidak dapat membuka penampil 3D", e
+                    )
+                    info.text = message
+                    toast(message)
+                }
+            }
         }
     }
 
@@ -7893,8 +8997,22 @@ class MainActivity : ComponentActivity() {
                     renderEntries()
                     renderActions()
                     refreshStatus()
+                    val pendingPart = pendingEditor3dPart
+                    if (pendingPart != null) {
+                        pendingEditor3dPart = null
+                        val partEntry = parsed.entries
+                            .firstOrNull {
+                                it.displayPath == pendingPart &&
+                                    it.name.lowercase(Locale.US)
+                                        .endsWith(".yft")
+                            }
+                        if (partEntry != null) {
+                            openModelViewer(partEntry)
+                        }
+                    }
                 }
             } catch (e: Throwable) {
+                pendingEditor3dPart = null
                 nestedFile?.delete()
                 runOnUiThread {
                     info.text = describeError("Tidak dapat membuka RPF di dalam", e)
