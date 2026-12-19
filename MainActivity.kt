@@ -323,12 +323,12 @@ internal object Lang {
             "Edit mode: tap the text to edit / copy, pinch with two fingers to zoom",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.7.95" to "Version 0.7.95",
-        "Versi 0.7.95 — lihat apa yang baru" to
-            "Version 0.7.95 — see what's new",
-        "✨ Apa yang baru di v0.7.95" to "✨ What's new in v0.7.95",
-        "• Editor 3D: warna/livery kendaraan seperti motor KR150 dan mobil Skyline kini tampil di bodinya, tidak lagi polos gelap/merah, karena peta tekstur bodi yang kosong tidak lagi dipakai menggantikan peta tekstur aslinya dan warna cat dibaca dari carvariations.meta dlc-nya. Mobil besar seperti Dyfurai yang kemarin tidak bisa dibuka 3D-nya kini dibuka dengan tekstur yang dipakai saja supaya tidak kehabisan memori. Editor 3D juga bisa membuka motor dan ped: file .ydd ped seperti Sophia tampil satu outfit utuh (kepala, rambut, baju, celana, sepatu varian pertama) dengan teksturnya. Membuka dlc.rpf motor atau ped dibaca otomatis sampai ke arsip di dalamnya, daftar Editor 3D menampilkan file .yft, .ydd, dan .ytd, dan dari tampilan 3D tetap ada tombol Ekstrak, Replace, dan Edit isi tekstur .ytd. Ini masih penampil dan edit file, belum editor bentuk seperti Blender. Tekstur bersama yang tidak ada di dlc dan ASTC Android asli mungkin tampil polos." to
-            "• 3D Editor: vehicle colors/liveries such as the KR150 motorcycle and Skyline car now appear on the body instead of plain dark/red, because an empty body texture map no longer replaces the real texture map and the paint color is read from the dlc carvariations.meta. Large cars such as the Dyfurai that could not be opened in 3D before now open with only the textures actually used so memory does not run out. The 3D Editor can also open motorcycles and peds: ped .ydd files such as Sophia appear as one complete outfit (head, hair, top, pants, and shoes, first variant) with their textures. Opening a motorcycle or ped dlc.rpf reads automatically into the archive inside it, the 3D Editor list shows .yft, .ydd, and .ytd files, and the 3D view still has Extract, Replace, and Edit .ytd textures buttons. This is still a viewer and file editor, not a Blender-like shape editor. Shared textures that are not in the dlc and native Android ASTC textures may appear plain.",
+        "Versi 0.7.98" to "Version 0.7.98",
+        "Versi 0.7.98 — lihat apa yang baru" to
+            "Version 0.7.98 — see what's new",
+        "✨ Apa yang baru di v0.7.98" to "✨ What's new in v0.7.98",
+        "• Editor 3D: kaca mobil kini jernih tembus pandang sehingga interior terlihat, tidak lagi putih pekat seperti fk8 di versi sebelumnya. Ban dan pelek pengganti kini sebesar roda asli kendaraan (dari vehicles.meta dlc-nya), dinding ban bertekstur dan berhuruf, pelek lima jari-jari dengan cakram rem di belakangnya. Ada tombol Warna untuk mengganti kombinasi warna cat dari carvariations.meta dlc dan tombol Livery untuk mengganti varian livery sign dari .ytd, jadi warna dan livery bisa dilihat semua. Cat, kaca, dan pelek kini berkilau, menu penampil diperkecil lagi supaya model lebih jelas. Editor 3D masih tahap pengembangan, beberapa file mod mungkin belum tampil sempurna, dan tekstur bersama yang tidak ada di dlc mungkin tampil polos." to
+            "• 3D Editor: car glass is now clear and translucent so the interior shows through, no longer solid white like the fk8 in the previous version. Substitute tyres and rims now match the vehicle's real wheel size (from its dlc vehicles.meta), with textured lettered tyre sidewalls and five-spoke rims with brake discs behind them. A Color button cycles the paint combinations from the dlc carvariations.meta and a Livery button cycles the sign livery variants from the .ytd, so every color and livery can be seen. Paint, glass, and rims now shine, and the viewer menu is smaller again so the model is clearer. The 3D Editor is still in development, some mod files may not display perfectly yet, and shared textures that are not in the dlc may appear plain.",
         "• Pop up apa yang baru ini: muncul sekali saat pertama membuka versi terbaru, dan bisa dilihat lagi dengan menekan nomor versi di tampilan utama." to
             "• This what's-new pop-up: it appears once when you first open a new version, and you can see it again by tapping the version number on the main screen.",
         "• Background aplikasi bisa dipilih dari foto galeri, dan warna aksen bisa diubah bebas. Atur di Menu pilihan." to
@@ -591,6 +591,7 @@ internal object Lang {
     }
 
     private val phrases = listOf(
+        "🎨 Warna" to "🎨 Color",
         "File masuk:" to "Incoming file:",
         "Tujuan:" to "Target:",
         "Kesimpulan:" to "Conclusion:",
@@ -1593,6 +1594,14 @@ class MainActivity : ComponentActivity() {
     private var modelPairEntry: Rpf7Entry? = null
     private var modelExtractButton: TextView? = null
     private var modelReplaceButton: TextView? = null
+    // Kombinasi warna cat + varian livery model yang
+    // sedang tampil, untuk tombol Warna/Livery penampil.
+    private var modelPaintCombos: List<IntArray> = emptyList()
+    private var modelPaintIndex: Int = 0
+    private var modelLiveryTextures: List<String> = emptyList()
+    private var modelLiveryIndex: Int = 0
+    private var modelColorButton: TextView? = null
+    private var modelLiveryButton: TextView? = null
     private val editor3dAutoOpened = mutableSetOf<Int>()
     // v0.7.92: part kendaraan (spoiler, bumper, livery, dan
     // lain-lain) dari arsip modifikasi di arsip induk ikut
@@ -2125,7 +2134,7 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.7.95"
+            text = "0.7.98"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
@@ -2135,7 +2144,7 @@ class MainActivity : ComponentActivity() {
             // untuk melihat lagi pop up apa yang baru.
             isClickable = true
             isFocusable = true
-            contentDescription = "Versi 0.7.95 — lihat apa yang baru"
+            contentDescription = "Versi 0.7.98 — lihat apa yang baru"
             setOnClickListener { showWhatsNewDialog() }
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2334,7 +2343,7 @@ class MainActivity : ComponentActivity() {
         }
         editor3dContainer.addView(TrTextView(this).apply {
             text = "⬢ Editor 3D Kendaraan & Ped"
-            textSize = 17f
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.text())
         })
@@ -2382,7 +2391,7 @@ class MainActivity : ComponentActivity() {
         // dan horizontal) supaya indentasi terbaca apa adanya.
         editorContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(12))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
             setBackgroundColor(Theme.c(17, 19, 24))
             visibility = View.GONE
             isClickable = true
@@ -2758,7 +2767,7 @@ class MainActivity : ComponentActivity() {
         // Penampil 3D kendaraan (v0.7.88 uji): overlay layar penuh.
         modelContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(12))
+            setPadding(dp(12), dp(10), dp(12), dp(8))
             setBackgroundColor(Theme.c(17, 19, 24))
             visibility = View.GONE
             isClickable = true
@@ -2770,12 +2779,15 @@ class MainActivity : ComponentActivity() {
         }
         modelHeader.addView(makeButton("← Tutup 3D", accent = false) {
             closeModelViewer()
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply {
-            marginEnd = dp(10)
+        }.apply {
+            textSize = 12f; minimumHeight = dp(36)
+            setPadding(dp(10), dp(2), dp(10), dp(2))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+            marginEnd = dp(8)
         })
         modelTitle = TrTextView(this).apply {
             text = "Lihat 3D"
-            textSize = 17f
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.text())
             maxLines = 1
@@ -2787,9 +2799,10 @@ class MainActivity : ComponentActivity() {
         modelContainer.addView(modelHeader)
         modelStatus = TrTextView(this).apply {
             text = "Geser satu jari untuk memutar, cubit dua jari untuk zoom"
-            textSize = 12.5f
+            textSize = 11f
+            maxLines = 2
             setTextColor(Theme.c(139, 148, 167))
-            setPadding(0, dp(8), 0, dp(8))
+            setPadding(0, dp(2), 0, dp(2))
         }
         modelContainer.addView(modelStatus)
         // v0.7.91 permintaan Yudha: ekstrak dan replace langsung
@@ -2799,21 +2812,21 @@ class MainActivity : ComponentActivity() {
             firstAction: () -> Unit, secondAction: () -> Unit
         ) = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 0, 0, dp(8))
+            setPadding(0, 0, 0, dp(5))
             addView(makeButton(first, accent = false) { firstAction() }
                 .apply {
-                    textSize = 13.5f; maxLines = 2; ellipsize = null
-                    minimumHeight = dp(56)
-                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    textSize = 12f; maxLines = 1; ellipsize = null
+                    minimumHeight = dp(38)
+                    setPadding(dp(6), dp(4), dp(6), dp(4))
                 },
                 LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
                 ).apply { marginEnd = dp(8) })
             addView(makeButton(second, accent = false) { secondAction() }
                 .apply {
-                    textSize = 13.5f; maxLines = 2; ellipsize = null
-                    minimumHeight = dp(56)
-                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    textSize = 12f; maxLines = 1; ellipsize = null
+                    minimumHeight = dp(38)
+                    setPadding(dp(6), dp(4), dp(6), dp(4))
                 },
                 LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
@@ -2832,10 +2845,22 @@ class MainActivity : ComponentActivity() {
             { extractModelEntry(modelPairEntry) },
             { replaceModelEntry(modelPairEntry) }
         ))
-        // v0.7.91 permintaan Yudha: edit isi .ytd langsung dari
-        // tampilan 3D, memakai editor tekstur yang sudah ada.
-        modelContainer.addView(makeButton(
-            "✏️ Edit isi tekstur .ytd", accent = true
+        // Edit isi .ytd + ganti warna cat + ganti livery,
+        // satu baris kecil supaya model dapat ruang lebih
+        // (permintaan Yudha menu diperkecil).
+        val modelEditRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(5))
+        }
+        fun modelSmallButton(
+            label: String, accent: Boolean, action: () -> Unit
+        ) = makeButton(label, accent = accent) { action() }.apply {
+            textSize = 11.5f; maxLines = 1; ellipsize = null
+            minimumHeight = dp(38)
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+        }
+        modelEditRow.addView(modelSmallButton(
+            "✏️ Edit isi .ytd", true
         ) {
             val pair = modelPairEntry
             if (pair == null) {
@@ -2844,13 +2869,41 @@ class MainActivity : ComponentActivity() {
                 closeModelViewer()
                 openYtdEditor(pair, null)
             }
-        }.apply {
-            textSize = 13.5f; maxLines = 2; ellipsize = null
-            minimumHeight = dp(52); setPadding(dp(8), dp(8), dp(8), dp(8))
         }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(8) })
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f
+        ).apply { marginEnd = dp(6) })
+        val colorBtn = modelSmallButton("🎨 Warna 1/1", false) {
+            if (modelPaintCombos.size > 1) {
+                modelPaintIndex =
+                    (modelPaintIndex + 1) % modelPaintCombos.size
+                val combo = modelPaintCombos[modelPaintIndex]
+                modelGlView.setPaintOverride(combo[0], combo[1])
+                updateModelColorLiveryButtons()
+            } else {
+                toast("Kombinasi warna lain tidak ada di dlc ini.")
+            }
+        }
+        modelColorButton = colorBtn
+        modelEditRow.addView(colorBtn, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { marginEnd = dp(6) })
+        val liveryBtn = modelSmallButton("🖼 Livery 1/1", false) {
+            if (modelLiveryTextures.size > 1) {
+                modelLiveryIndex =
+                    (modelLiveryIndex + 1) % modelLiveryTextures.size
+                modelGlView.setLiveryOverride(
+                    modelLiveryTextures[modelLiveryIndex]
+                )
+                updateModelColorLiveryButtons()
+            } else {
+                toast("Varian livery lain tidak ada di .ytd ini.")
+            }
+        }
+        modelLiveryButton = liveryBtn
+        modelEditRow.addView(liveryBtn, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        modelContainer.addView(modelEditRow)
         modelGlView = ModelGlView(this)
         modelContainer.addView(modelGlView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
@@ -2996,8 +3049,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun maybeShowWhatsNew() {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
-        if (prefs.getString("whats_new_seen_version", null) == "0.7.95") return
-        prefs.edit().putString("whats_new_seen_version", "0.7.95").apply()
+        if (prefs.getString("whats_new_seen_version", null) == "0.7.98") return
+        prefs.edit().putString("whats_new_seen_version", "0.7.98").apply()
         showWhatsNewDialog()
     }
 
@@ -3016,7 +3069,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(bodyText(
-                "• Editor 3D: warna/livery kendaraan seperti motor KR150 dan mobil Skyline kini tampil di bodinya, tidak lagi polos gelap/merah, karena peta tekstur bodi yang kosong tidak lagi dipakai menggantikan peta tekstur aslinya dan warna cat dibaca dari carvariations.meta dlc-nya. Mobil besar seperti Dyfurai yang kemarin tidak bisa dibuka 3D-nya kini dibuka dengan tekstur yang dipakai saja supaya tidak kehabisan memori. Editor 3D juga bisa membuka motor dan ped: file .ydd ped seperti Sophia tampil satu outfit utuh (kepala, rambut, baju, celana, sepatu varian pertama) dengan teksturnya. Membuka dlc.rpf motor atau ped dibaca otomatis sampai ke arsip di dalamnya, daftar Editor 3D menampilkan file .yft, .ydd, dan .ytd, dan dari tampilan 3D tetap ada tombol Ekstrak, Replace, dan Edit isi tekstur .ytd. Ini masih penampil dan edit file, belum editor bentuk seperti Blender. Tekstur bersama yang tidak ada di dlc dan ASTC Android asli mungkin tampil polos."
+                "• Editor 3D: ban dan velg pengganti kini mengikuti isi .ytd mod-nya. Tekstur ban dipakai untuk tapak dan dinding ban (termasuk ban berbentuk strip seperti dyfurai), tekstur velg dari .ytd dipakai pada jari-jari dan bibir velg, jumlah jari-jari dan warna velg dibaca dari gambar velg di .ytd bila terbaca, cakram rem tampil berlubang sesuai teksturnya, dan kaliper rem dari .ytd ikut ditampilkan. Semua tekstur dari semua .ytd di dlc tetap dimuat dan digambarkan di preview 3D. Editor 3D masih tahap pengembangan, beberapa file mod mungkin belum tampil sempurna, bentuk 3D roda asli memang tidak ada di file .yft mobil (di game roda dipasang terpisah) jadi rodanya pengganti bertekstur .ytd, dan tekstur bersama yang tidak ada di dlc mungkin tampil polos."
             ))
             addView(bodyText(
                 "• Pop up apa yang baru ini: muncul sekali saat pertama membuka versi terbaru, dan bisa dilihat lagi dengan menekan nomor versi di tampilan utama."
@@ -3068,7 +3121,7 @@ class MainActivity : ComponentActivity() {
         }
         val scroll = ScrollView(this).apply { addView(content) }
         darkAlertBuilder()
-            .setTitle("✨ Apa yang baru di v0.7.95")
+            .setTitle("✨ Apa yang baru di v0.7.98")
             .setView(scroll)
             .setPositiveButton("TUTUP", null)
             .create().showDark()
@@ -3876,7 +3929,7 @@ class MainActivity : ComponentActivity() {
                 else Color.argb(178, 17, 19, 24)
             )
             mainContainer.setBackgroundColor(Color.TRANSPARENT)
-            // v0.7.95: editor XML/.ytd layar penuh tetap solid
+            // v0.7.96: editor XML/.ytd layar penuh tetap solid
             // walau foto background aktif. Sebelumnya wadahnya
             // transparan sehingga tulisan menu utama di
             // belakangnya tembus dan tumpang tindih dengan
@@ -7835,6 +7888,15 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    private fun updateModelColorLiveryButtons() {
+        modelColorButton?.text = "🎨 Warna " +
+            "${modelPaintIndex + 1}/" +
+            "${maxOf(1, modelPaintCombos.size)}"
+        modelLiveryButton?.text = "🖼 Livery " +
+            "${modelLiveryIndex + 1}/" +
+            "${maxOf(1, modelLiveryTextures.size)}"
+    }
+
     private fun openModelViewer(entry: Rpf7Entry) {
         if (blockedByAutoRebuild()) return
         if (entry.encrypted) return toast("Entry terenkripsi belum didukung.")
@@ -8074,45 +8136,44 @@ class MainActivity : ComponentActivity() {
                         level.third, 0, false
                     )
                 }
-                // Warna cat primer/sekunder dari
-                // carvariations.meta dlc ini, kombinasi
-                // pertama untuk model kendaraan ini. Tanpa
-                // ini semua kendaraan memakai warna bawaan
-                // Grotti: Skyline yang hitam tampil merah
-                // polos, Dyfurai yang baja hitam ikut merah.
-                val paintColorsRgb = try {
-                    val modelBase = base.removeSuffix("_hi")
-                        .lowercase(Locale.US)
-                    var found: IntArray? = null
-                    val archivesToSearch = mutableListOf<
-                        Triple<Rpf7Archive, File?,
-                            Map<String, File>>>()
-                    if (archiveSnap != null) {
-                        archivesToSearch.add(
-                            Triple(
-                                archiveSnap, nestedSource,
-                                currentStaged
-                            )
+                // Semua kombinasi warna cat dari
+                // carvariations.meta dlc ini untuk model ini
+                // (primer, sekunder, warna roda), plus
+                // jari-jari roda dari vehicles.meta
+                // (wheelScale). Tombol Warna di penampil
+                // mengganti kombinasi tanpa membaca ulang
+                // model; contoh fk8 kombinasinya hitam,
+                // merah, biru, putih.
+                val modelBase = base.removeSuffix("_hi")
+                    .lowercase(Locale.US)
+                val archivesToSearch = mutableListOf<
+                    Triple<Rpf7Archive, File?,
+                        Map<String, File>>>()
+                if (archiveSnap != null) {
+                    archivesToSearch.add(
+                        Triple(
+                            archiveSnap, nestedSource,
+                            currentStaged
                         )
-                    }
-                    for (level in levelSnaps.asReversed()) {
-                        archivesToSearch.add(
-                            Triple(level.first, level.second,
-                                level.third)
-                        )
-                    }
+                    )
+                }
+                for (level in levelSnaps.asReversed()) {
+                    archivesToSearch.add(
+                        Triple(level.first, level.second,
+                            level.third)
+                    )
+                }
+                fun readMetaText(fileName: String): String? {
                     for ((arch, source, staged) in
                         archivesToSearch) {
-                        if (found != null) break
                         val metaEntry = arch.entries.firstOrNull {
                             it.kind == RpfEntryKind.BINARY &&
                                 it.name.equals(
-                                    "carvariations.meta",
-                                    ignoreCase = true
+                                    fileName, ignoreCase = true
                                 )
                         } ?: continue
-                        val metaText = try {
-                            String(
+                        try {
+                            return String(
                                 readEntryFrom(
                                     source, metaEntry,
                                     staged[metaEntry.displayPath]
@@ -8120,9 +8181,88 @@ class MainActivity : ComponentActivity() {
                                 Charsets.UTF_8
                             )
                         } catch (_: Throwable) { continue }
-                        // Blok <Item> per model: cari modelName
-                        // yang cocok, lalu indices pertama
-                        // sesudahnya.
+                    }
+                    return null
+                }
+                val paintCombos: List<IntArray> = try {
+                    val combos = mutableListOf<IntArray>()
+                    val metaText = readMetaText(
+                        "carvariations.meta"
+                    )
+                    if (metaText != null) {
+                        val lower = metaText.lowercase(Locale.US)
+                        var searchFrom = 0
+                        while (true) {
+                            val nameAt = lower.indexOf(
+                                "<modelname>", searchFrom
+                            )
+                            if (nameAt < 0) break
+                            val nameEnd = lower.indexOf(
+                                "</modelname>", nameAt
+                            )
+                            if (nameEnd < 0) break
+                            val modelName = lower.substring(
+                                nameAt + 11, nameEnd
+                            ).trim()
+                            // Blok model ini sampai modelName
+                            // berikutnya; semua <indices> di
+                            // dalamnya adalah kombinasi warna.
+                            val nextName = lower.indexOf(
+                                "<modelname>", nameEnd
+                            )
+                            val blockEnd = if (nextName < 0)
+                                metaText.length else nextName
+                            if (modelName == modelBase) {
+                                var at = nameEnd
+                                while (true) {
+                                    val indicesAt = lower.indexOf(
+                                        "<indices", at
+                                    )
+                                    if (indicesAt < 0 ||
+                                        indicesAt >= blockEnd
+                                    ) break
+                                    val indicesEnd = lower.indexOf(
+                                        "</indices>", indicesAt
+                                    )
+                                    if (indicesEnd < 0) break
+                                    val nums = Regex("-?\\d+")
+                                        .findAll(
+                                            metaText.substring(
+                                                indicesAt, indicesEnd
+                                            )
+                                        ).map {
+                                            it.value.toIntOrNull()
+                                        }.filterNotNull().toList()
+                                    if (nums.isNotEmpty()) {
+                                        combos.add(intArrayOf(
+                                            vehiclePaintRgb(nums[0]),
+                                            vehiclePaintRgb(
+                                                nums.getOrElse(1) {
+                                                    nums[0]
+                                                }
+                                            ),
+                                            vehiclePaintRgb(
+                                                nums.getOrElse(3) { 0 }
+                                            )
+                                        ))
+                                    }
+                                    at = indicesEnd
+                                }
+                                if (combos.isNotEmpty()) break
+                            }
+                            searchFrom = nameEnd
+                        }
+                    }
+                    combos
+                } catch (_: Throwable) { emptyList() }
+                val paintColorsRgb = paintCombos.firstOrNull()
+                    ?.let { intArrayOf(it[0], it[1]) }
+                val wheelColorRgb = paintCombos.firstOrNull()
+                    ?.getOrElse(2) { -1 } ?: -1
+                val wheelScales: FloatArray? = try {
+                    val metaText = readMetaText("vehicles.meta")
+                    var found: FloatArray? = null
+                    if (metaText != null) {
                         val lower = metaText.lowercase(Locale.US)
                         var searchFrom = 0
                         while (found == null) {
@@ -8137,53 +8277,53 @@ class MainActivity : ComponentActivity() {
                             val modelName = lower.substring(
                                 nameAt + 11, nameEnd
                             ).trim()
-                            val indicesAt = lower.indexOf(
-                                "<indices", nameEnd
+                            val nextName = lower.indexOf(
+                                "<modelname>", nameEnd
                             )
-                            if (indicesAt < 0) break
-                            val indicesEnd = lower.indexOf(
-                                "</indices>", indicesAt
-                            )
-                            if (indicesEnd < 0) break
+                            val blockEnd = if (nextName < 0)
+                                metaText.length else nextName
                             if (modelName == modelBase) {
-                                val nums = Regex("-?\\d+")
-                                    .findAll(
-                                        metaText.substring(
-                                            indicesAt, indicesEnd
-                                        )
-                                    ).map {
-                                        it.value.toIntOrNull()
-                                    }.filterNotNull().toList()
-                                if (nums.isNotEmpty()) {
-                                    found = intArrayOf(
-                                        vehiclePaintRgb(nums[0]),
-                                        vehiclePaintRgb(
-                                            nums.getOrElse(1) {
-                                                nums[0]
-                                            }
-                                        )
+                                val block = metaText.substring(
+                                    nameEnd, blockEnd
+                                )
+                                fun scale(tag: String): Float? =
+                                    Regex(
+                                        "<" + tag +
+                                            "\\s+value=\"([0-9.]+)\""
+                                    ).find(block)?.groupValues
+                                        ?.get(1)?.toFloatOrNull()
+                                val front = scale("wheelScale")
+                                if (front != null) {
+                                    found = floatArrayOf(
+                                        front,
+                                        scale("wheelScaleRear")
+                                            ?: front
                                     )
                                 }
                             }
-                            searchFrom = indicesEnd
+                            searchFrom = nameEnd
                         }
                     }
                     found
                 } catch (_: Throwable) { null }
                 val model = YftModel.parse(
-                    yftBytes, ytdBytesList, paintColorsRgb
+                    yftBytes, ytdBytesList, paintColorsRgb,
+                    wheelScales, wheelColorRgb
                 )
                 runOnUiThread {
                     hideProgress()
                     modelTitle.text = entry.name
+                    modelPaintCombos = paintCombos
+                    modelPaintIndex = 0
+                    modelLiveryTextures = model.liveryTextures
+                    modelLiveryIndex = 0
+                    updateModelColorLiveryButtons()
                     modelStatus.text =
-                        "Geser satu jari untuk memutar, cubit dua jari untuk zoom • " +
+                        "Geser: putar • Cubit: zoom • " +
                         "${model.geometries.size} bagian • " +
-                        "${model.vertexCount} titik • " +
-                        "${ytdBytesList.size} file .ytd, " +
-                        "${model.textures.size} tekstur terbaca" +
+                        "${model.textures.size} tekstur .ytd terbaca" +
                         if (model.missingTextures.isNotEmpty())
-                            " • ${model.missingTextures.size} tekstur bersama tidak ada di dlc ini, tampil polos"
+                            " • ${model.missingTextures.size} tekstur bersama polos"
                         else ""
                     modelContainer.visibility = View.VISIBLE
                     modelGlView.onResume()
