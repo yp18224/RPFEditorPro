@@ -468,6 +468,179 @@ object Rpf7Writer {
     }
 
 
+
+    /**
+     * v0.8.0: buat arsip RPF7 OPEN baru dari nol (fitur Konversi
+     * ped -> dlc.rpf). files: path di dalam arsip -> file sumber.
+     * Resource .ydd/.ytd/.ymt/.yft wajib RSC7 valid dan disalin
+     * apa adanya; file binary (xml/meta dan arsip nested .rpf)
+     * disimpan raw tanpa deflate, sama seperti dlc.rpf Misaki
+     * yang sudah terbukti aman di game Yudha. Anak tiap folder
+     * terurut alfabetis seperti rebuild.
+     */
+    fun create(destination: ParcelFileDescriptor, files: Map<String, File>): Result {
+        require(files.isNotEmpty()) { "Tidak ada file untuk dibuatkan arsip." }
+        val root = Node("", "", true, null, null)
+        val dirs = mutableMapOf("" to root)
+        fun ensureDir(dirPath: String): Node {
+            if (dirPath.isEmpty()) return root
+            dirs[dirPath]?.let { return it }
+            val parentPath = dirPath.substringBeforeLast('/', "")
+            val name = dirPath.substringAfterLast('/')
+            require(name.isNotBlank() && name != "." && name != "..") {
+                "Nama folder tujuan tidak valid: $dirPath"
+            }
+            val parentNode = ensureDir(parentPath)
+            val clash = parentNode.children.firstOrNull {
+                it.name.equals(name, ignoreCase = true)
+            }
+            if (clash != null) {
+                require(clash.directory) {
+                    "Folder tujuan bentrok dengan file: $dirPath"
+                }
+                dirs[dirPath] = clash
+                return clash
+            }
+            val node = Node(name, dirPath, true, null, null)
+            parentNode.children.add(node)
+            dirs[dirPath] = node
+            return node
+        }
+        for ((path, file) in files) {
+            require(file.isFile) { "File sumber tidak ditemukan: $path" }
+            require(
+                path.isNotBlank() && !path.startsWith("/") &&
+                    !path.endsWith("/") && !path.contains('\\') &&
+                    path.split('/').none {
+                        it.isBlank() || it == "." || it == ".."
+                    }
+            ) { "Path file tidak valid: $path" }
+            val name = path.substringAfterLast('/')
+            val parentNode = ensureDir(path.substringBeforeLast('/', ""))
+            require(parentNode.children.none {
+                it.name.equals(name, ignoreCase = true)
+            }) { "Nama file/folder duplikat: $path" }
+            val node = Node(name, path, false, null, file)
+            val ext = name.substringAfterLast('.', "").lowercase()
+            if (ext in setOf("ydd", "ytd", "ymt", "yft")) {
+                val header = readResourceHeader(file, path)
+                node.systemFlags = header.first
+                node.graphicsFlags = header.second
+                node.resource = true
+            }
+            parentNode.children.add(node)
+        }
+        val flat = mutableListOf<Node>()
+        val queue = ArrayDeque<Node>()
+        flat.add(root)
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val dir = queue.removeFirst()
+            dir.children.sortWith(compareBy<Node> { it.name.lowercase() })
+            dir.firstChild = if (dir.children.isEmpty()) 0 else flat.size
+            dir.childCount = dir.children.size
+            flat.addAll(dir.children)
+            dir.children.filter { it.directory }.forEach(queue::addLast)
+        }
+        val names = java.io.ByteArrayOutputStream()
+        val nameOffsets = HashMap<String, Int>()
+        fun internName(name: String): Int {
+            nameOffsets[name]?.let { return it }
+            val offset = names.size()
+            names.write(name.toByteArray(Charsets.UTF_8))
+            names.write(0)
+            nameOffsets[name] = offset
+            return offset
+        }
+        internName("")
+        for (node in flat) {
+            if (!node.directory) {
+                require(internName(node.name) <= 0xFFFF) {
+                    "Nama file melewati batas offset 16-bit RPF7."
+                }
+            }
+        }
+        for (node in flat) {
+            if (node.directory && node !== root) internName(node.name)
+        }
+        for (node in flat) node.nameOffset = nameOffsets.getValue(node.name)
+        while (names.size() % 16 != 0) names.write(0)
+        val nameBytes = names.toByteArray()
+        val tocBytes = flat.size.toLong() * 16L
+        val dataStart = align512(16L + tocBytes + nameBytes.size)
+        val outFd = destination.fileDescriptor
+        Os.ftruncate(outFd, dataStart)
+        var cursor = dataStart
+        for (node in flat) {
+            if (node.directory) continue
+            val file = node.replacement
+                ?: throw IllegalArgumentException("Entry tanpa sumber: ${node.path}")
+            cursor = align512(cursor)
+            node.outputOffset = cursor
+            node.encryptionType = 0L
+            if (node.resource) {
+                node.storedSize = file.length()
+                node.rawSize = 0L
+                copyResourceAt(file, outFd, cursor)
+            } else {
+                node.rawSize = file.length()
+                require(node.rawSize <= MAX_U32) {
+                    "File terlalu besar untuk ukuran entry RPF7: ${node.path}"
+                }
+                node.storedSize = 0L
+                copyFileAt(file, outFd, cursor)
+            }
+            val storedLength =
+                if (node.resource) node.storedSize else node.rawSize
+            cursor = align512(cursor + storedLength)
+            require(cursor / BLOCK <= MAX_BLOCK_OFFSET) {
+                "Arsip melewati batas offset RPF7 sekitar 4 GiB."
+            }
+        }
+        val toc = ByteBuffer.allocate(tocBytes.toInt())
+            .order(ByteOrder.LITTLE_ENDIAN)
+        for (node in flat) {
+            if (node.directory) {
+                putU32(toc, node.nameOffset.toLong())
+                putU32(toc, DIR_IDENT)
+                putU32(toc, node.firstChild.toLong())
+                putU32(toc, node.childCount.toLong())
+            } else {
+                val offsetBlocks = node.outputOffset / BLOCK
+                require(offsetBlocks <= MAX_BLOCK_OFFSET) {
+                    "Offset file melewati batas RPF7."
+                }
+                putU16(toc, node.nameOffset)
+                if (node.resource) {
+                    require(
+                        node.storedSize >= 16L &&
+                            node.storedSize <= MAX_RESOURCE_SIZE
+                    ) { "Ukuran resource RSC7 tidak valid: ${node.path}" }
+                    putU24(toc, minOf(node.storedSize, MAX_U24))
+                    putU24(toc, offsetBlocks or 0x800000L)
+                    putU32(toc, node.systemFlags)
+                    putU32(toc, node.graphicsFlags)
+                } else {
+                    putU24(toc, 0L)
+                    putU24(toc, offsetBlocks)
+                    putU32(toc, node.rawSize)
+                    putU32(toc, 0L)
+                }
+            }
+        }
+        val header = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN)
+        putU32(header, 0x52504637L)
+        putU32(header, flat.size.toLong())
+        putU32(header, nameBytes.size.toLong())
+        putU32(header, 0x4E45504FL) // OPEN, sama seperti dlc Misaki
+        writeAt(outFd, 0L, header.array())
+        writeAt(outFd, 16L, toc.array())
+        writeAt(outFd, 16L + tocBytes, nameBytes)
+        Os.ftruncate(outFd, cursor)
+        Os.fsync(outFd)
+        return Result(flat.size, cursor)
+    }
+
     /** Baca header RSC7 16 byte; kembalikan systemFlags to graphicsFlags. */
     private fun readResourceHeader(file: File, path: String): Pair<Long, Long> {
         require(file.length() >= 16L) {

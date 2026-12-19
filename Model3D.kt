@@ -71,7 +71,16 @@ internal class ModelGeometry(
     // Kilau specular 0..1 (cat/pelek/kaca tinggi).
     val specular: Float = 0.15f,
     // Pengali terang tekstur (dinding ban gelap dinaikkan).
-    val brightness: Float = 1f
+    val brightness: Float = 1f,
+    // v0.7.99 pilihan baju ped: komponen drawable ini
+    // (head/hair/uppr/lowr/hand/feet/jbib/accs/dll),
+    // urutan varian modelnya di komponen itu, dan jumlah
+    // varian model komponen itu. Null = bukan ped, selalu
+    // tampil. Contoh Sophia: hair/jbib 5 varian, feet 3,
+    // lowr 2, komponen lain 1.
+    val pedComponent: String? = null,
+    val pedVariant: Int = 0,
+    val pedVariantCount: Int = 1
 )
 
 internal class VehicleModel(
@@ -84,7 +93,20 @@ internal class VehicleModel(
     val missingTextures: List<String>,
     // Nama tekstur livery (sign) yang bisa diganti di
     // penampil, yang sedang tampil di urutan pertama.
-    val liveryTextures: List<String> = emptyList()
+    val liveryTextures: List<String> = emptyList(),
+    // v0.7.99: model .ydd ped/pakaian. Tombol Baju
+    // mengganti varian model tiap komponen (jumlahnya =
+    // varian terbanyak satu komponen, Sophia 5), tombol
+    // Warna mengganti varian warna tekstur diffuse tiap
+    // komponen (huruf a/b/c... di nama *_diff_NNN_x_*,
+    // Sophia terbanyak 16 pada feet).
+    val isPed: Boolean = false,
+    val pedModelCount: Int = 1,
+    val pedTextureCount: Int = 1,
+    // Bagian yang benar-benar tampil pada pilihan awal
+    // (ped: satu varian per komponen, bukan semua varian
+    // yang dimuat untuk tombol Baju).
+    val visibleParts: Int = 0
 )
 
 internal object YftModel {
@@ -250,23 +272,32 @@ internal object YftModel {
             shadersPerDrawable.add(shaders)
         }
 
-        // Pilihan drawable .ydd: satu per komponen ped
-        // (head/hair/uppr/lowr/hand/feet/jbib/accs/dll dari
-        // awalan nama tekstur diffuse-nya), utamakan varian
-        // _000, supaya ped tampil satu outfit utuh dan
-        // tidak semua variasi bertumpuk. Drawable tunggal
-        // (pakaian/helm) selalu ditampilkan.
-        val selectedDrawables: List<Int> = if (!isYdd ||
-            drawables.size == 1
-        ) {
-            drawables.indices.toList()
+        // v0.7.99 permintaan Yudha: ped punya beberapa
+        // pilihan baju/model, jadi penampil diberi tombol
+        // pilihan seperti Warna/Livery kendaraan. Semua
+        // drawable .ydd dimuat dan ditandai komponen +
+        // urutan variannya (dari awalan nama tekstur
+        // diffuse-nya: head/hair/uppr/lowr/hand/feet/
+        // jbib/accs/dll, nomor _NNN_ adalah variannya);
+        // renderer hanya menggambar satu varian per
+        // komponen sesuai tombol Baju, jadi outfit tidak
+        // bertumpuk. Contoh Sophia: 19 drawable, hair dan
+        // jbib masing-masing 5 varian, feet 3, lowr 2,
+        // head/uppr/hand/accs masing-masing 1. Drawable
+        // tunggal (pakaian/helm) selalu ditampilkan.
+        data class PedDrawable(
+            val component: String, val variant: Int,
+            val variantCount: Int
+        )
+        val pedDrawables: Map<Int, PedDrawable> = if (!isYdd) {
+            emptyMap()
         } else {
             val known = setOf(
                 "head", "berd", "hair", "uppr", "lowr", "hand",
                 "feet", "teef", "accs", "task", "decl", "jbib",
                 "phead"
             )
-            val best = linkedMapOf<String, Pair<Int, Int>>()
+            val info = mutableMapOf<Int, Pair<String, Int>>()
             for ((di, shaders) in shadersPerDrawable.withIndex()) {
                 val diffuse = shaders.firstOrNull()?.texNames
                     ?.firstOrNull {
@@ -282,13 +313,28 @@ internal object YftModel {
                     Regex("_(\\d{3})_").find(it.lowercase())
                         ?.groupValues?.get(1)?.toIntOrNull()
                 } ?: 999
-                val cur = best[key]
-                if (cur == null || variant < cur.second) {
-                    best[key] = di to variant
+                info[di] = key to variant
+            }
+            val byComponent = info.entries.groupBy { it.value.first }
+            val result = mutableMapOf<Int, PedDrawable>()
+            for ((component, entries) in byComponent) {
+                val sorted = entries.sortedWith(
+                    compareBy({ it.value.second }, { it.key })
+                )
+                for ((rank, entry) in sorted.withIndex()) {
+                    result[entry.key] = PedDrawable(
+                        component, rank, sorted.size
+                    )
                 }
             }
-            best.values.map { it.first }.sorted()
+            result
         }
+        val pedModelCount = pedDrawables.values
+            .maxOfOrNull { it.variantCount } ?: 1
+        // Semua drawable dimuat; pilihan varian per
+        // komponen dilakukan renderer (tombol Baju).
+        val selectedDrawables: List<Int> =
+            drawables.indices.toList()
 
         // vehicle_paint1..9 (joaat). Grotti memakai paint3
         // (0xE029BF8E) untuk bodi dan paint4 untuk livery.
@@ -450,6 +496,28 @@ internal object YftModel {
                 val (fw, fh, fpx) = downsample(dw, dh, px, cap)
                 textures[key] = ModelTexture(emb.name, fw, fh, fpx)
             } catch (_: Throwable) { }
+        }
+        // Varian warna tekstur ped dari isi .ytd: nama
+        // diffuse *_diff_NNN_x_* dengan x huruf varian
+        // warna (Sophia feet_diff_000_a..p = 16 warna,
+        // jbib 5, accs 4, hand 3, head/uppr/lowr 2).
+        // Tombol Warna ped mengganti huruf ini di semua
+        // komponen sekaligus, berhenti di varian terakhir
+        // tiap komponen.
+        val pedTextureCount: Int = if (!isYdd) 1 else {
+            val components = pedDrawables.values
+                .map { it.component }.toSet()
+            val diffuseRe =
+                Regex("^([a-z]+)_diff_(\\d{3})_([a-z])_")
+            val letters = mutableMapOf<String, MutableSet<String>>()
+            for (key in textures.keys) {
+                val m = diffuseRe.find(key) ?: continue
+                if (m.groupValues[1] !in components) continue
+                val group = m.groupValues[1] + m.groupValues[2]
+                letters.getOrPut(group) { mutableSetOf() }
+                    .add(m.groupValues[3])
+            }
+            maxOf(1, letters.values.maxOfOrNull { it.size } ?: 1)
         }
         // Isi tiap tekstur: seberapa banyak pikselnya
         // benar-benar terlihat (alpha) dan berwarna.
@@ -761,7 +829,13 @@ internal object YftModel {
                             if (ch == 2 && paintColorsRgb.size > 1)
                                 paintColorsRgb[1]
                             else paintColorsRgb[0]
-                        } else -1
+                        } else -1,
+                        pedComponent =
+                            pedDrawables[di]?.component,
+                        pedVariant =
+                            pedDrawables[di]?.variant ?: 0,
+                        pedVariantCount =
+                            pedDrawables[di]?.variantCount ?: 1
                     )
                 )
                 totalVerts += vertexCount
@@ -1085,7 +1159,13 @@ internal object YftModel {
         val radius = max(0.5f, sqrt(dx * dx + dy * dy + dz * dz) / 2)
         return VehicleModel(
             name, geometries, textures, center, radius,
-            totalVerts, missing.toList(), liveryTextures
+            totalVerts, missing.toList(), liveryTextures,
+            isPed = isYdd,
+            pedModelCount = pedModelCount,
+            pedTextureCount = pedTextureCount,
+            visibleParts = if (isYdd) {
+                geometries.count { it.pedVariant == 0 }
+            } else geometries.size
         )
     }
 
@@ -1486,6 +1566,8 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
         renderer.model = m
         renderer.paintOverride = null
         renderer.liveryOverride = null
+        renderer.pedModelIndex = 0
+        renderer.pedTextureIndex = 0
         renderer.resetCamera()
         queueEvent { renderer.upload() }
         requestRender()
@@ -1502,6 +1584,15 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
     // Ganti tekstur livery sign yang tampil.
     fun setLiveryOverride(textureName: String?) {
         renderer.liveryOverride = textureName
+        requestRender()
+    }
+
+    // v0.7.99: ganti pilihan baju/model ped (varian
+    // drawable tiap komponen) dan warna teksturnya
+    // (huruf varian diffuse) tanpa membaca ulang model.
+    fun setPedOutfit(modelIndex: Int, textureIndex: Int) {
+        renderer.pedModelIndex = modelIndex
+        renderer.pedTextureIndex = textureIndex
         requestRender()
     }
 
@@ -1543,6 +1634,12 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
         @Volatile var model: VehicleModel? = null
         @Volatile var paintOverride: IntArray? = null
         @Volatile var liveryOverride: String? = null
+        @Volatile var pedModelIndex: Int = 0
+        @Volatile var pedTextureIndex: Int = 0
+        // Varian warna diffuse ped per awalan
+        // komponen_diff_NNN_, terurut hurufnya.
+        private var pedTexVariants: Map<String, List<String>> =
+            emptyMap()
         var yaw = -35f
         var pitch = 18f
         var zoom = 1f
@@ -1633,6 +1730,16 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                 GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
                 texIds[key] = ids[0]
             }
+            val diffuseRe =
+                Regex("^([a-z]+_diff_\\d{3}_)[a-z]_")
+            pedTexVariants = texIds.keys
+                .mapNotNull { key ->
+                    diffuseRe.find(key)?.let {
+                        it.groupValues[1] to key
+                    }
+                }
+                .groupBy({ it.first }, { it.second })
+                .mapValues { it.value.sorted() }
             for (geom in m.geometries) {
                 val vb: FloatBuffer = ByteBuffer
                     .allocateDirect(geom.vertices.size * 4)
@@ -1733,6 +1840,15 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
             }
             for (idx in order) {
                 val geom = m.geometries[idx]
+                // Pilihan baju ped: hanya satu varian model
+                // per komponen yang digambar; komponen yang
+                // variannya lebih sedikit berhenti di
+                // varian terakhirnya.
+                if (geom.pedComponent != null &&
+                    geom.pedVariant != min(
+                        pedModelIndex, geom.pedVariantCount - 1
+                    )
+                ) continue
                 if (geom.transparent || geom.alphaBlend) {
                     GLES20.glEnable(GLES20.GL_BLEND)
                     GLES20.glBlendFunc(
@@ -1750,12 +1866,30 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                 }
                 // Livery terpilih menggantikan sign bawaan
                 // pada bahan cat ber-sign.
+                // Warna baju ped: huruf varian diffuse
+                // diganti sesuai tombol Warna, berhenti di
+                // huruf terakhir komponen itu.
+                val pedTexName = if (geom.pedComponent != null &&
+                    pedTextureIndex > 0
+                ) {
+                    val base = (geom.textureName ?: "").lowercase()
+                    val prefix = Regex(
+                        "^([a-z]+_diff_\\d{3}_)[a-z]_"
+                    ).find(base)?.groupValues?.get(1)
+                    val variants = prefix?.let {
+                        pedTexVariants[it]
+                    }
+                    if (variants.isNullOrEmpty()) geom.textureName
+                    else variants[
+                        min(pedTextureIndex, variants.size - 1)
+                    ]
+                } else geom.textureName
                 val effectiveTexName = if (geom.paint &&
                     liveryOverride != null &&
                     (geom.textureName ?: "").lowercase()
                         .let { it.contains("_sign") ||
                             it.contains("livery") }
-                ) liveryOverride else geom.textureName
+                ) liveryOverride else pedTexName
                 val texId = effectiveTexName?.lowercase()
                     ?.let { texIds[it] } ?: 0
                 GLES20.glUniform1f(uUseTex, if (texId != 0) 1f else 0f)
