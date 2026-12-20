@@ -68,7 +68,7 @@ jobs:
             test -f RPFEditorPro/app/src/main/java/com/example/rpfeditor/Ydd.kt
           fi
 
-      - name: Set app version to 0.8.8 (versionCode 127)
+      - name: Set app version to 0.8.8 (versionCode 134)
         run: |
           # Versi di ZIP 0.5.2 adalah versi lama. Tetapkan versi final
           # langsung pada hasil build agar About dan Android settings sama.
