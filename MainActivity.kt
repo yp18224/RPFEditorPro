@@ -404,14 +404,14 @@ internal object Lang {
             "Edit mode: tap the text to edit / copy, pinch with two fingers to zoom",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.8.8" to "Version 0.8.8",
-        "Versi 0.8.8 — lihat apa yang baru" to
-            "Version 0.8.8 — see what's new",
-        "✨ Apa yang baru di v0.8.8" to "✨ What's new in v0.8.8",
+        "Versi 0.9.3" to "Version 0.9.3",
+        "Versi 0.9.3 — lihat apa yang baru" to
+            "Version 0.9.3 — see what's new",
+        "✨ Apa yang baru di v0.9.3" to "✨ What's new in v0.9.3",
         "☰ Menu aksi file" to "☰ File actions menu",
         "Menu aksi file" to "File actions menu",
-        "• Ikon kubus di header kini memakai gambar kubus cyan ungu yang sama persis seperti logo aslinya, tidak lagi digambar ulang." to
-            "• The cube icon in the header now uses the exact same cyan and purple cube image as the original logo, no longer redrawn.",
+        "• Editor 3D: livery kendaraan seperti Skyline kini tampil di bodi. Tekstur sign livery dari .ytd yang tidak dirujuk langsung shader bodi kini tetap dipakai pada bahan cat livery, dan tombol Livery kini benar-benar mengganti livery di bodi." to
+            "• 3D Editor: vehicle liveries such as the Skyline now show on the body. Sign livery textures from the .ytd that the body shader does not reference directly are now used on livery paint materials, and the Livery button now truly changes the body livery.",
         "• Menu Konversi baru di antara RPF Editor dan Editor 3D: ubah file ped .ydd, .ytd, .ymt, dan .yft menjadi dlc.rpf untuk folder dlcpacks, mengikuti pola dlc Misaki yang sudah terbukti aman di game. Pilih file ped-nya sekaligus, periksa nama ped dan pilihan perempuan/laki-laki, lalu simpan ke folder dlcpacks atau simpan dlc.rpf-nya saja. Aplikasi menampilkan baris dlclist.xml yang perlu ditambahkan; backup dlclist.xml asli dulu. Baris menu utama diperkecil sedikit supaya isi di bawahnya lebih jelas." to
             "• New Convert menu between RPF Editor and 3D Editor: turn ped .ydd, .ytd, .ymt, and .yft files into a dlc.rpf for the dlcpacks folder, following the Misaki dlc pattern already proven safe in game. Pick the ped files together, check the ped name and female/male choice, then save to the dlcpacks folder or save the dlc.rpf only. The app shows the dlclist.xml line to add; back up your original dlclist.xml first. The main menu row is slightly smaller so the content below is clearer.",
         "• Editor 3D: kaca mobil kini jernih tembus pandang sehingga interior terlihat, tidak lagi putih pekat seperti fk8 di versi sebelumnya. Ban dan pelek pengganti kini sebesar roda asli kendaraan (dari vehicles.meta dlc-nya), dinding ban bertekstur dan berhuruf, pelek lima jari-jari dengan cakram rem di belakangnya. Ada tombol Warna untuk mengganti kombinasi warna cat dari carvariations.meta dlc dan tombol Livery untuk mengganti varian livery sign dari .ytd, jadi warna dan livery bisa dilihat semua. Cat, kaca, dan pelek kini berkilau, menu penampil diperkecil lagi supaya model lebih jelas. Editor 3D masih tahap pengembangan, beberapa file mod mungkin belum tampil sempurna, dan tekstur bersama yang tidak ada di dlc mungkin tampil polos." to
@@ -2280,7 +2280,7 @@ class MainActivity : ComponentActivity() {
         themeColumn.addView(themeToggleButton,
             LinearLayout.LayoutParams(dp(54), dp(54)))
         themeColumn.addView(TrTextView(this).apply {
-            text = "0.8.8"
+            text = "0.9.3"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -2288,7 +2288,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(6), dp(4), dp(6), dp(4))
             isClickable = true
             isFocusable = true
-            contentDescription = "Versi 0.8.8 — lihat apa yang baru"
+            contentDescription = "Versi 0.9.3 — lihat apa yang baru"
             setOnClickListener { showWhatsNewDialog() }
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -3502,8 +3502,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun maybeShowWhatsNew() {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
-        if (prefs.getString("whats_new_seen_version", null) == "0.8.8") return
-        prefs.edit().putString("whats_new_seen_version", "0.8.8").apply()
+        if (prefs.getString("whats_new_seen_version", null) == "0.9.3") return
+        prefs.edit().putString("whats_new_seen_version", "0.9.3").apply()
         showWhatsNewDialog()
     }
 
@@ -3522,7 +3522,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(bodyText(
-                "• Ikon kubus di header kini memakai gambar kubus cyan ungu yang sama persis seperti logo aslinya, tidak lagi digambar ulang."
+                "• Editor 3D: livery kendaraan seperti Skyline kini tampil di bodi. Tekstur sign livery dari .ytd yang tidak dirujuk langsung shader bodi kini tetap dipakai pada bahan cat livery, dan tombol Livery kini benar-benar mengganti livery di bodi."
             ))
             addView(bodyText("⚠️ Selalu backup file RPF", bold = true))
             addView(bodyText(
@@ -3556,7 +3556,7 @@ class MainActivity : ComponentActivity() {
         }
         val scroll = ScrollView(this).apply { addView(content) }
         darkAlertBuilder()
-            .setTitle("✨ Apa yang baru di v0.8.8")
+            .setTitle("✨ Apa yang baru di v0.9.3")
             .setView(scroll)
             .setPositiveButton("TUTUP", null)
             .create().showDark()
@@ -9576,6 +9576,7 @@ class MainActivity : ComponentActivity() {
             readEntryFrom(nestedSource, e, staged)
         info.text = "Membuka penampil 3D: ${entry.displayPath}…"
         showProgress("Membaca ${entry.name}…")
+        if (::modelGlView.isInitialized) modelGlView.clearModel()
         worker.execute {
             try {
                 val yftBytes = readEntry(entry, stagedYft)
@@ -9924,7 +9925,7 @@ class MainActivity : ComponentActivity() {
                     modelStatus.text =
                         "Geser: putar • Cubit: zoom • " +
                         "${model.visibleParts} bagian • " +
-                        "${model.textures.size} tekstur .ytd terbaca" +
+                        "${model.ytdTextureCount} tekstur .ytd terbaca" +
                         if (model.missingTextures.isNotEmpty())
                             " • ${model.missingTextures.size} tekstur bersama polos"
                         else ""
