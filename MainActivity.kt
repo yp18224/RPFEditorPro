@@ -16,13 +16,22 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Outline
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.LinearGradient
+import android.graphics.RadialGradient
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextUtils
 import android.text.InputType
 import android.text.TextWatcher
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -30,6 +39,7 @@ import android.util.TypedValue
 import android.view.View
 import android.util.Xml
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -84,8 +94,8 @@ internal object Theme {
     // v0.7.62: warna aksen bebas pilihan pengguna
     // (bawaan ungu 124,58,237), tersimpan. Semua warna
     // ungu palet di bawah dipetakan dari warna ini.
-    var accent: Int = Color.rgb(124, 58, 237)
-    val defaultAccent: Int = Color.rgb(124, 58, 237)
+    var accent: Int = Color.rgb(0, 178, 198)
+    val defaultAccent: Int = Color.rgb(0, 178, 198)
 
     private fun blend(color: Int, other: Int, amount: Float): Int {
         fun ch(a: Int, b: Int) = (a + (b - a) * amount).toInt()
@@ -173,6 +183,19 @@ internal object Theme {
         Triple(74, 4, 78) to Triple(250, 232, 255),       // ikon ymt
         Triple(80, 7, 36) to Triple(255, 228, 230),       // ikon yft
         Triple(51, 65, 85) to Triple(226, 232, 240)       // ikon lain
+        ,
+        // v0.8.2: palet gelap teal contoh UI 1; pasangan terang
+        // sama seperti palet lama agar tema terang tidak berubah.
+        Triple(3, 26, 34) to Triple(245, 247, 250),
+        Triple(8, 42, 54) to Triple(255, 255, 255),
+        Triple(5, 32, 42) to Triple(241, 245, 249),
+        Triple(7, 38, 50) to Triple(248, 250, 252),
+        Triple(10, 52, 64) to Triple(237, 233, 255),
+        Triple(10, 48, 60) to Triple(226, 232, 240),
+        Triple(18, 90, 105) to Triple(203, 213, 225),
+        Triple(168, 196, 205) to Triple(71, 85, 105),
+        Triple(130, 165, 175) to Triple(100, 116, 139),
+        Triple(240, 253, 255) to Triple(240, 253, 255)
     )
 
     private fun rgb(t: Triple<Int, Int, Int>): Int =
@@ -189,7 +212,22 @@ internal object Theme {
             Triple(76, 29, 149) -> return accentVariant(4)
             Triple(42, 36, 64) -> return accentVariant(5)
         }
-        if (!light) return Color.rgb(r, g, b)
+        if (!light) {
+            // v0.8.2: warna gelap lama dipetakan ke teal gelap
+            // contoh UI 1 (modern gelap); tema terang tetap.
+            return when (Triple(r, g, b)) {
+                Triple(17, 19, 24) -> Color.rgb(3, 26, 34)
+                Triple(26, 30, 40) -> Color.rgb(8, 42, 54)
+                Triple(13, 15, 20) -> Color.rgb(5, 32, 42)
+                Triple(23, 27, 36) -> Color.rgb(7, 38, 50)
+                Triple(29, 33, 43) -> Color.rgb(10, 52, 64)
+                Triple(35, 39, 51) -> Color.rgb(10, 48, 60)
+                Triple(38, 44, 58) -> Color.rgb(18, 90, 105)
+                Triple(154, 163, 178) -> Color.rgb(168, 196, 205)
+                Triple(139, 148, 167) -> Color.rgb(130, 165, 175)
+                else -> Color.rgb(r, g, b)
+            }
+        }
         val hit = pairs.firstOrNull { it.first == Triple(r, g, b) }
         return if (hit != null) rgb(hit.second) else Color.rgb(r, g, b)
     }
@@ -214,7 +252,10 @@ internal object Theme {
         if (!toLight && color == Color.rgb(15, 23, 42)) return Color.WHITE
         for ((dark, lightC) in pairs) {
             if (toLight && color == rgb(dark)) return rgb(lightC)
-            if (!toLight && color == rgb(lightC)) return rgb(dark)
+            // Kembali ke gelap lewat c() agar dapat warna teal baru.
+            if (!toLight && color == rgb(lightC)) {
+                return c(dark.first, dark.second, dark.third)
+            }
         }
         return color
     }
@@ -259,6 +300,34 @@ internal object Lang {
         "📁 RPF Editor" to "📁 RPF Editor",
         "⬢ Editor 3D" to "⬢ 3D Editor",
         "🔄 Konversi" to "🔄 Convert",
+        "RPF Editor" to "RPF Editor",
+        "Konversi" to "Convert",
+        "Konversi DLC" to "DLC Convert",
+        "Editor 3D" to "3D Editor",
+        "Kelola & edit isi file RPF" to "Manage & edit RPF file contents",
+        "Konversi ped jadi dlc.rpf" to "Convert a ped into dlc.rpf",
+        "Lihat & edit model 3D" to "View & edit 3D models",
+        "Daftar File" to "File List",
+        "Kelola & edit isi\nfile RPF" to "Manage & edit\nRPF file contents",
+        "Konversi ped jadi\ndlc.rpf" to "Convert a ped into\ndlc.rpf",
+        "Lihat & edit\nmodel 3D" to "View & edit\n3D models",
+        "Penyimpanan" to "Storage",
+        "☰ Pilihan" to "☰ Options",
+        "🎚\nFilter" to "🎚\nFilter",
+        "⌕  Cari file…" to "⌕  Search files…",
+        "Bahasa aplikasi" to "App language",
+        "Lihat apa yang baru" to "See what's new",
+        "✨ Lihat apa yang baru" to "✨ See what's new",
+        "▣  Buka RPF" to "▣  Open RPF",
+        "＋ Tambah file" to "＋ Add file",
+        "📁 Buka RPF" to "📁 Open RPF",
+        "🔍 Cari file…" to "🔍 Search files…",
+        "• Ikon kubus dibuat sama seperti contoh modern gelap teal: rangka kubus tebal bercahaya dengan kubus besar di tengahnya. Tiga menu RPF Editor, Konversi DLC, dan Editor 3D diperkecil lagi dan keterangannya tampil penuh tidak terpotong, tombol aksi di bawah daftar file kini dua per baris agar tidak terpotong di tepi layar, jadi fokus tetap ke isi file. Tulisan Credit dan YouTube tetap bisa diklik, dan tema terang/gelap, background foto galeri, serta warna aksen bebas tetap ada." to
+            "• The cube icon now matches the modern dark teal example: a thick glowing cube frame with a large cube in the middle. The RPF Editor, Konversi DLC, and Editor 3D menus are smaller again with captions fully visible and never cut off, and the action buttons under the file list now sit two per row so nothing is cut off at the screen edge, keeping the focus on the file contents. The Credit and YouTube lines are still tappable, and light/dark theme, gallery photo background, and free accent color are still there.",
+        "• Tampilan utama dibuat jauh lebih mirip contoh modern gelap teal yang dipilih: judul RPF Editor Pro berwarna cyan-putih-cyan, latar teal bergelombang, tiga kartu menu besar berkaca, pencarian dan tombol Filter ringkas, kartu file seperti contoh, dan kartu Penyimpanan di atas tombol bawah. Baris bahasa dan Menu pilihan dipindah agar layar bersih; bahasa kini di dalam Menu pilihan. Tulisan Credit dan YouTube tetap bisa diklik, dan tema terang/gelap, background foto galeri, serta warna aksen bebas tetap ada. Pilihan warna aksen kini benar-benar mengubah warna utama tampilan: ikon kubus, judul, kartu menu terpilih, chip, dan tombol Buka RPF mengikuti warna aksen yang dipilih." to
+            "• The main screen now looks much closer to the chosen modern dark teal example: a cyan-white-cyan RPF Editor Pro title, a wavy teal background, three large glass menu cards, a compact search field and Filter button, example-style file cards, and a Storage card above the bottom buttons. The language row and Options were moved so the screen stays clean; language is now inside Options. The Credit and YouTube lines are still tappable, and light/dark theme, gallery photo background, and free accent color are still there. The accent color choice now really changes the main screen colors: the cube icon, title, selected menu card, chips, and Open RPF button follow the chosen accent color.",
+        "• Tampilan utama dibuat semirip mungkin dengan contoh modern gelap teal: ikon kubus teal seperti contoh, tiga kartu menu besar dengan ikon dan keterangan dua baris penuh (kartu tengah kini bertuliskan Konversi DLC), baris Daftar File bersih dengan chip jumlah file, kartu Penyimpanan ringkas seperti contoh, dan tombol Buka RPF teal-cyan. Tulisan Credit dan YouTube tetap bisa diklik, tombol Pilihan pindah ke bawah nomor versi, dan tema terang/gelap, background foto galeri, serta warna aksen bebas tetap ada. Pilihan warna aksen kini benar-benar mengubah warna utama tampilan: ikon kubus, judul, kartu menu terpilih, chip, dan tombol Buka RPF mengikuti warna aksen yang dipilih." to
+            "• The main screen now matches the modern dark teal example as closely as possible: a teal cube icon like the example, three large menu cards with icons and full two-line captions (the middle card now reads Konversi DLC), a clean File List row with a file-count chip, a compact Storage card like the example, and a teal-cyan Open RPF button. The Credit and YouTube lines are still tappable, the Options button moved under the version number, and light/dark theme, gallery photo background, and free accent color are still there. The accent color choice now really changes the main screen colors: the cube icon, title, selected menu card, chips, and Open RPF button follow the chosen accent color.",
         "🔄 Konversi Ped jadi dlc.rpf" to "🔄 Convert Ped to dlc.rpf",
         "Ubah file ped .ydd, .ytd, .ymt, dan .yft menjadi dlc.rpf untuk folder dlcpacks, seperti dlc Misaki yang sudah terbukti aman di game. Pilih file ped-nya, periksa nama ped, lalu simpan ke folder dlcpacks. Sesudah itu tambahkan baris dlclist.xml yang ditampilkan aplikasi dan backup dlclist.xml aslimu dulu." to
             "Turn ped .ydd, .ytd, .ymt, and .yft files into a dlc.rpf for the dlcpacks folder, like the Misaki dlc already proven safe in game. Pick the ped files, check the ped name, then save into the dlcpacks folder. Afterwards add the dlclist.xml line the app shows, and back up your original dlclist.xml first.",
@@ -335,10 +404,14 @@ internal object Lang {
             "Edit mode: tap the text to edit / copy, pinch with two fingers to zoom",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.8.1" to "Version 0.8.1",
-        "Versi 0.8.1 — lihat apa yang baru" to
-            "Version 0.8.1 — see what's new",
-        "✨ Apa yang baru di v0.8.1" to "✨ What's new in v0.8.1",
+        "Versi 0.8.8" to "Version 0.8.8",
+        "Versi 0.8.8 — lihat apa yang baru" to
+            "Version 0.8.8 — see what's new",
+        "✨ Apa yang baru di v0.8.8" to "✨ What's new in v0.8.8",
+        "☰ Menu aksi file" to "☰ File actions menu",
+        "Menu aksi file" to "File actions menu",
+        "• Ikon kubus di header kini memakai gambar kubus cyan ungu yang sama persis seperti logo aslinya, tidak lagi digambar ulang." to
+            "• The cube icon in the header now uses the exact same cyan and purple cube image as the original logo, no longer redrawn.",
         "• Menu Konversi baru di antara RPF Editor dan Editor 3D: ubah file ped .ydd, .ytd, .ymt, dan .yft menjadi dlc.rpf untuk folder dlcpacks, mengikuti pola dlc Misaki yang sudah terbukti aman di game. Pilih file ped-nya sekaligus, periksa nama ped dan pilihan perempuan/laki-laki, lalu simpan ke folder dlcpacks atau simpan dlc.rpf-nya saja. Aplikasi menampilkan baris dlclist.xml yang perlu ditambahkan; backup dlclist.xml asli dulu. Baris menu utama diperkecil sedikit supaya isi di bawahnya lebih jelas." to
             "• New Convert menu between RPF Editor and 3D Editor: turn ped .ydd, .ytd, .ymt, and .yft files into a dlc.rpf for the dlcpacks folder, following the Misaki dlc pattern already proven safe in game. Pick the ped files together, check the ped name and female/male choice, then save to the dlcpacks folder or save the dlc.rpf only. The app shows the dlclist.xml line to add; back up your original dlclist.xml first. The main menu row is slightly smaller so the content below is clearer.",
         "• Editor 3D: kaca mobil kini jernih tembus pandang sehingga interior terlihat, tidak lagi putih pekat seperti fk8 di versi sebelumnya. Ban dan pelek pengganti kini sebesar roda asli kendaraan (dari vehicles.meta dlc-nya), dinding ban bertekstur dan berhuruf, pelek lima jari-jari dengan cakram rem di belakangnya. Ada tombol Warna untuk mengganti kombinasi warna cat dari carvariations.meta dlc dan tombol Livery untuk mengganti varian livery sign dari .ytd, jadi warna dan livery bisa dilihat semua. Cat, kaca, dan pelek kini berkilau, menu penampil diperkecil lagi supaya model lebih jelas. Editor 3D masih tahap pengembangan, beberapa file mod mungkin belum tampil sempurna, dan tekstur bersama yang tidak ada di dlc mungkin tampil polos." to
@@ -408,14 +481,13 @@ internal object Lang {
         "Foto background dihapus." to "Background photo removed.",
         "Gagal memasang foto background" to "Failed to apply background photo",
         "Warna aksen aplikasi" to "App accent color",
-        "Warna ungu bawaan bisa diganti bebas. Geser merah, hijau, biru lalu terapkan, atau pilih warna cepat di bawah." to
+        "Warna aksen bawaan teal bisa diganti bebas. Geser merah, hijau, biru lalu terapkan, atau pilih warna cepat di bawah." to
             "The default purple can be changed freely. Slide red, green, blue then apply, or pick a quick color below.",
         "Merah" to "Red",
         "Hijau" to "Green",
         "Biru" to "Blue",
         "Contoh tombol aksen" to "Accent button preview",
         "Terapkan warna aksen" to "Apply accent color",
-        "Kembalikan warna ungu bawaan" to "Restore default purple",
         "Warna aksen diganti." to "Accent color changed.",
         "Ungu" to "Purple",
         "Biru tua" to "Blue",
@@ -1604,9 +1676,18 @@ class MainActivity : ComponentActivity() {
     private lateinit var modelGlView: ModelGlView
     // v0.7.91 permintaan Yudha: menu Editor 3D dipisah dari
     // menu RPF Editor, masing-masing fokus sendiri.
-    private lateinit var rpfModeButton: TextView
-    private lateinit var convertModeButton: TextView
-    private lateinit var editor3dModeButton: TextView
+    private lateinit var rpfModeButton: LinearLayout
+    private lateinit var convertModeButton: LinearLayout
+    private lateinit var editor3dModeButton: LinearLayout
+    private lateinit var fileCountChip: TextView
+    private lateinit var breadcrumbScroll: HorizontalScrollView
+    private lateinit var headerTitle: TextView
+    private lateinit var storageCard: LinearLayout
+    private lateinit var storageText: TextView
+    private lateinit var storageBar: ProgressBar
+    private lateinit var headerLogo: ImageView
+    private lateinit var optionsButton: TextView
+    private var mainMode: Int = 0
     // v0.8.0 permintaan Yudha: menu Konversi ped jadi
     // dlc.rpf di antara RPF Editor dan Editor 3D, sesudah
     // dlc Misaki buatan tangan terbukti aman di game.
@@ -2077,7 +2158,7 @@ class MainActivity : ComponentActivity() {
         // terlihat di bawah. Semua view programmatic, tanpa library baru.
         val main = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(10))
+            setPadding(dp(16), dp(12), dp(16), dp(10))
             setBackgroundColor(Theme.c(17, 19, 24))
         }
         mainContainer = main
@@ -2089,20 +2170,32 @@ class MainActivity : ComponentActivity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        val title = TrTextView(this).apply {
-            text = "RPF Editor Pro"
-            textSize = 20f
+        // v0.8.6: header persis contoh UI 1 — logo besar
+        // membulat, judul cyan-putih-cyan, Credit dan YouTube
+        // tetap bergaris bawah dan bisa diklik (permintaan
+        // Yudha), tombol tema lingkaran di kanan atas, nomor
+        // versi kecil di bawahnya. Baris nama arsip, bahasa,
+        // dan Menu pilihan tidak lagi memenuhi layar utama:
+        // nama arsip tampil di kartu Penyimpanan, bahasa di
+        // dalam Menu pilihan, tombol Menu pilihan di samping
+        // judul Daftar File.
+        val title = TextView(this).apply {
+            textSize = 29f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Theme.text())
-            // Tanpa maxLines/ellipsize: judul tidak boleh terpotong;
-            // bila font sistem sangat besar ia membungkus ke baris baru.
+            includeFontPadding = false
+            maxLines = 1
+            setAutoSizeTextTypeUniformWithConfiguration(
+                18, 29, 1, TypedValue.COMPLEX_UNIT_SP
+            )
+            contentDescription = "RPF Editor Pro"
         }
+        headerTitle = title
         val credit = TrTextView(this).apply {
             text = "Credit by : Yudha Pratama"
-            textSize = 12f
-            setTextColor(Theme.c(167, 139, 250))
+            textSize = 13f
+            setTextColor(Color.rgb(168, 216, 226))
             paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
-            setPadding(0, dp(1), 0, dp(1))
+            setPadding(0, dp(5), 0, dp(1))
             isClickable = true
             isFocusable = true
             contentDescription = "Credit by : Yudha Pratama — buka Facebook"
@@ -2112,8 +2205,8 @@ class MainActivity : ComponentActivity() {
         }
         val youtube = TrTextView(this).apply {
             text = "YouTube : RPF Editor Pro"
-            textSize = 12f
-            setTextColor(Theme.c(248, 113, 113))
+            textSize = 12.5f
+            setTextColor(Color.rgb(248, 130, 130))
             paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
             setPadding(0, 0, 0, dp(1))
             isClickable = true
@@ -2123,137 +2216,106 @@ class MainActivity : ComponentActivity() {
                 openLink("https://www.youtube.com/@RPFEditorPro")
             }
         }
-        // Baris paling atas (v0.7.54): logo kubus di kiri
-        // tulisan RPF Editor Pro, judul + kredit di tengah
-        // (boleh membungkus, tidak terpotong), tombol tema
-        // simbol saja di pojok kanan atas (permintaan Yudha:
-        // bulan saat mode malam, matahari saat mode terang;
-        // keterangan tetap ada di contentDescription).
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        // v0.7.55: gambar foto profil YouTube asli persis
-        // (res/drawable-nodpi/logo_header.jpg), bukan gambar ulang.
-        topRow.addView(ImageView(this).apply {
+        // v0.8.8 permintaan Yudha: ikon kubus header memakai
+        // gambar aslinya persis (logo_header), bukan gambar ulang.
+        headerLogo = ImageView(this).apply {
             setImageResource(R.drawable.logo_header)
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = roundedBg(Color.rgb(15, 23, 42), 12)
+            elevation = dp(6).toFloat()
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(
+                        0, 0, view.width, view.height, dp(18).toFloat()
+                    )
+                }
+            }
             clipToOutline = true
             contentDescription = "Logo RPF Editor Pro"
-        }, LinearLayout.LayoutParams(dp(46), dp(46)).apply {
-            marginEnd = dp(10)
+        }
+        topRow.addView(headerLogo, LinearLayout.LayoutParams(dp(76), dp(76)).apply {
+            marginEnd = dp(13)
         })
         val titleColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
         titleColumn.addView(title, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         titleColumn.addView(credit, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         titleColumn.addView(youtube, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         topRow.addView(titleColumn, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
-        // Pojok kanan atas: tombol tema simbol saja
-        // (v0.7.54, permintaan Yudha); tetap besar dan jelas
-        // ditekan, keterangan di contentDescription.
+        val themeColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
         themeToggleButton = makeButton(
             if (Theme.light) "☀" else "☾",
             accent = false
         ) {
             setThemeLight(!Theme.light)
         }.apply {
-            textSize = 20f
-            minWidth = dp(48)
-            minimumHeight = dp(48)
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            textSize = 23f
+            minWidth = dp(54)
+            minimumHeight = dp(54)
+            setPadding(0, 0, 0, 0)
             contentDescription = if (Theme.light)
                 "Mode terang aktif, ketuk untuk tema gelap"
             else
                 "Mode malam aktif, ketuk untuk tema terang"
+            background = glassBg(false, 999)
         }
-        topRow.addView(themeToggleButton, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { marginStart = dp(8) })
-        header.addView(topRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-        // Baris nama arsip (fleksibel, boleh ellipsize) + chip versi.
-        val metaRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(2), 0, 0)
-        }
-        fileName = TrTextView(this).apply {
-            text = "Belum ada file RPF dipilih"
-            textSize = 13f
-            setTextColor(Theme.c(154, 163, 178))
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        metaRow.addView(fileName, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ))
-        metaRow.addView(TrTextView(this).apply {
-            text = "0.8.1"
-            textSize = 12f
+        themeColumn.addView(themeToggleButton,
+            LinearLayout.LayoutParams(dp(54), dp(54)))
+        themeColumn.addView(TrTextView(this).apply {
+            text = "0.8.8"
+            textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Theme.c(196, 181, 253))
-            background = roundedBg(Theme.c(29, 33, 43), 999)
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            // v0.7.84 permintaan Yudha: nomor versi bisa ditekan
-            // untuk melihat lagi pop up apa yang baru.
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(140, 210, 220))
+            setPadding(dp(6), dp(4), dp(6), dp(4))
             isClickable = true
             isFocusable = true
-            contentDescription = "Versi 0.8.1 — lihat apa yang baru"
+            contentDescription = "Versi 0.8.8 — lihat apa yang baru"
             setOnClickListener { showWhatsNewDialog() }
         }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { marginStart = dp(8) })
-        header.addView(metaRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        // Tombol Menu pilihan: bahasa, auto rebuild, dan saklar
-        // konversi dipindah ke dialog pengaturan agar layar awal
-        // fokus ke daftar isi file (v0.7.12).
-        val menuRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            setPadding(0, dp(4), 0, 0)
-        }
-        // Bahasa tetap di layar awal; saklar lain di Menu pilihan.
-        menuRow.addView(TrTextView(this).apply {
-            text = "Bahasa/Language"
-            textSize = 11f
-            setTextColor(Theme.c(139, 148, 167))
-            setPadding(0, 0, dp(6), 0)
-        })
-        langIdChip = makeLangChip("ID", "Bahasa Indonesia") { setLanguage(false) }
-        langEnChip = makeLangChip("EN", "English") { setLanguage(true) }
-        menuRow.addView(langIdChip)
-        menuRow.addView(langEnChip, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { marginStart = dp(6) })
-        menuRow.addView(makeButton("☰ Menu pilihan", accent = false) {
+        optionsButton = makeButton("☰ Pilihan", accent = false) {
             showOptionsDialog()
         }.apply {
-            // Label harus terbaca penuh, tidak terpotong "Menu pili…".
-            textSize = 13f
-            maxLines = 2
+            textSize = 10.5f
+            maxLines = 1
             ellipsize = null
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-        }, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            minimumHeight = dp(30)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            background = glassBg(false, 999)
+            setTextColor(Theme.accentVariant(1))
+            contentDescription = "☰ Menu pilihan"
+        }
+        themeColumn.addView(optionsButton, LinearLayout.LayoutParams(dp(68), dp(30)))
+        topRow.addView(themeColumn, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
-        refreshLangChips()
-        header.addView(menuRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        header.addView(topRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
         ))
+        applyTitleColors()
         main.addView(header)
 
         // v0.7.91: menu terpisah di atas. RPF Editor fokus
@@ -2263,34 +2325,81 @@ class MainActivity : ComponentActivity() {
         // diperkecil sedikit supaya isi di bawahnya jelas.
         val modeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(6), 0, dp(2))
+            setPadding(0, dp(8), 0, dp(0))
         }
-        rpfModeButton = makeButton("📁 RPF Editor", accent = true) {
-            setMainMode(0)
-        }.apply {
-            textSize = 12.5f; maxLines = 2; ellipsize = null
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+        // v0.8.6 UI contoh 1 (modern gelap teal, pilihan Yudha):
+        // tiga kartu menu sama besar, ikon di kotak warna, nama,
+        // dan keterangan singkat; label tetap terbaca penuh.
+        fun modeCard(
+            glyph: String, iconColors: IntArray, title: String,
+            subtitle: String, mode: Int
+        ): LinearLayout {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(5), dp(7), dp(5), dp(6))
+                isClickable = true
+                isFocusable = true
+                contentDescription = title
+                background = glassBg(mode == 0, 22)
+                elevation = dp(4).toFloat()
+                setOnClickListener { setMainMode(mode) }
+            }
+            card.addView(ImageView(this).apply {
+                setImageBitmap(modeIconBitmap(mode))
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                background = gradientBg(iconColors, 17)
+                contentDescription = title
+            }, LinearLayout.LayoutParams(dp(38), dp(38)))
+            card.addView(TrTextView(this).apply {
+                text = title
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = null
+                setAutoSizeTextTypeUniformWithConfiguration(
+                    11, 14, 1, TypedValue.COMPLEX_UNIT_SP
+                )
+                setTextColor(Theme.text())
+                setPadding(0, dp(5), 0, 0)
+            })
+            card.addView(TrTextView(this).apply {
+                text = subtitle
+                textSize = 10.5f
+                gravity = Gravity.CENTER
+                maxLines = 2
+                ellipsize = null
+                setLineSpacing(0f, 1.12f)
+                setTextColor(Theme.c(154, 163, 178))
+                setPadding(0, dp(3), 0, 0)
+            })
+            return card
         }
-        convertModeButton = makeButton("🔄 Konversi", accent = false) {
-            setMainMode(1)
-        }.apply {
-            textSize = 12.5f; maxLines = 2; ellipsize = null
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-        }
-        editor3dModeButton = makeButton("⬢ Editor 3D", accent = false) {
-            setMainMode(2)
-        }.apply {
-            textSize = 12.5f; maxLines = 2; ellipsize = null
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-        }
+        rpfModeButton = modeCard(
+            "▤",
+            intArrayOf(Color.rgb(6, 70, 86), Color.rgb(4, 48, 62)),
+            "RPF Editor", "Kelola & edit isi\nfile RPF", 0
+        )
+        convertModeButton = modeCard(
+            "⇄",
+            intArrayOf(Color.rgb(0, 160, 165), Color.rgb(0, 120, 125)),
+            "Konversi DLC", "Konversi ped jadi\ndlc.rpf", 1
+        )
+        editor3dModeButton = modeCard(
+            "⬡",
+            intArrayOf(Color.rgb(99, 102, 241), Color.rgb(67, 56, 202)),
+            "Editor 3D", "Lihat & edit\nmodel 3D", 2
+        )
         modeRow.addView(rpfModeButton, LinearLayout.LayoutParams(
-            0, dp(46), 1f
-        ).apply { marginEnd = dp(6) })
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { marginEnd = dp(10) })
         modeRow.addView(convertModeButton, LinearLayout.LayoutParams(
-            0, dp(46), 1f
-        ).apply { marginEnd = dp(6) })
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { marginEnd = dp(10) })
         modeRow.addView(editor3dModeButton, LinearLayout.LayoutParams(
-            0, dp(46), 1f
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         main.addView(modeRow)
 
@@ -2305,7 +2414,7 @@ class MainActivity : ComponentActivity() {
                     else View.VISIBLE
             }
         }.apply {
-            text = "Pilih arsip RPF7 untuk mulai."
+            text = ""
             textSize = 12.5f
             maxLines = 3
             ellipsize = TextUtils.TruncateAt.END
@@ -2321,23 +2430,25 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(3), 0, dp(5))
         }
-        val breadcrumbScroll = HorizontalScrollView(this).apply {
+        breadcrumbScroll = HorizontalScrollView(this).apply {
+            visibility = View.GONE
             isHorizontalScrollBarEnabled = false
             addView(breadcrumbContainer)
         }
         main.addView(breadcrumbScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         rpfOnlyViews.add(breadcrumbScroll)
 
-        // Pencarian file di folder aktif.
+        // Pencarian file di folder aktif: lebar penuh seperti
+        // contoh, tombol Filter kotak kecil berlabel di kanan.
         searchInput = TrEditText(this).apply {
-            hint = Lang.tr("Cari file…")
+            hint = Lang.tr("🔍 Cari file…")
             setSingleLine(true)
-            textSize = 14f
+            textSize = 15f
             setTextColor(Theme.text())
             setHintTextColor(Theme.c(139, 148, 167))
-            background = roundedBg(Theme.c(26, 30, 40), 14, Theme.c(38, 44, 58))
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            minHeight = dp(46)
+            background = glassBg(false, 18)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            minHeight = dp(50)
             contentDescription = "Cari file di folder ini"
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -2350,37 +2461,70 @@ class MainActivity : ComponentActivity() {
                 }
             })
         }
-        // Pencarian nama file tetap ada; pilihan jenis file ringkas
-        // di sampingnya dan berjalan bersamaan dengan pencarian.
-        filterButton = makeButton("Filter: Semua jenis ▾", accent = false) {
+        filterButton = makeButton("🎚\nFilter", accent = false) {
             showClothingFilterDialog()
         }.apply {
-            // Label harus terbaca penuh, tidak terpotong
-            // "Filter: Semua j…": boleh dua baris.
-            textSize = 12.5f
+            textSize = 11.5f
             maxLines = 2
             ellipsize = null
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setLineSpacing(0f, 1.05f)
+            setPadding(dp(4), dp(6), dp(4), dp(6))
+            minimumHeight = dp(50)
+            background = glassBg(false, 18)
+            setTextColor(Theme.accentVariant(1))
             contentDescription = "Filter jenis file"
         }
         val searchRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, 0)
         }
         searchRow.addView(searchInput, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f
-        ).apply { marginEnd = dp(8) })
+            0, dp(50), 1f
+        ).apply { marginEnd = dp(10) })
         searchRow.addView(filterButton, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f
+            dp(62), dp(50)
         ))
         main.addView(searchRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(8) })
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(6) })
         rpfOnlyViews.add(searchRow)
         refreshFilterButton()
 
+        // Judul daftar file + tombol Menu pilihan ringkas +
+        // chip jumlah file, seperti contoh UI 1.
+        val listHeading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(7), 0, dp(6))
+        }
+        listHeading.addView(TrTextView(this).apply {
+            text = "Daftar File"
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+        }, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        fileCountChip = TrTextView(this).apply {
+            text = "📁 0 file"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(0, 200, 215))
+            background = glassBg(false, 999)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            contentDescription = "Jumlah file yang tampil"
+        }
+        listHeading.addView(fileCountChip)
+        main.addView(listHeading)
+        rpfOnlyViews.add(listHeading)
+
         // Daftar file (scroll) di tengah.
-        entriesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        entriesContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
         val entriesScroll = ScrollView(this).apply {
             isFillViewport = true
             addView(entriesContainer)
@@ -2391,29 +2535,110 @@ class MainActivity : ComponentActivity() {
         rpfOnlyViews.add(entriesScroll)
 
         // Aksi sekunder sebagai chip menyamping, hanya bila relevan.
+        // v0.8.6: tombol aksi dua per baris agar tidak ada
+        // yang terpotong di tepi layar.
         actionContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, dp(2))
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(6), 0, dp(2))
         }
-        val actionScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(actionContainer)
-        }
-        main.addView(actionScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val actionScroll = actionContainer
+        main.addView(actionScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         rpfOnlyViews.add(actionScroll)
 
-        // Dua tombol utama di bawah.
+        // Kartu Penyimpanan seperti contoh UI 1: nama arsip
+        // yang dibuka, total ukuran file yang tampil, dan
+        // batang ukurannya.
+        storageCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = glassBg(false, 18)
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+        }
+        storageCard.addView(TextView(this).apply {
+            text = "🗄"
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(0, 200, 215))
+            background = roundedBg(
+                Color.argb(70, 0, 170, 190), 999
+            )
+            contentDescription = "Penyimpanan"
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+            marginEnd = dp(11)
+        })
+        val storageTexts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        storageTexts.addView(TrTextView(this).apply {
+            text = "Penyimpanan"
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+        })
+        fileName = TrTextView(this).apply {
+            text = "Belum ada file RPF dipilih"
+            visibility = View.GONE
+            textSize = 12f
+            setTextColor(Theme.c(154, 163, 178))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        storageTexts.addView(fileName)
+        storageText = TrTextView(this).apply {
+            text = "0 B dari 0 file"
+            textSize = 12f
+            setTextColor(Theme.c(154, 163, 178))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        storageTexts.addView(storageText)
+        storageCard.addView(storageTexts, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        storageBar = ProgressBar(
+            this, null, android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = 100
+            progress = 0
+            contentDescription = "Penyimpanan"
+        }
+        storageCard.addView(storageBar, LinearLayout.LayoutParams(
+            dp(118), dp(8)
+        ).apply { marginStart = dp(12) })
+        // v0.8.6 permintaan Yudha: tampilan Penyimpanan
+        // bawah dihapus agar layar bersih fokus daftar isi.
+        // storageCard tetap dibuat terpisah hanya untuk
+        // menampung keadaan nama arsip (fileName).
+
+        // Dua tombol utama di bawah, seperti contoh UI 1.
         val mainButtons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(10), 0, 0)
         }
-        openButton = makeButton("Buka RPF", accent = false) {
+        openButton = makeButton("📁 Buka RPF", accent = true) {
             if (!blockedByAutoRebuild()) openFile.launch(arrayOf("*/*"))
+        }.apply {
+            textSize = 17f
+            background = primaryGradientBg()
+            setTextColor(Color.WHITE)
         }
-        addButton = makeButton("＋ Tambah file", accent = true) { launchAddFiles(rename = false) }
-        mainButtons.addView(openButton, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginEnd = dp(8) })
-        mainButtons.addView(addButton, LinearLayout.LayoutParams(0, dp(54), 1.4f))
+        addButton = makeButton("＋ Tambah file", accent = false) {
+            launchAddFiles(rename = false)
+        }.apply {
+            textSize = 16f
+            background = glassBg(false, 20)
+            setTextColor(Color.rgb(0, 200, 215))
+        }
+        mainButtons.addView(openButton, LinearLayout.LayoutParams(
+            0, dp(56), 1f
+        ).apply { marginEnd = dp(12) })
+        mainButtons.addView(addButton, LinearLayout.LayoutParams(
+            0, dp(56), 1f
+        ))
         main.addView(mainButtons)
         rpfOnlyViews.add(mainButtons)
 
@@ -2445,7 +2670,7 @@ class MainActivity : ComponentActivity() {
             if (!blockedByAutoRebuild()) openFile.launch(arrayOf("*/*"))
         }.apply {
             textSize = 13.5f; maxLines = 2; ellipsize = null
-            minimumHeight = dp(56); setPadding(dp(8), dp(8), dp(8), dp(8))
+            minimumHeight = dp(56); setPadding(dp(6), dp(6), dp(6), dp(6))
         },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         editor3dContainer.addView(editor3dButtons)
@@ -2496,7 +2721,7 @@ class MainActivity : ComponentActivity() {
             chooseConvertFiles.launch(arrayOf("*/*"))
         }.apply {
             textSize = 13.5f; maxLines = 2; ellipsize = null
-            minimumHeight = dp(52); setPadding(dp(8), dp(8), dp(8), dp(8))
+            minimumHeight = dp(52); setPadding(dp(6), dp(6), dp(6), dp(6))
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2538,14 +2763,14 @@ class MainActivity : ComponentActivity() {
             refreshConvertGenderChips()
         }.apply {
             textSize = 13f; maxLines = 2; ellipsize = null
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding(dp(6), dp(6), dp(6), dp(6))
         }
         convertMaleChip = makeButton("👨 Ped laki-laki", accent = false) {
             convertFemale = false
             refreshConvertGenderChips()
         }.apply {
             textSize = 13f; maxLines = 2; ellipsize = null
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding(dp(6), dp(6), dp(6), dp(6))
         }
         convertGenderRow.addView(convertFemaleChip,
             LinearLayout.LayoutParams(0, dp(48), 1f)
@@ -2561,7 +2786,7 @@ class MainActivity : ComponentActivity() {
             }
         }.apply {
             textSize = 13.5f; maxLines = 2; ellipsize = null
-            minimumHeight = dp(52); setPadding(dp(8), dp(8), dp(8), dp(8))
+            minimumHeight = dp(52); setPadding(dp(6), dp(6), dp(6), dp(6))
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2572,7 +2797,7 @@ class MainActivity : ComponentActivity() {
             if (convertReadyOrToast()) saveConvertDlc.launch("dlc.rpf")
         }.apply {
             textSize = 13.5f; maxLines = 2; ellipsize = null
-            minimumHeight = dp(52); setPadding(dp(8), dp(8), dp(8), dp(8))
+            minimumHeight = dp(52); setPadding(dp(6), dp(6), dp(6), dp(6))
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -3176,8 +3401,8 @@ class MainActivity : ComponentActivity() {
         // navigation bar supaya judul tidak tertutup jam di atas layar.
         root.setOnApplyWindowInsetsListener { _, insets ->
             main.setPadding(
-                dp(16), dp(16) + insets.systemWindowInsetTop,
-                dp(16), dp(12) + insets.systemWindowInsetBottom
+                dp(18), dp(14) + insets.systemWindowInsetTop,
+                dp(18), dp(12) + insets.systemWindowInsetBottom
             )
             editorContainer.setPadding(
                 dp(16), dp(16) + insets.systemWindowInsetTop,
@@ -3277,8 +3502,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun maybeShowWhatsNew() {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
-        if (prefs.getString("whats_new_seen_version", null) == "0.8.1") return
-        prefs.edit().putString("whats_new_seen_version", "0.8.1").apply()
+        if (prefs.getString("whats_new_seen_version", null) == "0.8.8") return
+        prefs.edit().putString("whats_new_seen_version", "0.8.8").apply()
         showWhatsNewDialog()
     }
 
@@ -3297,34 +3522,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(bodyText(
-                "• Perbaikan dlclist.xml yang tidak bisa dibuka di sebagian data game (misalnya data fuzzy): file XML biasa yang masih membawa tanda enkripsi lama kini dikenali dari isinya dan bisa dibuka/diedit, termasuk yang tersimpan tanpa kompresi atau terkompresi zlib. Bila dlclist.xml memang terenkripsi sungguhan, tetap perlu replace dengan dlclist.xml yang sudah diedit dan tidak terenkripsi, atau impor kunci AES dari instalasi sendiri lewat Menu pilihan."
-            ))
-            addView(bodyText(
-                "• Menu Konversi baru di antara RPF Editor dan Editor 3D: ubah file ped .ydd, .ytd, .ymt, dan .yft menjadi dlc.rpf untuk folder dlcpacks, mengikuti pola dlc Misaki yang sudah terbukti aman di game. Pilih file ped-nya sekaligus, periksa nama ped dan pilihan perempuan/laki-laki, lalu simpan ke folder dlcpacks atau simpan dlc.rpf-nya saja. Aplikasi menampilkan baris dlclist.xml yang perlu ditambahkan; backup dlclist.xml asli dulu. Baris menu utama diperkecil sedikit supaya isi di bawahnya lebih jelas."
-            ))
-            addView(bodyText(
-                "• Editor 3D ped: kini ada tombol pilihan baju/model seperti tombol Warna dan Livery pada kendaraan. Tombol Baju mengganti varian model tiap komponen ped (rambut, atasan, bawahan, sepatu, jaket, dan lain-lain) dan tombol Warna mengganti varian warna tekstur bajunya dari isi .ytd, jadi semua pilihan baju dan warnanya bisa dilihat di preview 3D."
-            ))
-            addView(bodyText(
-                "• Editor 3D: ban dan velg pengganti kini mengikuti isi .ytd mod-nya. Tekstur ban dipakai untuk tapak dan dinding ban (termasuk ban berbentuk strip seperti dyfurai), tekstur velg dari .ytd dipakai pada jari-jari dan bibir velg, jumlah jari-jari dan warna velg dibaca dari gambar velg di .ytd bila terbaca, cakram rem tampil berlubang sesuai teksturnya, dan kaliper rem dari .ytd ikut ditampilkan. Semua tekstur dari semua .ytd di dlc tetap dimuat dan digambarkan di preview 3D. Editor 3D masih tahap pengembangan, beberapa file mod mungkin belum tampil sempurna, bentuk 3D roda asli memang tidak ada di file .yft mobil (di game roda dipasang terpisah) jadi rodanya pengganti bertekstur .ytd, dan tekstur bersama yang tidak ada di dlc mungkin tampil polos."
-            ))
-            addView(bodyText(
-                "• Pop up apa yang baru ini: muncul sekali saat pertama membuka versi terbaru, dan bisa dilihat lagi dengan menekan nomor versi di tampilan utama."
-            ))
-            addView(bodyText(
-                "• Background aplikasi bisa dipilih dari foto galeri, dan warna aksen bisa diubah bebas. Atur di Menu pilihan."
-            ))
-            addView(bodyText(
-                "• Penyempurnaan prop helm: mod helm PC native seperti Shark kini terdeteksi otomatis dan dipasang apa adanya tanpa konversi .ydd, karena terbukti tampil dan tidak crash apa adanya; tekstur .ytd tetap mengikuti pilihan konversinya. Mod helm karakter MP seperti Nexx tetap disesuaikan otomatis mengikuti slot topi karakter utama (Franklin, Michael, Trevor) saat konversi .ytd dan .ydd ON. Lapisan kaca helm tertentu mungkin masih tampil hitam dan berkedip; penyempurnaannya masih berlanjut."
-            ))
-            addView(bodyText(
-                "• Varian warna tekstur tambahan yang namanya ambigu kini ditambahkan ke folder yang dibuka, tidak lagi dilewati."
-            ))
-            addView(bodyText(
-                "• Konversi .ytd dan .ydd OFF: file apa pun kini dipasang apa adanya dan tetap di-replace, tidak dilewati karena nama sama di beberapa folder atau pemeriksaan format. Nama yang sama di beberapa tempat di-replace di semua tempat itu sekaligus."
-            ))
-            addView(bodyText(
-                "• Perbaikan file yang dilewati: mod pakaian dengan tekstur tertanam besar (seperti uppr_009) kini berhasil dikonversi, dan mod helm ringkas satu bahan seperti p_head_014 terdeteksi otomatis dipasang apa adanya tanpa konversi .ydd agar tidak terlewati dan replace berhasil; tekstur .ytd tetap mengikuti pilihan konversinya."
+                "• Ikon kubus di header kini memakai gambar kubus cyan ungu yang sama persis seperti logo aslinya, tidak lagi digambar ulang."
             ))
             addView(bodyText("⚠️ Selalu backup file RPF", bold = true))
             addView(bodyText(
@@ -3358,7 +3556,7 @@ class MainActivity : ComponentActivity() {
         }
         val scroll = ScrollView(this).apply { addView(content) }
         darkAlertBuilder()
-            .setTitle("✨ Apa yang baru di v0.8.1")
+            .setTitle("✨ Apa yang baru di v0.8.8")
             .setView(scroll)
             .setPositiveButton("TUTUP", null)
             .create().showDark()
@@ -3440,6 +3638,375 @@ class MainActivity : ComponentActivity() {
             if (strokeColor != null) setStroke(dp(1), strokeColor)
         }
 
+
+
+    /** Latar gradien sudut membulat (contoh UI 1). */
+    private fun gradientBg(
+        colors: IntArray, radiusDp: Int, strokeColor: Int? = null
+    ): GradientDrawable = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR, colors
+    ).apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(radiusDp).toFloat()
+        if (strokeColor != null) setStroke(dp(1), strokeColor)
+    }
+
+
+    /** Ikon kubus sama seperti contoh UI 1 (permintaan
+     *  Yudha v0.8.6): rangka kubus isometrik tebal bercahaya
+     *  (enam bidang pita mengelilingi rongga gelap) dengan
+     *  kubus besar di tengahnya — muka atas terang, muka
+     *  kiri sedang, muka kanan gelap — di kotak membulat
+     *  gelap. Warna mengikuti aksen yang dipilih. */
+    private fun cubeIconBitmap(): Bitmap {
+        val size = 288
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val accent = Theme.accentVariant(1)
+        fun shade(f: Float, alpha: Int = 255): Int {
+            fun ch(v: Int) = (v * f).toInt().coerceIn(0, 255)
+            return Color.argb(alpha, ch(Color.red(accent)),
+                ch(Color.green(accent)), ch(Color.blue(accent)))
+        }
+        fun mixWhite(f: Float, alpha: Int = 255): Int {
+            fun ch(v: Int) = (v + (255 - v) * f).toInt().coerceIn(0, 255)
+            return Color.argb(alpha, ch(Color.red(accent)),
+                ch(Color.green(accent)), ch(Color.blue(accent)))
+        }
+        fun col(f: Float): Int =
+            if (f > 1f) mixWhite((f - 1f) * 0.6f) else shade(f)
+        // Kotak membulat gelap seperti contoh.
+        paint.shader = LinearGradient(
+            0f, 0f, size.toFloat(), size.toFloat(),
+            intArrayOf(Color.rgb(8, 62, 76), Color.rgb(2, 24, 36)),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(RectF(3f, 3f, size - 3f, size - 3f), 56f, 56f, paint)
+        paint.shader = null
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 3f
+        paint.color = shade(1f, 200)
+        canvas.drawRoundRect(RectF(3f, 3f, size - 3f, size - 3f), 56f, 56f, paint)
+        paint.style = Paint.Style.FILL
+
+        fun pt(x: Float, y: Float) = (x * size) to (y * size)
+        // Segi enam luar rangka kubus.
+        val outer = listOf(
+            pt(0.500f, 0.176f), pt(0.777f, 0.336f), pt(0.777f, 0.664f),
+            pt(0.500f, 0.820f), pt(0.223f, 0.664f), pt(0.223f, 0.336f)
+        )
+        // Segi enam dalam rangka (tepi rongga gelap).
+        val frame = listOf(
+            pt(0.500f, 0.273f), pt(0.688f, 0.383f), pt(0.688f, 0.613f),
+            pt(0.500f, 0.723f), pt(0.313f, 0.613f), pt(0.313f, 0.383f)
+        )
+        fun poly(points: List<Pair<Float, Float>>): Path = Path().apply {
+            points.forEachIndexed { i, p ->
+                if (i == 0) moveTo(p.first, p.second)
+                else lineTo(p.first, p.second)
+            }
+            close()
+        }
+        fun gradPoly(
+            points: List<Pair<Float, Float>>, fTop: Float, fBottom: Float
+        ) {
+            val ys = points.map { it.second }
+            paint.shader = LinearGradient(
+                0f, ys.min(), 0f, ys.max(),
+                intArrayOf(col(fTop), col(fBottom)),
+                null, Shader.TileMode.CLAMP
+            )
+            canvas.drawPath(poly(points), paint)
+            paint.shader = null
+        }
+        // Cahaya lembut di belakang rangka.
+        paint.setShadowLayer(16f, 0f, 0f, shade(1f, 160))
+        // Enam bidang pita rangka: kanan-atas paling terang,
+        // kiri terang, sisi tegak sedang, bawah terang/sedang.
+        val bandShade = arrayOf(
+            1.55f to 1.15f, // atas-kanan
+            1.05f to 0.72f, // kanan tegak
+            0.95f to 0.68f, // bawah-kanan
+            1.45f to 1.05f, // bawah-kiri
+            1.10f to 0.78f, // kiri tegak
+            1.35f to 1.00f  // atas-kiri
+        )
+        for (i in 0 until 6) {
+            val j = (i + 1) % 6
+            gradPoly(
+                listOf(outer[i], outer[j], frame[j], frame[i]),
+                bandShade[i].first, bandShade[i].second
+            )
+        }
+        paint.clearShadowLayer()
+        // Rongga gelap di dalam rangka.
+        paint.color = Color.rgb(3, 32, 44)
+        canvas.drawPath(poly(frame), paint)
+
+        // Kubus besar di tengah rongga.
+        val cTop = pt(0.500f, 0.332f)
+        val cLeft = pt(0.340f, 0.422f)
+        val cMid = pt(0.500f, 0.512f)
+        val cRight = pt(0.660f, 0.422f)
+        val cBotLeft = pt(0.340f, 0.602f)
+        val cBot = pt(0.500f, 0.691f)
+        val cBotRight = pt(0.660f, 0.602f)
+        paint.setShadowLayer(10f, 0f, 0f, shade(1f, 140))
+        gradPoly(listOf(cTop, cRight, cMid, cLeft), 1.60f, 1.20f)
+        gradPoly(listOf(cLeft, cMid, cBot, cBotLeft), 0.95f, 0.62f)
+        gradPoly(listOf(cMid, cRight, cBotRight, cBot), 0.72f, 0.45f)
+        paint.clearShadowLayer()
+        // Segitiga bayangan di muka kiri dan kanan kubus dalam.
+        paint.color = shade(0.38f, 150)
+        canvas.drawPath(poly(listOf(cLeft, cMid, cBotLeft)), paint)
+        paint.color = shade(0.30f, 150)
+        canvas.drawPath(poly(listOf(cRight, cBotRight, cMid)), paint)
+        // Sorot tipis di muka atas kubus dalam.
+        paint.color = Color.argb(70, 255, 255, 255)
+        canvas.drawPath(poly(listOf(
+            pt(0.500f, 0.345f), pt(0.610f, 0.410f),
+            pt(0.500f, 0.475f), pt(0.440f, 0.440f)
+        )), paint)
+
+        // Garis gelap pemisah seperti contoh: tepi rangka
+        // dalam, sudut rangka, dan tepi kubus dalam.
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        paint.color = Color.rgb(3, 32, 44)
+        paint.strokeWidth = 5f
+        canvas.drawPath(poly(frame), paint)
+        for (i in 0 until 6) {
+            canvas.drawLine(outer[i].first, outer[i].second,
+                frame[i].first, frame[i].second, paint)
+        }
+        paint.strokeWidth = 4.5f
+        canvas.drawPath(poly(listOf(
+            cTop, cRight, cBotRight, cBot, cBotLeft, cLeft
+        )), paint)
+        canvas.drawLine(cLeft.first, cLeft.second, cMid.first, cMid.second, paint)
+        canvas.drawLine(cRight.first, cRight.second, cMid.first, cMid.second, paint)
+        canvas.drawLine(cMid.first, cMid.second, cBot.first, cBot.second, paint)
+        // Tepi luar bercahaya tipis.
+        paint.color = mixWhite(0.35f, 220)
+        paint.strokeWidth = 2.5f
+        canvas.drawPath(poly(outer), paint)
+        return bitmap
+    }
+
+    /** Ikon kartu menu seperti contoh: database, panah
+     *  melingkar, dan kubus. */
+    private fun modeIconBitmap(mode: Int): Bitmap {
+        val size = 192
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        when (mode) {
+            0 -> {
+                paint.color = Color.WHITE
+                paint.strokeWidth = 10f
+                for (i in 0..2) {
+                    val top = 38f + i * 42f
+                    canvas.drawOval(RectF(42f, top, 150f, top + 42f), paint)
+                    if (i < 2) {
+                        canvas.drawLine(42f, top + 21f, 42f, top + 63f, paint)
+                        canvas.drawLine(150f, top + 21f, 150f, top + 63f, paint)
+                    }
+                }
+                paint.color = Color.rgb(0, 220, 235)
+                paint.strokeWidth = 9f
+                canvas.drawLine(128f, 140f, 162f, 168f, paint)
+            }
+            1 -> {
+                paint.color = Color.rgb(0, 225, 240)
+                paint.strokeWidth = 13f
+                canvas.drawArc(RectF(38f, 38f, 154f, 154f), -35f, 245f, false, paint)
+                canvas.drawArc(RectF(38f, 38f, 154f, 154f), 145f, 245f, false, paint)
+                paint.style = Paint.Style.FILL
+                val a1 = Path().apply {
+                    moveTo(150f, 28f); lineTo(166f, 66f); lineTo(126f, 58f); close()
+                }
+                val a2 = Path().apply {
+                    moveTo(42f, 164f); lineTo(26f, 126f); lineTo(66f, 134f); close()
+                }
+                canvas.drawPath(a1, paint)
+                canvas.drawPath(a2, paint)
+            }
+            else -> {
+                paint.color = Color.WHITE
+                paint.strokeWidth = 10f
+                val cx = 96f; val cy = 96f; val r = 66f
+                val pts = (0 until 6).map { i ->
+                    val a = Math.toRadians((60.0 * i - 90.0))
+                    (cx + r * kotlin.math.cos(a)).toFloat() to
+                        (cy + r * kotlin.math.sin(a)).toFloat()
+                }
+                val path = Path()
+                pts.forEachIndexed { i, pt ->
+                    if (i == 0) path.moveTo(pt.first, pt.second)
+                    else path.lineTo(pt.first, pt.second)
+                }
+                path.close()
+                canvas.drawPath(path, paint)
+                canvas.drawLine(cx, cy, pts[1].first, pts[1].second, paint)
+                canvas.drawLine(cx, cy, pts[3].first, pts[3].second, paint)
+                canvas.drawLine(cx, cy, pts[5].first, pts[5].second, paint)
+            }
+        }
+        return bitmap
+    }
+
+    /** Kartu kaca teal tembus pandang seperti contoh UI 1;
+     *  tema terang memakai kaca putih. */
+    private fun glassBg(selected: Boolean, radiusDp: Int): GradientDrawable {
+        return if (Theme.light) {
+            gradientBg(
+                if (selected) intArrayOf(
+                    Color.argb(245, 224, 242, 247),
+                    Color.argb(235, 204, 231, 240)
+                ) else intArrayOf(
+                    Color.argb(238, 255, 255, 255),
+                    Color.argb(228, 240, 248, 250)
+                ),
+                radiusDp,
+                if (selected) Theme.accent
+                else Color.rgb(190, 215, 222)
+            )
+        } else {
+            gradientBg(
+                if (selected) intArrayOf(
+                    Color.argb(225, 10, 62, 78),
+                    Color.argb(205, 6, 42, 56)
+                ) else intArrayOf(
+                    Color.argb(205, 8, 47, 60),
+                    Color.argb(185, 4, 31, 42)
+                ),
+                radiusDp,
+                if (selected) Theme.accentVariant(1)
+                else Color.argb(
+                    130, Color.red(Theme.accent),
+                    Color.green(Theme.accent), Color.blue(Theme.accent)
+                )
+            )
+        }
+    }
+
+    /** Tombol utama gradien aksen ke cyan seperti contoh. */
+    private fun primaryGradientBg(): GradientDrawable {
+        fun blend(color: Int, other: Int, amount: Float): Int {
+            fun ch(a: Int, b: Int) =
+                (a + (b - a) * amount).toInt().coerceIn(0, 255)
+            return Color.rgb(
+                ch(Color.red(color), Color.red(other)),
+                ch(Color.green(color), Color.green(other)),
+                ch(Color.blue(color), Color.blue(other))
+            )
+        }
+        val cyan = Color.rgb(0, 205, 220)
+        return gradientBg(
+            intArrayOf(
+                blend(Theme.accent, cyan, 0.18f),
+                Theme.accent
+            ), 20
+        )
+    }
+
+    /** Judul cyan-putih-cyan seperti contoh UI 1. */
+    private fun applyTitleColors() {
+        if (!::headerTitle.isInitialized) return
+        val cyan = Theme.accentVariant(1)
+        val middle = if (Theme.light) Color.rgb(8, 47, 60)
+            else Color.WHITE
+        val text = SpannableString("RPF Editor Pro")
+        text.setSpan(
+            ForegroundColorSpan(cyan), 0, 3,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        text.setSpan(
+            ForegroundColorSpan(middle), 3, 10,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        text.setSpan(
+            ForegroundColorSpan(cyan), 10, 14,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        headerTitle.text = text
+    }
+
+    /** Warnai ulang chrome layar utama sesudah ganti
+     *  tema / warna aksen agar tetap seperti contoh. */
+    private fun refreshMainChrome() {
+        applyTitleColors()
+        if (::rpfModeButton.isInitialized) {
+            rpfModeButton.background = glassBg(mainMode == 0, 22)
+            if (::convertModeButton.isInitialized) {
+                convertModeButton.background =
+                    glassBg(mainMode == 1, 22)
+            }
+            if (::editor3dModeButton.isInitialized) {
+                editor3dModeButton.background =
+                    glassBg(mainMode == 2, 22)
+            }
+        }
+        if (::themeToggleButton.isInitialized) {
+            themeToggleButton.background = glassBg(false, 999)
+            themeToggleButton.setTextColor(
+                if (Theme.light) Color.rgb(8, 47, 60) else Color.WHITE
+            )
+        }
+        if (::searchInput.isInitialized) {
+            searchInput.background = glassBg(false, 18)
+        }
+        if (::filterButton.isInitialized) {
+            filterButton.background = glassBg(false, 18)
+            filterButton.setTextColor(Theme.accentVariant(1))
+        }
+        if (::fileCountChip.isInitialized) {
+            fileCountChip.background = glassBg(false, 999)
+            fileCountChip.setTextColor(Theme.accentVariant(1))
+        }
+        if (::storageCard.isInitialized) {
+            storageCard.background = glassBg(false, 18)
+        }
+        if (::openButton.isInitialized) {
+            openButton.background = primaryGradientBg()
+            openButton.setTextColor(Color.WHITE)
+        }
+        if (::optionsButton.isInitialized) {
+            optionsButton.background = glassBg(false, 999)
+            optionsButton.setTextColor(Theme.accentVariant(1))
+        }
+        if (::storageBar.isInitialized) {
+            storageBar.progressTintList =
+                ColorStateList.valueOf(Theme.accent)
+            storageBar.progressBackgroundTintList =
+                ColorStateList.valueOf(Theme.c(38, 44, 58))
+        }
+        if (::addButton.isInitialized) {
+            addButton.background = glassBg(false, 20)
+            addButton.setTextColor(Theme.accentVariant(1))
+        }
+    }
+
+    /** Perbarui kartu Penyimpanan dari file yang tampil. */
+    private fun updateStorageCard(totalBytes: Long, count: Int) {
+        if (!::storageText.isInitialized) return
+        storageText.text = formatSize(totalBytes)
+            .replace('.', ',') +
+            if (Lang.en) " from $count files"
+            else " dari $count file"
+        if (::storageBar.isInitialized) {
+            storageBar.progress = if (totalBytes <= 0L) 0 else
+                ((totalBytes * 100L) /
+                    (totalBytes + 1_000_000_000L)).toInt()
+                    .coerceIn(4, 100)
+        }
+    }
 
     private fun makeLangChip(
         label: String,
@@ -3536,7 +4103,8 @@ class MainActivity : ComponentActivity() {
         ellipsize = TextUtils.TruncateAt.END
         setPadding(dp(14), dp(10), dp(14), dp(10))
         background = roundedBg(
-            if (accent) Theme.c(124, 58, 237) else Theme.c(35, 39, 51), 14
+            if (accent) Theme.c(124, 58, 237) else Theme.c(35, 39, 51),
+            16, if (accent) null else Theme.c(38, 44, 58)
         )
         isClickable = true
         isFocusable = true
@@ -3620,6 +4188,14 @@ class MainActivity : ComponentActivity() {
 
     private fun renderBreadcrumb() {
         if (!::breadcrumbContainer.isInitialized) return
+        // Contoh UI 1 bersih: breadcrumb hanya tampil bila
+        // sedang di dalam folder / arsip bersarang.
+        if (::breadcrumbScroll.isInitialized) {
+            breadcrumbScroll.visibility =
+                if (currentFolderPath.isEmpty() &&
+                    archiveStack.isEmpty()
+                ) View.GONE else View.VISIBLE
+        }
         breadcrumbContainer.removeAllViews()
         fun addChip(label: String, accent: Boolean, action: () -> Unit) {
             breadcrumbContainer.addView(makeChip(label, accent, action),
@@ -3698,12 +4274,13 @@ class MainActivity : ComponentActivity() {
         }
         renderBreadcrumb()
         actionContainer.removeAllViews()
+        actionRow = null
+        actionInRow = 0
         if (archive == null) return
         // Aksi sekunder sebagai chip; hanya yang relevan yang tampil.
-        addAction("⇄ Replace / tambah banyak file", accent = true) { launchBatchFiles() }
-        addAction("Tambah dengan nama lain") { launchAddFiles(rename = true) }
-        addAction("▣ Tambah folder dari penyimpanan", accent = true) { launchImportFolder() }
-        addAction("＋ Buat folder baru") { showAddFolderDialog() }
+        // v0.8.7 permintaan Yudha: empat tombol aksi dipisahkan
+        // menjadi satu menu agar tidak makan tempat daftar file.
+        addAction("☰ Menu aksi file", accent = true) { showFileActionsMenu() }
         if (archiveStack.isNotEmpty()) {
             addAction("← Arsip induk") { navigateToParent() }
         }
@@ -3717,6 +4294,27 @@ class MainActivity : ComponentActivity() {
                 discardStagedChanges()
             }
         }
+    }
+
+    private fun showFileActionsMenu() {
+        val labels = arrayOf(
+            Lang.tr("⇄ Replace / tambah banyak file"),
+            Lang.tr("Tambah dengan nama lain"),
+            Lang.tr("▣ Tambah folder dari penyimpanan"),
+            Lang.tr("＋ Buat folder baru")
+        )
+        darkAlertBuilder()
+            .setTitle("Menu aksi file")
+            .setItems(labels) { _, which ->
+                when (which) {
+                    0 -> launchBatchFiles()
+                    1 -> launchAddFiles(rename = true)
+                    2 -> launchImportFolder()
+                    3 -> showAddFolderDialog()
+                }
+            }
+            .setNegativeButton("BATAL", null)
+            .create().showDark()
     }
 
     private fun confirmSaveChanges() {
@@ -3750,11 +4348,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var actionRow: LinearLayout? = null
+    private var actionInRow = 0
+
     private fun addAction(label: String, accent: Boolean = false, action: () -> Unit) {
-        actionContainer.addView(makeChip(label, accent = accent, action),
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = dp(8) })
+        if (actionRow == null || actionInRow >= 2) {
+            actionRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 0, 0, dp(6))
+            }
+            actionContainer.addView(actionRow, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            actionInRow = 0
+        }
+        val chip = makeChip(label, accent = accent, action).apply {
+            textSize = 11.5f
+            minHeight = dp(40)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setAutoSizeTextTypeUniformWithConfiguration(
+                9, 12, 1, TypedValue.COMPLEX_UNIT_SP
+            )
+        }
+        actionRow!!.addView(chip, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { if (actionInRow == 0) marginEnd = dp(8) })
+        actionInRow++
     }
 
     private fun launchAddFiles(rename: Boolean) {
@@ -4088,6 +4708,7 @@ class MainActivity : ComponentActivity() {
         recolorTree(window.decorView, light)
         optionsDialog?.window?.decorView?.let { recolorTree(it, light) }
         applyBackgroundTheme()
+        refreshMainChrome()
         if (::entriesContainer.isInitialized) renderEntries()
         if (::actionContainer.isInitialized) renderActions()
         refreshLangChips()
@@ -4149,6 +4770,68 @@ class MainActivity : ComponentActivity() {
     /** Pasang/lepas foto background. Foto di lapisan belakang,
      *  lapisan tema tembus pandang di atasnya, wadah utama
      *  transparan; kartu dan tombol tetap solid terbaca. */
+    /** Latar teal bergelombang seperti contoh UI 1,
+     *  digambar langsung tanpa file gambar tambahan. */
+    private fun generatedBackground(): Bitmap {
+        val w = 720
+        val h = 1280
+        val bitmap = Bitmap.createBitmap(
+            w, h, Bitmap.Config.ARGB_8888
+        )
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.shader = LinearGradient(
+            0f, 0f, w.toFloat(), h.toFloat(),
+            if (Theme.light) intArrayOf(
+                Color.rgb(232, 247, 250), Color.rgb(205, 235, 242),
+                Color.rgb(190, 226, 238)
+            ) else intArrayOf(
+                Color.rgb(3, 34, 46), Color.rgb(2, 24, 34),
+                Color.rgb(1, 16, 24)
+            ),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = RadialGradient(
+            w * 0.92f, h * 0.04f, w * 0.75f,
+            if (Theme.light) Color.argb(70, 0, 180, 200)
+            else Color.argb(95, 0, 170, 195),
+            Color.TRANSPARENT, Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = null
+        // Garis diagonal cahaya di kanan atas.
+        paint.style = Paint.Style.STROKE
+        for (i in 0..4) {
+            paint.strokeWidth = 2f + i
+            paint.color = if (Theme.light)
+                Color.argb(36, 0, 150, 175)
+            else Color.argb(52, 0, 190, 210)
+            val off = i * 46f
+            canvas.drawLine(
+                w * 0.55f + off, 0f, w.toFloat(),
+                h * 0.30f - off * 0.4f, paint
+            )
+        }
+        // Gelombang halus di bagian bawah.
+        for (i in 0..6) {
+            paint.strokeWidth = 1.6f
+            paint.color = if (Theme.light)
+                Color.argb(42, 0, 150, 175)
+            else Color.argb(58, 0, 185, 205)
+            val baseY = h * (0.78f + i * 0.035f)
+            val path = Path()
+            path.moveTo(0f, baseY)
+            path.cubicTo(
+                w * 0.30f, baseY - 70f - i * 8f,
+                w * 0.62f, baseY + 55f,
+                w.toFloat(), baseY - 35f
+            )
+            canvas.drawPath(path, paint)
+        }
+        return bitmap
+    }
+
     private fun applyBackgroundTheme() {
         if (!::backgroundImage.isInitialized) return
         val active = hasBackgroundPhoto()
@@ -4161,16 +4844,13 @@ class MainActivity : ComponentActivity() {
             backgroundImage.setImageBitmap(backgroundBitmap)
             backgroundImage.visibility = View.VISIBLE
             backgroundOverlay.visibility = View.VISIBLE
+            // Lapisan teal lebih pekat agar foto tetap ada
+            // tetapi tampilan dekat contoh dan terbaca.
             backgroundOverlay.setBackgroundColor(
-                if (Theme.light) Color.argb(196, 245, 247, 250)
-                else Color.argb(178, 17, 19, 24)
+                if (Theme.light) Color.argb(205, 232, 247, 250)
+                else Color.argb(232, 2, 24, 33)
             )
             mainContainer.setBackgroundColor(Color.TRANSPARENT)
-            // v0.7.96: editor XML/.ytd layar penuh tetap solid
-            // walau foto background aktif. Sebelumnya wadahnya
-            // transparan sehingga tulisan menu utama di
-            // belakangnya tembus dan tumpang tindih dengan
-            // judul editor (screenshot Yudha v0.7.92).
             if (::editorContainer.isInitialized) {
                 editorContainer.setBackgroundColor(Theme.c(17, 19, 24))
             }
@@ -4181,15 +4861,19 @@ class MainActivity : ComponentActivity() {
                 modelContainer.setBackgroundColor(Theme.c(17, 19, 24))
             }
         } else {
-            backgroundImage.visibility = View.GONE
-            backgroundImage.setImageBitmap(null)
+            // Tanpa foto galeri: latar contoh UI 1.
+            backgroundImage.setImageBitmap(generatedBackground())
+            backgroundImage.visibility = View.VISIBLE
             backgroundOverlay.visibility = View.GONE
-            mainContainer.setBackgroundColor(Theme.c(17, 19, 24))
+            mainContainer.setBackgroundColor(Color.TRANSPARENT)
             if (::editorContainer.isInitialized) {
                 editorContainer.setBackgroundColor(Theme.c(17, 19, 24))
             }
             if (::ytdContainer.isInitialized) {
                 ytdContainer.setBackgroundColor(Theme.c(17, 19, 24))
+            }
+            if (::modelContainer.isInitialized) {
+                modelContainer.setBackgroundColor(Theme.c(17, 19, 24))
             }
         }
     }
@@ -4375,6 +5059,7 @@ class MainActivity : ComponentActivity() {
         applyAccentTints(window.decorView)
         optionsDialog?.window?.decorView?.let { applyAccentTints(it) }
         refreshLangChips()
+        refreshMainChrome()
         if (::entriesContainer.isInitialized) renderEntries()
         if (::actionContainer.isInitialized) renderActions()
         toast("Warna aksen diganti.")
@@ -4385,6 +5070,42 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(8))
         }
+        // Bahasa (v0.8.6 dipindah dari layar utama ke sini
+        // agar layar utama bersih seperti contoh UI 1).
+        container.addView(TrTextView(this).apply {
+            text = "Bahasa aplikasi"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+        })
+        val langRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, dp(12))
+        }
+        langIdChip = makeLangChip("ID", "Bahasa Indonesia") {
+            setLanguage(false)
+        }
+        langEnChip = makeLangChip("EN", "English") {
+            setLanguage(true)
+        }
+        langRow.addView(langIdChip, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { marginEnd = dp(8) })
+        langRow.addView(langEnChip, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        container.addView(langRow)
+        refreshLangChips()
+        container.addView(makeButton(
+            "✨ Lihat apa yang baru", accent = false
+        ) {
+            optionsDialog?.dismiss()
+            showWhatsNewDialog()
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
         // Tema aplikasi (v0.7.26): gelap / terang, tersimpan dan
         // langsung berlaku tanpa restart. Kedua pilihan berlabel.
         container.addView(TrTextView(this).apply {
@@ -4504,7 +5225,7 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(16), 0, dp(2))
         })
         container.addView(TrTextView(this).apply {
-            text = "Warna ungu bawaan bisa diganti bebas. Geser merah, hijau, biru lalu terapkan, atau pilih warna cepat di bawah."
+            text = "Warna aksen bawaan teal bisa diganti bebas. Geser merah, hijau, biru lalu terapkan, atau pilih warna cepat di bawah."
             textSize = 12f
             setTextColor(Theme.c(139, 148, 167))
             setPadding(0, 0, 0, dp(6))
@@ -4639,18 +5360,6 @@ class MainActivity : ComponentActivity() {
             }
             container.addView(presetRow)
         }
-        container.addView(makeButton(
-            "Kembalikan warna ungu bawaan", accent = false
-        ) {
-            accentR = Color.red(Theme.defaultAccent)
-            accentG = Color.green(Theme.defaultAccent)
-            accentB = Color.blue(Theme.defaultAccent)
-            setAccentColor(Theme.defaultAccent)
-            syncAccentSliders()
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(8); bottomMargin = dp(12) })
         // Auto rebuild.
         autoSwitch = Switch(this).apply {
             isChecked = autoRebuildEnabled
@@ -6607,11 +7316,11 @@ class MainActivity : ComponentActivity() {
     private fun entryTypeLabel(name: String, kind: RpfEntryKind): String {
         if (kind == RpfEntryKind.DIRECTORY) return "Folder"
         return when (name.substringAfterLast('.', "").lowercase(Locale.US)) {
-            "rpf" -> "Arsip RPF"
-            "ydd" -> "Drawable"
-            "ytd" -> "Texture"
-            "ymt" -> "Metadata"
-            "yft" -> "Fragment"
+            "rpf" -> "RPF Archive"
+            "ydd" -> "YDD Model"
+            "ytd" -> "YTD Texture"
+            "ymt" -> "YMT Metadata"
+            "yft" -> "YFT Fragment"
             "xml" -> "XML"
             "meta" -> "Meta XML"
             else -> if (kind == RpfEntryKind.RESOURCE) "Resource" else "File"
@@ -6619,15 +7328,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun entryIcon(name: String, kind: RpfEntryKind): Pair<String, Int> {
-        if (kind == RpfEntryKind.DIRECTORY) return "▣" to Theme.c(69, 26, 3)
+        if (kind == RpfEntryKind.DIRECTORY) {
+            return "▣" to Color.rgb(202, 138, 4)
+        }
         return when (name.substringAfterLast('.', "").lowercase(Locale.US)) {
-            "rpf" -> "⬣" to Theme.c(76, 29, 149)
-            "ydd" -> "◆" to Theme.c(49, 46, 129)
-            "ytd" -> "▦" to Theme.c(22, 78, 99)
-            "ymt" -> "⬢" to Theme.c(74, 4, 78)
-            "yft" -> "▲" to Theme.c(80, 7, 36)
-            "xml", "meta" -> "</>" to Theme.c(20, 83, 45)
-            else -> "●" to Theme.c(51, 65, 85)
+            "rpf" -> "▣" to Color.rgb(0, 150, 165)
+            "ydd" -> "⬡" to Color.rgb(99, 102, 241)
+            "ytd" -> "▦" to Color.rgb(219, 39, 119)
+            "ymt" -> "⬢" to Color.rgb(147, 51, 234)
+            "yft" -> "▲" to Color.rgb(225, 29, 72)
+            "xml", "meta" -> "</>" to Color.rgb(22, 163, 74)
+            else -> "●" to Color.rgb(71, 85, 105)
         }
     }
 
@@ -6646,31 +7357,34 @@ class MainActivity : ComponentActivity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = roundedBg(Theme.c(26, 30, 40), 16, Theme.c(38, 44, 58))
-            setPadding(dp(20), dp(26), dp(20), dp(26))
+            background = glassBg(false, 20)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
         }
-        card.addView(TrTextView(this).apply {
-            text = icon; textSize = 30f; gravity = Gravity.CENTER
-            setTextColor(Theme.c(124, 58, 237))
+        card.addView(TextView(this).apply {
+            text = icon; textSize = 24f; gravity = Gravity.CENTER
+            setTextColor(Color.rgb(0, 200, 215))
         })
         card.addView(TrTextView(this).apply {
-            text = title; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
+            text = title; textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.text()); gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, dp(4))
+            setPadding(0, dp(5), 0, dp(3))
         })
         card.addView(TrTextView(this).apply {
             text = hint; textSize = 12.5f
-            setTextColor(Theme.c(139, 148, 167)); gravity = Gravity.CENTER
+            setTextColor(Theme.c(139, 148, 167))
+            gravity = Gravity.CENTER
         })
         entriesContainer.addView(card, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(8) })
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
     }
 
     private fun refreshFilterButton() {
         if (!::filterButton.isInitialized) return
         val label = clothingFilter.label(Lang.en)
-        filterButton.text = "Filter: $label ▾"
+        filterButton.text = "⧉\nFilter"
         filterButton.contentDescription =
             Lang.tr("Filter jenis file") + ": " + label
     }
@@ -6810,6 +7524,11 @@ class MainActivity : ComponentActivity() {
         renderBreadcrumb()
         val parsed = archive
         if (parsed == null) {
+            if (::fileCountChip.isInitialized) {
+                fileCountChip.text =
+                    if (Lang.en) "📁 0 files" else "📁 0 file"
+            }
+            updateStorageCard(0L, 0)
             emptyState(
                 "⬣", "Belum ada arsip dibuka",
                 "Tekan Buka RPF di bawah untuk memilih file .rpf.\n" +
@@ -6831,6 +7550,11 @@ class MainActivity : ComponentActivity() {
                     name.contains(searchQuery, ignoreCase = true))
         }
         if (filtered.isEmpty()) {
+            if (::fileCountChip.isInitialized) {
+                fileCountChip.text =
+                    if (Lang.en) "📁 0 files" else "📁 0 file"
+            }
+            updateStorageCard(0L, 0)
             if (clothingFilter != ClothingFilter.ALL) {
                 emptyState(
                     "⌕", "Tidak ada hasil",
@@ -6864,6 +7588,28 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        if (::fileCountChip.isInitialized) {
+            fileCountChip.text = if (Lang.en) {
+                "📁 ${filtered.size} files"
+            } else {
+                "📁 ${filtered.size} file"
+            }
+        }
+        updateStorageCard(
+            filtered.sumOf { row ->
+                val e = row.entry
+                when {
+                    e != null && e.kind == RpfEntryKind.RESOURCE ->
+                        e.storedSize
+                    e != null -> if (e.uncompressedSize > 0L)
+                        e.uncompressedSize else e.storedSize
+                    row.stagedPath != null ->
+                        stagedAdditions[row.stagedPath]?.length() ?: 0L
+                    else -> 0L
+                }
+            },
+            filtered.size
+        )
         val shown = filtered.take(visibleEntryLimit)
         shown.forEach { row -> entriesContainer.addView(makeEntryCard(row, parsed)) }
         if (filtered.size > shown.size) {
@@ -6913,12 +7659,9 @@ class MainActivity : ComponentActivity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = roundedBg(
-                if (selected) Theme.c(42, 36, 64) else Theme.c(26, 30, 40), 16,
-                if (selected) Theme.c(124, 58, 237) else Theme.c(38, 44, 58)
-            )
-            setPadding(dp(12), dp(11), dp(12), dp(11))
-            minimumHeight = dp(66)
+            background = glassBg(selected, 16)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            minimumHeight = dp(60)
             isClickable = true
             isFocusable = true
             alpha = if (deleted) 0.55f else 1f
@@ -6933,26 +7676,49 @@ class MainActivity : ComponentActivity() {
             }
         }
         val (glyph, iconBg) = entryIcon(name, kind)
-        card.addView(TrTextView(this).apply {
-            text = glyph
-            textSize = if (glyph.length > 1) 13f else 17f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Theme.c(221, 214, 254))
+        val iconTile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = roundedBg(iconBg, 12)
+            background = roundedBg(iconBg, 11)
             contentDescription = entryTypeLabel(name, kind)
-        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(11) })
+        }
+        iconTile.addView(TrTextView(this).apply {
+            text = glyph
+            textSize = if (glyph.length > 1) 10f else 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(240, 253, 255))
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+        })
+        iconTile.addView(TrTextView(this).apply {
+            text = if (kind == RpfEntryKind.DIRECTORY) {
+                "FOLDER"
+            } else {
+                name.substringAfterLast('.', "FILE")
+                    .uppercase(Locale.US).take(5)
+            }
+            textSize = 7.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(240, 253, 255))
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+        })
+        card.addView(iconTile, LinearLayout.LayoutParams(
+            dp(42), dp(42)
+        ).apply { marginEnd = dp(10) })
 
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(TrTextView(this).apply {
             text = name
-            textSize = 15.5f
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.text())
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             if (deleted) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
         })
+        fun sizeText(bytes: Long): String =
+            formatSize(bytes).replace('.', ',')
         val subText = when {
             kind == RpfEntryKind.DIRECTORY -> {
                 val childPath = displayPath.trim('/')
@@ -6964,18 +7730,24 @@ class MainActivity : ComponentActivity() {
                 } + stagedNewFolders.count {
                     it.substringBeforeLast('/', "") == childPath
                 }
-                if (isStagedFolder) "Folder baru · $count item" else "Folder · $count item"
+                if (isStagedFolder) "Folder baru · $count item"
+                else "Folder · $count item"
             }
-            isNew -> entryTypeLabel(name, kind) + " · " +
-                formatSize(stagedAdditions[stagedPath]?.length() ?: 0L)
+            isNew -> sizeText(
+                stagedAdditions[stagedPath]?.length() ?: 0L
+            ) + " • " + entryTypeLabel(name, kind)
             kind == RpfEntryKind.RESOURCE ->
-                entryTypeLabel(name, kind) + " · " + formatSize(entry!!.storedSize)
-            else -> entryTypeLabel(name, kind) + " · " +
-                formatSize(if (entry!!.uncompressedSize > 0L) entry.uncompressedSize else entry.storedSize)
+                sizeText(entry!!.storedSize) + " • " +
+                    entryTypeLabel(name, kind)
+            else -> sizeText(
+                if (entry!!.uncompressedSize > 0L)
+                    entry.uncompressedSize else entry.storedSize
+            ) + " • " + entryTypeLabel(name, kind)
         }
         texts.addView(TrTextView(this).apply {
             text = subText
-            textSize = 12.5f
+            textSize = 11.5f
+            setPadding(0, dp(2), 0, 0)
             setTextColor(Theme.c(139, 148, 167))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -6986,12 +7758,22 @@ class MainActivity : ComponentActivity() {
             deleted -> card.addView(statusChip("DIHAPUS", Theme.c(69, 10, 10), Theme.c(252, 165, 165)))
             isNew || isStagedFolder -> card.addView(statusChip("BARU", Theme.c(20, 83, 45), Theme.c(134, 239, 172)))
             replaced -> card.addView(statusChip("DIUBAH", Theme.c(69, 26, 3), Theme.c(253, 186, 116)))
-            kind == RpfEntryKind.DIRECTORY || isRpf || isXml || isYtd -> card.addView(TrTextView(this).apply {
-                text = "›"; textSize = 20f
-                setTextColor(Theme.c(100, 116, 139))
-                gravity = Gravity.CENTER
-                setPadding(dp(6), 0, dp(2), 0)
-            })
+            else -> {
+                card.addView(TextView(this).apply {
+                    text = "⋮"; textSize = 17f
+                    setTextColor(Theme.c(139, 148, 167))
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), 0, dp(2), 0)
+                    contentDescription = "Menu file"
+                })
+                card.addView(TextView(this).apply {
+                    text = "○"; textSize = 18f
+                    setTextColor(Theme.c(100, 130, 145))
+                    gravity = Gravity.CENTER
+                    setPadding(dp(4), 0, 0, 0)
+                    contentDescription = "Pilih file"
+                })
+            }
         }
 
         card.setOnClickListener {
@@ -8286,6 +9068,7 @@ class MainActivity : ComponentActivity() {
 
     /** Mode menu utama: 0 RPF Editor, 1 Konversi, 2 Editor 3D. */
     private fun setMainMode(mode: Int) {
+        mainMode = mode
         editor3dMode = mode == 2
         convertMode = mode == 1
         if (::editor3dContainer.isInitialized) {
@@ -8299,23 +9082,17 @@ class MainActivity : ComponentActivity() {
         rpfOnlyViews.forEach {
             it.visibility = if (mode == 0) View.VISIBLE else View.GONE
         }
-        if (::rpfModeButton.isInitialized) {
-            fun style(button: TextView, selected: Boolean) {
-                button.background = roundedBg(
-                    if (selected) Theme.c(124, 58, 237)
-                    else Theme.c(35, 39, 51), 14
-                )
-                button.setTextColor(
-                    if (selected) Theme.onAccent()
-                    else Theme.c(226, 232, 240)
-                )
+        if (mode == 0) {
+            // Breadcrumb dan status kosong tetap tersembunyi
+            // agar layar bersih seperti contoh.
+            if (::info.isInitialized) {
+                info.visibility =
+                    if (info.text.isNullOrBlank()) View.GONE
+                    else View.VISIBLE
             }
-            style(rpfModeButton, mode == 0)
-            if (::convertModeButton.isInitialized) {
-                style(convertModeButton, mode == 1)
-            }
-            style(editor3dModeButton, mode == 2)
+            renderBreadcrumb()
         }
+        refreshMainChrome()
         if (mode == 2) refreshEditor3dList()
         if (mode == 1) {
             refreshConvertStatus()
