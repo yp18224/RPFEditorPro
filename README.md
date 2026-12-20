@@ -5,8 +5,8 @@ Credit by : Yudha Pratama
 Aplikasi Android untuk mengedit file RPF GTA V (RPF7 Legacy NONE/OPEN)
 langsung dari HP, tanpa PC.
 
-**Unduh APK v0.8.1:**
-https://github.com/yp18224/RPFEditorPro/releases/download/v0.8.1/RPFEditorPro-v0.8.1.apk
+**Unduh APK v0.8.8:**
+https://github.com/yp18224/RPFEditorPro/releases/download/v0.8.8/RPFEditorPro-v0.8.8.apk
 
 ▶️ **YouTube: [RPF Editor Pro](https://www.youtube.com/@RPFEditorPro)**
 — tutorial pemasangan mod GTA V Android:
@@ -26,6 +26,7 @@ Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android.
 ## Fitur
 
 
+- Tampilan baru modern gelap teal (v0.8.8): ikon navigasi lebih jelas, logo di header, dan status bar teal.
 - Konversi ped jadi dlc.rpf (v0.8.0): menu di tab dlc.rpf / Add-on untuk membuat dlc.rpf ped siap pakai dari file .ydd + .ytd (+ .yft opsional) atau satu folder ped utuh, lengkap dengan content.xml, setup2.xml, dan peds.meta.
 - Editor 3D ped tombol Baju dan Warna (v0.8.0): ganti baju per komponen (atas, bawah, sepatu, topi, kacamata, aksesoris) dan ganti warna tekstur baju langsung di pratinjau 3D.
 - Editor 3D semua isi .ytd (v0.8.0): tekstur yang tidak terpetakan ke model tetap ditampilkan sebagai pratinjau, lengkap dengan tombol Warna/Livery.
@@ -169,7 +170,7 @@ v0.8.0 — Editor 3D kendaraan, motor, dan ped dari dlc.rpf: buka dlc.rpf lalu k
 ➡️ Import file mod tanpa aktifkan konversi.
 ➡️ Jika mod gagal memuat/crash/terpotong gunakan file backup rpf yang belum di mod kemudian import mod dan aktifkan konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v0.8.1/RPFEditorPro-v0.8.1.apk
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v0.8.8/RPFEditorPro-v0.8.8.apk
 
 
 
