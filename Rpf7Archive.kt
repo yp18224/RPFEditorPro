@@ -203,16 +203,31 @@ data class Rpf7Archive(
             }
             val storedLength = if (entry.storedSize == 0L) entry.uncompressedSize else entry.storedSize
             require(storedLength >= 0L) { "Ukuran data tidak valid." }
-            fun attempt(source: InputStream, target: OutputStream) {
+            // mode 0 = apa adanya, 1 = deflate mentah, 2 = zlib.
+            // Port repack (mis. data fuzzy) kadang menyimpan XML
+            // plaintext tanpa kompresi atau zlib, tetapi flag
+            // enkripsi lama masih tertinggal di TOC.
+            fun attempt(source: InputStream, target: OutputStream, mode: Int = -1) {
+                val m = if (mode >= 0) mode else if (entry.storedSize == 0L) 0 else 1
                 val bounded = ExactSizeOutputStream(target, entry.uncompressedSize)
-                if (entry.storedSize == 0L) {
-                    source.copyTo(bounded, 64 * 1024)
-                } else {
-                    InflaterInputStream(source, Inflater(true), 64 * 1024).use { inflater ->
+                when (m) {
+                    0 -> source.copyTo(bounded, 64 * 1024)
+                    else -> InflaterInputStream(source, Inflater(m == 1), 64 * 1024).use { inflater ->
                         inflater.copyTo(bounded, 64 * 1024)
                     }
                 }
                 bounded.finish()
+            }
+            fun looksPlainText(): Boolean {
+                val n = minOf(storedLength, 512L).toInt()
+                if (n <= 0) return false
+                val head = readAt(pfd, entry.dataOffset, n).array()
+                var printable = 0
+                for (b in head) {
+                    val v = b.toInt() and 0xFF
+                    if (v == 9 || v == 10 || v == 13 || v in 32..126 || v >= 128) printable++
+                }
+                return printable * 100 / n >= 95
             }
             fun plain() = PositionalSliceInputStream(pfd, entry.dataOffset, storedLength)
             if (!entry.encrypted) {
@@ -234,21 +249,45 @@ data class Rpf7Archive(
             // TOC adalah bukti kuat datanya memang plaintext. Ini juga
             // menjaga entry plaintext tetap terbaca walau kunci AES
             // sudah diimpor.
+            val sink = object : OutputStream() {
+                override fun write(b: Int) {}
+                override fun write(b: ByteArray, off: Int, len: Int) {}
+            }
+            // Tanpa kompresi: hanya diterima bila awal datanya
+            // terbukti teks biasa (XML dlclist dsb.), bukan
+            // ciphertext yang kebetulan ukurannya sama.
+            if (entry.storedSize == 0L && looksPlainText()) {
+                attempt(plain(), output, 0)
+                return
+            }
             if (entry.storedSize != 0L) {
-                val sink = object : OutputStream() {
-                    override fun write(b: Int) {}
-                    override fun write(b: ByteArray, off: Int, len: Int) {}
+                for (mode in intArrayOf(1, 2)) {
+                    val plainOk = try { attempt(plain(), sink, mode); true } catch (_: Exception) { false }
+                    if (plainOk) {
+                        attempt(plain(), output, mode)
+                        return
+                    }
                 }
-                val plainOk = try { attempt(plain(), sink); true } catch (_: Exception) { false }
-                if (plainOk) {
-                    attempt(plain(), output)
+                // Tersimpan apa adanya walau kolom ukuran
+                // terkompresi terisi: diterima hanya bila
+                // ukurannya persis dan awalnya teks biasa.
+                if (storedLength == entry.uncompressedSize && looksPlainText()) {
+                    attempt(plain(), output, 0)
                     return
                 }
             }
             val key = RpfCrypto.aesKey
             if (key != null && key.size == 32) {
                 try {
-                    attempt(RpfCrypto.DecryptingInputStream(plain(), key, storedLength), output)
+                    val mode = if (entry.storedSize == 0L) 0 else 1
+                    val ok = try {
+                        attempt(RpfCrypto.DecryptingInputStream(plain(), key, storedLength), sink, mode); true
+                    } catch (_: Exception) { false }
+                    if (ok) {
+                        attempt(RpfCrypto.DecryptingInputStream(plain(), key, storedLength), output, mode)
+                    } else if (entry.storedSize != 0L) {
+                        attempt(RpfCrypto.DecryptingInputStream(plain(), key, storedLength), output, 2)
+                    } else throw IllegalArgumentException("dekripsi tidak menghasilkan data valid")
                     return
                 } catch (e: Exception) {
                     throw IllegalArgumentException(

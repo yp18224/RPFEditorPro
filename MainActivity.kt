@@ -335,10 +335,10 @@ internal object Lang {
             "Edit mode: tap the text to edit / copy, pinch with two fingers to zoom",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.8.0" to "Version 0.8.0",
-        "Versi 0.8.0 — lihat apa yang baru" to
-            "Version 0.8.0 — see what's new",
-        "✨ Apa yang baru di v0.8.0" to "✨ What's new in v0.8.0",
+        "Versi 0.8.1" to "Version 0.8.1",
+        "Versi 0.8.1 — lihat apa yang baru" to
+            "Version 0.8.1 — see what's new",
+        "✨ Apa yang baru di v0.8.1" to "✨ What's new in v0.8.1",
         "• Menu Konversi baru di antara RPF Editor dan Editor 3D: ubah file ped .ydd, .ytd, .ymt, dan .yft menjadi dlc.rpf untuk folder dlcpacks, mengikuti pola dlc Misaki yang sudah terbukti aman di game. Pilih file ped-nya sekaligus, periksa nama ped dan pilihan perempuan/laki-laki, lalu simpan ke folder dlcpacks atau simpan dlc.rpf-nya saja. Aplikasi menampilkan baris dlclist.xml yang perlu ditambahkan; backup dlclist.xml asli dulu. Baris menu utama diperkecil sedikit supaya isi di bawahnya lebih jelas." to
             "• New Convert menu between RPF Editor and 3D Editor: turn ped .ydd, .ytd, .ymt, and .yft files into a dlc.rpf for the dlcpacks folder, following the Misaki dlc pattern already proven safe in game. Pick the ped files together, check the ped name and female/male choice, then save to the dlcpacks folder or save the dlc.rpf only. The app shows the dlclist.xml line to add; back up your original dlclist.xml first. The main menu row is slightly smaller so the content below is clearer.",
         "• Editor 3D: kaca mobil kini jernih tembus pandang sehingga interior terlihat, tidak lagi putih pekat seperti fk8 di versi sebelumnya. Ban dan pelek pengganti kini sebesar roda asli kendaraan (dari vehicles.meta dlc-nya), dinding ban bertekstur dan berhuruf, pelek lima jari-jari dengan cakram rem di belakangnya. Ada tombol Warna untuk mengganti kombinasi warna cat dari carvariations.meta dlc dan tombol Livery untuk mengganti varian livery sign dari .ytd, jadi warna dan livery bisa dilihat semua. Cat, kaca, dan pelek kini berkilau, menu penampil diperkecil lagi supaya model lebih jelas. Editor 3D masih tahap pengembangan, beberapa file mod mungkin belum tampil sempurna, dan tekstur bersama yang tidak ada di dlc mungkin tampil polos." to
@@ -2200,7 +2200,7 @@ class MainActivity : ComponentActivity() {
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
         metaRow.addView(TrTextView(this).apply {
-            text = "0.8.0"
+            text = "0.8.1"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(196, 181, 253))
@@ -2210,7 +2210,7 @@ class MainActivity : ComponentActivity() {
             // untuk melihat lagi pop up apa yang baru.
             isClickable = true
             isFocusable = true
-            contentDescription = "Versi 0.8.0 — lihat apa yang baru"
+            contentDescription = "Versi 0.8.1 — lihat apa yang baru"
             setOnClickListener { showWhatsNewDialog() }
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -3277,8 +3277,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun maybeShowWhatsNew() {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
-        if (prefs.getString("whats_new_seen_version", null) == "0.8.0") return
-        prefs.edit().putString("whats_new_seen_version", "0.8.0").apply()
+        if (prefs.getString("whats_new_seen_version", null) == "0.8.1") return
+        prefs.edit().putString("whats_new_seen_version", "0.8.1").apply()
         showWhatsNewDialog()
     }
 
@@ -3296,6 +3296,9 @@ class MainActivity : ComponentActivity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(bodyText(
+                "• Perbaikan dlclist.xml yang tidak bisa dibuka di sebagian data game (misalnya data fuzzy): file XML biasa yang masih membawa tanda enkripsi lama kini dikenali dari isinya dan bisa dibuka/diedit, termasuk yang tersimpan tanpa kompresi atau terkompresi zlib. Bila dlclist.xml memang terenkripsi sungguhan, tetap perlu replace dengan dlclist.xml yang sudah diedit dan tidak terenkripsi, atau impor kunci AES dari instalasi sendiri lewat Menu pilihan."
+            ))
             addView(bodyText(
                 "• Menu Konversi baru di antara RPF Editor dan Editor 3D: ubah file ped .ydd, .ytd, .ymt, dan .yft menjadi dlc.rpf untuk folder dlcpacks, mengikuti pola dlc Misaki yang sudah terbukti aman di game. Pilih file ped-nya sekaligus, periksa nama ped dan pilihan perempuan/laki-laki, lalu simpan ke folder dlcpacks atau simpan dlc.rpf-nya saja. Aplikasi menampilkan baris dlclist.xml yang perlu ditambahkan; backup dlclist.xml asli dulu. Baris menu utama diperkecil sedikit supaya isi di bawahnya lebih jelas."
             ))
@@ -3355,7 +3358,7 @@ class MainActivity : ComponentActivity() {
         }
         val scroll = ScrollView(this).apply { addView(content) }
         darkAlertBuilder()
-            .setTitle("✨ Apa yang baru di v0.8.0")
+            .setTitle("✨ Apa yang baru di v0.8.1")
             .setView(scroll)
             .setPositiveButton("TUTUP", null)
             .create().showDark()
