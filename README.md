@@ -154,7 +154,7 @@ Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android.
 
 ## Versi terakhir
 
-v0.8.0 — Editor 3D kendaraan, motor, dan ped dari dlc.rpf: buka dlc.rpf lalu ketuk file .yft (kendaraan/motor) atau .ydd (ped), model tampil utuh bersama teksturnya. Ketuk bagian tekstur mana pun untuk menggantinya, pratinjau 3D langsung diperbarui, jadi hasil edit terlihat sebelum disimpan. Contoh: dlc.rpf → zentorno.yft atau Dyfurai.ydd.
+v0.8.8 — Tampilan baru modern gelap teal, ikon navigasi lebih jelas, logo di header, dan status bar teal. Sebelumnya v0.8.0 — Editor 3D kendaraan, motor, dan ped dari dlc.rpf: buka dlc.rpf lalu ketuk file .yft (kendaraan/motor) atau .ydd (ped), model tampil utuh bersama teksturnya. Ketuk bagian tekstur mana pun untuk menggantinya, pratinjau 3D langsung diperbarui, jadi hasil edit terlihat sebelum disimpan. Contoh: dlc.rpf → zentorno.yft atau Dyfurai.ydd.
 
 🧍 Panduan skin ped utuh:
 ➡️ Skin ped utuh tidak perlu konversi .ydd. Aplikasi otomatis mendeteksinya dan memasang file .ydd apa adanya, walaupun pilihan konversi .ydd sedang ON.
