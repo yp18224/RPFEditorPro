@@ -106,7 +106,8 @@ internal class VehicleModel(
     // Bagian yang benar-benar tampil pada pilihan awal
     // (ped: satu varian per komponen, bukan semua varian
     // yang dimuat untuk tombol Baju).
-    val visibleParts: Int = 0
+    val visibleParts: Int = 0,
+    val ytdTextureCount: Int = 0
 )
 
 internal object YftModel {
@@ -422,12 +423,110 @@ internal object YftModel {
         fun present(n: String): Boolean =
             n.lowercase() in presentNames
         val totalTex = presentNames.size
+        // v0.8.9: laporan Yudha livery kr150 tidak se-HD
+        // sebelumnya. Sebabnya batas decode turun mengikuti
+        // JUMLAH semua tekstur .ytd (kr150 74 tekstur ->
+        // 384), padahal tekstur bodi "kr150" bukan bernama
+        // sign/livery sehingga ikut diperkecil. Sekarang
+        // tekstur yang benar-benar dirujuk shader model
+        // (diffuse pertama tiap bahan + sign/livery) tetap
+        // di-decode besar seperti sebelum semua isi .ytd
+        // dimuat, sedangkan tekstur lain yang tidak dirujuk
+        // tetap kecil supaya RAM aman. Semua isi .ytd tetap
+        // dimuat dan tampil.
+        val referencedTex = linkedSetOf<String>()
+        for (shaders in shadersPerDrawable) {
+            for (sh in shaders) {
+                sh.texNames.firstOrNull()?.let {
+                    referencedTex.add(it.lowercase())
+                }
+                for (n in sh.texNames) {
+                    if (isLiveryName(n) ||
+                        (!isNonDiffuse(n) && present(n))
+                    ) referencedTex.add(n.lowercase())
+                }
+            }
+        }
+        // v0.9.1 berbasis v0.8.9 + perbaikan Misaki:
+        // tekstur normal/spec/env yang tidak digambar
+        // tidak di-decode (478 MB di Misaki) dan tekstur
+        // dirujuk/diffuse didahulukan, supaya tekstur
+        // badan besar tidak hilang diam-diam karena RAM
+        // penuh. Batas ukuran v0.8.9 tetap berlaku.
+        fun skipTexture(n: String): Boolean {
+            val l = n.lowercase()
+            if (isLiveryName(l)) return false
+            if (l.contains("tyrewall") ||
+                l.contains("tire_wall") ||
+                l.contains("tyre_wall")
+            ) return false
+            return isNonDiffuse(l)
+        }
+        fun texPriority(n: String): Int {
+            val l = n.lowercase()
+            return when {
+                l in referencedTex -> 0
+                l.contains("_diff") || isLiveryName(l) -> 1
+                else -> 2
+            }
+        }
+        val refCap = when {
+            referencedTex.size > 60 -> 512
+            referencedTex.size > 28 -> 1024
+            else -> 2048
+        }
         val maxTexDim = when {
             totalTex > 120 -> 256
             totalTex > 60 -> 384
             totalTex > 30 -> 512
             else -> 1024
         }
+        fun baseTexCap(name: String): Int = when {
+            isLiveryName(name) -> maxOf(1024, refCap)
+            name.lowercase() in referencedTex -> refCap
+            else -> maxTexDim
+        }
+        // v0.9.2: crash OOM Misaki di v0.9.1 (heap 512 MB
+        // penuh). Perkirakan total piksel hasil decode
+        // SEBELUM decode, lalu turunkan batas ukuran
+        // bertahap sampai totalnya di bawah anggaran
+        // 96 MB. Tekstur dirujuk/diffuse tetap didahulukan
+        // urutannya, jadi yang turun hanya resolusi
+        // penampil, bukan tekstur badan hilang/abu-abu.
+        val plannedTex = linkedMapOf<String, Pair<Int, Int>>()
+        for (doc in ytdDocs) for (tex in doc.textures) {
+            val k = tex.name.lowercase()
+            if (!skipTexture(tex.name) &&
+                TexCodec.canDecode(tex.format) &&
+                tex.width > 0 && tex.height > 0 &&
+                k !in plannedTex
+            ) plannedTex[k] = tex.width to tex.height
+        }
+        for (emb in embedded) {
+            val k = emb.name.lowercase()
+            if (!skipTexture(emb.name) && k !in plannedTex)
+                plannedTex[k] = emb.w to emb.h
+        }
+        fun plannedBytes(scale: Int): Long {
+            var total = 0L
+            for ((name, wh) in plannedTex) {
+                val cap = max(256, baseTexCap(name) / scale)
+                var w = wh.first; var h = wh.second
+                while (w > cap || h > cap) {
+                    w = max(1, w / 2); h = max(1, h / 2)
+                    if (w <= cap && h <= cap) break
+                }
+                total += min(w, cap).toLong() *
+                    min(h, cap).toLong() * 4L
+            }
+            return total
+        }
+        var capScale = 1
+        while (plannedBytes(capScale) > 96L * 1024 * 1024 &&
+            capScale < 8
+        ) capScale *= 2
+        fun texCap(name: String): Int =
+            max(256, baseTexCap(name) / capScale)
         fun downsample(
             dw: Int, dh: Int, px: IntArray, cap: Int
         ): Triple<Int, Int, IntArray> {
@@ -447,14 +546,16 @@ internal object YftModel {
             return Triple(nw, nh, out)
         }
         val textures = linkedMapOf<String, ModelTexture>()
-        for (doc in ytdDocs) {
-            for (tex in doc.textures) {
+        var decodedBytes = 0L
+        val allYtdTex = ytdDocs.flatMap { it.textures }
+            .sortedBy { texPriority(it.name) }
+        for (tex in allYtdTex) {
                 val key = tex.name.lowercase()
                 if (textures.containsKey(key)) continue
+                if (skipTexture(tex.name)) continue
                 if (!TexCodec.canDecode(tex.format)) continue
                 if (tex.width <= 0 || tex.height <= 0) continue
-                val cap = if (isLiveryName(tex.name)) 1024
-                    else maxTexDim
+                val cap = texCap(tex.name)
                 var level = 0
                 var w = tex.width
                 var h = tex.height
@@ -469,16 +570,21 @@ internal object YftModel {
                         tex.dataSlice(), level
                     )
                     val (fw, fh, fpx) = downsample(dw, dh, px, cap)
+                    val bytes = fw.toLong() * fh * 4L
+                    if (decodedBytes + bytes >
+                        128L * 1024 * 1024 &&
+                        texPriority(tex.name) > 0
+                    ) continue
+                    decodedBytes += bytes
                     textures[key] = ModelTexture(tex.name, fw, fh, fpx)
                 } catch (_: Throwable) { }
-            }
         }
-        for (emb in embedded) {
+        for (emb in embedded.sortedBy { texPriority(it.name) }) {
             val key = emb.name.lowercase()
             if (textures.containsKey(key)) continue
+            if (skipTexture(emb.name)) continue
             try {
-                val cap = if (isLiveryName(emb.name)) 1024
-                    else maxTexDim
+                val cap = texCap(emb.name)
                 var level = 0
                 var lw = emb.w; var lh = emb.h
                 while ((lw > cap || lh > cap) &&
@@ -494,9 +600,20 @@ internal object YftModel {
                     emb.format, emb.w, emb.h, emb.levels, slice, level
                 )
                 val (fw, fh, fpx) = downsample(dw, dh, px, cap)
+                val bytes = fw.toLong() * fh * 4L
+                if (decodedBytes + bytes >
+                    128L * 1024 * 1024 &&
+                    texPriority(emb.name) > 0
+                ) continue
+                decodedBytes += bytes
                 textures[key] = ModelTexture(emb.name, fw, fh, fpx)
             } catch (_: Throwable) { }
         }
+        val ytdTexTotal = ytdDocs.flatMap { it.textures }
+            .map { it.name.lowercase() }.distinct().size
+        // Lepas segment .ytd besar sebelum membangun
+        // geometri: piksel hasil decode sudah di textures.
+        ytdDocs.clear()
         // Varian warna tekstur ped dari isi .ytd: nama
         // diffuse *_diff_NNN_x_* dengan x huruf varian
         // warna (Sophia feet_diff_000_a..p = 16 warna,
@@ -600,6 +717,19 @@ internal object YftModel {
                 if (refSign != null && texContent(refSign) > 0.06) {
                     return refSign
                 }
+                // v0.9.3: Skyline Yudha liverynya tidak
+                // tampil. Shader bodi paint3-nya merujuk
+                // uvmap1/uvmap2 (template putih), sedangkan
+                // livery aslinya tekstur sign di .ytd
+                // (madicka_sign_2) yang tidak dirujuk shader
+                // mana pun, jadi diffuse template dipilih
+                // dan sign tidak pernah tampil. Bahan cat
+                // livery (paint3/paint4) kini memakai sign
+                // berisi dari .ytd lebih dulu.
+                if (bestLivery != null &&
+                    (hash == 0xE029BF8E.toInt() ||
+                        hash == 0xC0CB80D2.toInt())
+                ) return bestLivery
                 val refDiffuse = texNames.firstOrNull {
                     !isLiveryName(it) && !isNonDiffuse(it) &&
                         present(it)
@@ -1165,7 +1295,8 @@ internal object YftModel {
             pedTextureCount = pedTextureCount,
             visibleParts = if (isYdd) {
                 geometries.count { it.pedVariant == 0 }
-            } else geometries.size
+            } else geometries.size,
+            ytdTextureCount = ytdTexTotal
         )
     }
 
@@ -1561,6 +1692,16 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
         renderMode = RENDERMODE_WHEN_DIRTY
     }
 
+    // v0.9.2: lepas model lama sebelum model baru
+    // diurai, supaya tekstur dua model tidak menumpuk
+    // di heap dan menyebabkan OOM (Misaki v0.9.1).
+    fun clearModel() {
+        model = null
+        renderer.model = null
+        queueEvent { renderer.release() }
+        requestRender()
+    }
+
     fun showModel(m: VehicleModel) {
         model = m
         renderer.model = m
@@ -1675,6 +1816,22 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
             aspect = if (h == 0) 1f else w.toFloat() / h
         }
 
+        fun release() {
+            if (vbos.isNotEmpty()) {
+                GLES20.glDeleteBuffers(vbos.size, vbos.toIntArray(), 0)
+                GLES20.glDeleteBuffers(ibos.size, ibos.toIntArray(), 0)
+                vbos.clear(); ibos.clear()
+            }
+            if (texIds.isNotEmpty()) {
+                GLES20.glDeleteTextures(
+                    texIds.size, texIds.values.toIntArray(), 0
+                )
+                texIds.clear()
+            }
+            uploadedFor = null
+            pedTexVariants = emptyMap()
+        }
+
         fun upload() {
             val m = model ?: return
             if (uploadedFor === m || program == 0) return
@@ -1692,21 +1849,39 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                 val ids = IntArray(1)
                 GLES20.glGenTextures(1, ids, 0)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
+                val pot = tex.width and (tex.width - 1) == 0 &&
+                    tex.height and (tex.height - 1) == 0
                 GLES20.glTexParameteri(
                     GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER,
-                    GLES20.GL_LINEAR_MIPMAP_LINEAR
+                    if (pot) GLES20.GL_LINEAR_MIPMAP_LINEAR
+                    else GLES20.GL_LINEAR
                 )
                 GLES20.glTexParameteri(
                     GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER,
                     GLES20.GL_LINEAR
                 )
+                // v0.8.9: anisotropic filtering supaya
+                // tulisan livery tetap tajam saat permukaan
+                // miring terhadap kamera.
+                try {
+                    val maxAniso = FloatArray(1)
+                    GLES20.glGetFloatv(0x84FF, maxAniso, 0)
+                    if (maxAniso[0] > 1f) {
+                        GLES20.glTexParameterf(
+                            GLES20.GL_TEXTURE_2D, 0x84FE,
+                            minOf(8f, maxAniso[0])
+                        )
+                    }
+                } catch (_: Throwable) { }
                 GLES20.glTexParameteri(
                     GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S,
-                    GLES20.GL_REPEAT
+                    if (pot) GLES20.GL_REPEAT
+                    else GLES20.GL_CLAMP_TO_EDGE
                 )
                 GLES20.glTexParameteri(
                     GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T,
-                    GLES20.GL_REPEAT
+                    if (pot) GLES20.GL_REPEAT
+                    else GLES20.GL_CLAMP_TO_EDGE
                 )
                 // Upload langsung RGBA dari piksel ARGB, tanpa
                 // Bitmap: Bitmap Android premultiply alpha,
@@ -1727,7 +1902,9 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                     tex.width, tex.height, 0, GLES20.GL_RGBA,
                     GLES20.GL_UNSIGNED_BYTE, rgba
                 )
-                GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+                if (pot) {
+                    GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+                }
                 texIds[key] = ids[0]
             }
             val diffuseRe =
@@ -1884,11 +2061,17 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                         min(pedTextureIndex, variants.size - 1)
                     ]
                 } else geom.textureName
+                // v0.9.3: tombol Livery juga berlaku pada
+                // bahan cat livery paint3/paint4 yang
+                // tekstur bawaannya bukan sign (Skyline
+                // uvmap1), bukan hanya bahan ber-sign.
                 val effectiveTexName = if (geom.paint &&
                     liveryOverride != null &&
-                    (geom.textureName ?: "").lowercase()
+                    ((geom.textureName ?: "").lowercase()
                         .let { it.contains("_sign") ||
-                            it.contains("livery") }
+                            it.contains("livery") } ||
+                        geom.shaderHash == 0xE029BF8E.toInt() ||
+                        geom.shaderHash == 0xC0CB80D2.toInt())
                 ) liveryOverride else pedTexName
                 val texId = effectiveTexName?.lowercase()
                     ?.let { texIds[it] } ?: 0
