@@ -3760,6 +3760,8 @@ internal object YtdPreviewClassify {
 
     fun needsConversion(verdict: PreviewVerdict): Boolean =
         verdict == PreviewVerdict.MUST_CONVERT ||
-            verdict == PreviewVerdict.MUST_CONVERT_SWITCH_OFF ||
-            verdict == PreviewVerdict.CANNOT_CONVERT
+            verdict == PreviewVerdict.MUST_CONVERT_SWITCH_OFF
+    // CANNOT_CONVERT (v0.9.9): model/format belum dikenal,
+    // dipasang apa adanya dan tidak dilewati, jadi tidak
+    // dihitung sebagai file yang harus dikonversi.
 }
