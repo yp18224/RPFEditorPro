@@ -404,14 +404,18 @@ internal object Lang {
             "Edit mode: tap the text to edit / copy, pinch with two fingers to zoom",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.9.3" to "Version 0.9.3",
-        "Versi 0.9.3 — lihat apa yang baru" to
-            "Version 0.9.3 — see what's new",
-        "✨ Apa yang baru di v0.9.3" to "✨ What's new in v0.9.3",
+        "Versi 0.9.9" to "Version 0.9.9",
+        "Versi 0.9.9 — lihat apa yang baru" to
+            "Version 0.9.9 — see what's new",
+        "✨ Apa yang baru di v0.9.9" to "✨ What's new in v0.9.9",
         "☰ Menu aksi file" to "☰ File actions menu",
         "Menu aksi file" to "File actions menu",
-        "• Editor 3D: livery kendaraan seperti Skyline kini tampil di bodi. Tekstur sign livery dari .ytd yang tidak dirujuk langsung shader bodi kini tetap dipakai pada bahan cat livery, dan tombol Livery kini benar-benar mengganti livery di bodi." to
-            "• 3D Editor: vehicle liveries such as the Skyline now show on the body. Sign livery textures from the .ytd that the body shader does not reference directly are now used on livery paint materials, and the Livery button now truly changes the body livery.",
+        "• File .ytd dan .ydd yang model atau formatnya belum dikenal aplikasi kini tidak lagi dilewati walau konversi ON: file dipasang apa adanya dan ditandai jelas di hasil import sebagai model belum dikenal. File yang sudah dikenal tetap dikonversi seperti biasa." to
+            "• .ytd and .ydd files whose model or format the app does not recognize yet are no longer skipped even with conversion ON: the file is installed as-is and clearly marked in the import result as an unrecognized model. Files that are recognized still convert as usual.",
+        "📦 Model belum dikenal dipasang apa adanya" to
+            "📦 Unrecognized model installed as-is",
+        "Model atau format belum dikenal aplikasi — dipasang apa adanya, tidak dilewati" to
+            "Model or format not recognized by the app yet — installed as-is, not skipped",
         "• Menu Konversi baru di antara RPF Editor dan Editor 3D: ubah file ped .ydd, .ytd, .ymt, dan .yft menjadi dlc.rpf untuk folder dlcpacks, mengikuti pola dlc Misaki yang sudah terbukti aman di game. Pilih file ped-nya sekaligus, periksa nama ped dan pilihan perempuan/laki-laki, lalu simpan ke folder dlcpacks atau simpan dlc.rpf-nya saja. Aplikasi menampilkan baris dlclist.xml yang perlu ditambahkan; backup dlclist.xml asli dulu. Baris menu utama diperkecil sedikit supaya isi di bawahnya lebih jelas." to
             "• New Convert menu between RPF Editor and 3D Editor: turn ped .ydd, .ytd, .ymt, and .yft files into a dlc.rpf for the dlcpacks folder, following the Misaki dlc pattern already proven safe in game. Pick the ped files together, check the ped name and female/male choice, then save to the dlcpacks folder or save the dlc.rpf only. The app shows the dlclist.xml line to add; back up your original dlclist.xml first. The main menu row is slightly smaller so the content below is clearer.",
         "• Editor 3D: kaca mobil kini jernih tembus pandang sehingga interior terlihat, tidak lagi putih pekat seperti fk8 di versi sebelumnya. Ban dan pelek pengganti kini sebesar roda asli kendaraan (dari vehicles.meta dlc-nya), dinding ban bertekstur dan berhuruf, pelek lima jari-jari dengan cakram rem di belakangnya. Ada tombol Warna untuk mengganti kombinasi warna cat dari carvariations.meta dlc dan tombol Livery untuk mengganti varian livery sign dari .ytd, jadi warna dan livery bisa dilihat semua. Cat, kaca, dan pelek kini berkilau, menu penampil diperkecil lagi supaya model lebih jelas. Editor 3D masih tahap pengembangan, beberapa file mod mungkin belum tampil sempurna, dan tekstur bersama yang tidak ada di dlc mungkin tampil polos." to
@@ -1799,7 +1803,11 @@ class MainActivity : ComponentActivity() {
         val fullPedAsIs: List<String> = emptyList(),
         // v0.7.84: prop PC native pola Shark dipasang
         // apa adanya walau konversi .ydd ON.
-        val nativePropAsIs: List<String> = emptyList()
+        val nativePropAsIs: List<String> = emptyList(),
+        // v0.9.9: .ytd/.ydd model/format belum dikenal
+        // dipasang apa adanya walau konversi ON, tidak
+        // dilewati (permintaan Yudha).
+        val unknownAsIs: List<String> = emptyList()
     )
     private var pendingImportResult: ImportResult? = null
     private var stagedAdditions = linkedMapOf<String, File>()
@@ -2280,7 +2288,7 @@ class MainActivity : ComponentActivity() {
         themeColumn.addView(themeToggleButton,
             LinearLayout.LayoutParams(dp(54), dp(54)))
         themeColumn.addView(TrTextView(this).apply {
-            text = "0.9.3"
+            text = "0.9.9"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -2288,7 +2296,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(6), dp(4), dp(6), dp(4))
             isClickable = true
             isFocusable = true
-            contentDescription = "Versi 0.9.3 — lihat apa yang baru"
+            contentDescription = "Versi 0.9.9 — lihat apa yang baru"
             setOnClickListener { showWhatsNewDialog() }
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -3502,8 +3510,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun maybeShowWhatsNew() {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
-        if (prefs.getString("whats_new_seen_version", null) == "0.9.3") return
-        prefs.edit().putString("whats_new_seen_version", "0.9.3").apply()
+        if (prefs.getString("whats_new_seen_version", null) == "0.9.9") return
+        prefs.edit().putString("whats_new_seen_version", "0.9.9").apply()
         showWhatsNewDialog()
     }
 
@@ -3522,7 +3530,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(bodyText(
-                "• Editor 3D: livery kendaraan seperti Skyline kini tampil di bodi. Tekstur sign livery dari .ytd yang tidak dirujuk langsung shader bodi kini tetap dipakai pada bahan cat livery, dan tombol Livery kini benar-benar mengganti livery di bodi."
+                "• File .ytd dan .ydd yang model atau formatnya belum dikenal aplikasi kini tidak lagi dilewati walau konversi ON: file dipasang apa adanya dan ditandai jelas di hasil import sebagai model belum dikenal. File yang sudah dikenal tetap dikonversi seperti biasa."
             ))
             addView(bodyText("⚠️ Selalu backup file RPF", bold = true))
             addView(bodyText(
@@ -3556,7 +3564,7 @@ class MainActivity : ComponentActivity() {
         }
         val scroll = ScrollView(this).apply { addView(content) }
         darkAlertBuilder()
-            .setTitle("✨ Apa yang baru di v0.9.3")
+            .setTitle("✨ Apa yang baru di v0.9.9")
             .setView(scroll)
             .setPositiveButton("TUTUP", null)
             .create().showDark()
@@ -4470,7 +4478,8 @@ class MainActivity : ComponentActivity() {
         val targetPath: String,
         var convertedYtd: Boolean = false,
         var fullPedAsIs: Boolean = false,
-        var nativePropAsIs: Boolean = false
+        var nativePropAsIs: Boolean = false,
+        var unknownAsIs: Boolean = false
     )
 
     private fun cleanFileName(raw: String): String {
@@ -4525,7 +4534,8 @@ class MainActivity : ComponentActivity() {
                 "Konversi .ydd PC→Android" else "Konversi PC→Android"
             val conclusion = when (verdict) {
                 PreviewVerdict.CANNOT_CONVERT ->
-                    "Perlu konversi tetapi format ini belum bisa dikonversi aplikasi."
+                    "Model atau format belum dikenal aplikasi — " +
+                        "dipasang apa adanya, tidak dilewati"
                 PreviewVerdict.MUST_CONVERT,
                 PreviewVerdict.MUST_CONVERT_SWITCH_OFF ->
                     if (switchOn) "HARUS dikonversi PC→Android"
@@ -5822,6 +5832,8 @@ class MainActivity : ComponentActivity() {
                     fullPedAsIs = if (converted.fullPedAsIs)
                         listOf(entry.name) else emptyList(),
                     nativePropAsIs = if (converted.nativePropAsIs)
+                        listOf(entry.name) else emptyList(),
+                    unknownAsIs = if (converted.unknownAsIs)
                         listOf(entry.name) else emptyList()
                 )
                 val needAutoSave = presentImportResult(result)
@@ -5846,8 +5858,15 @@ class MainActivity : ComponentActivity() {
         val file: File,
         val converted: Boolean,
         val fullPedAsIs: Boolean = false,
-        val nativePropAsIs: Boolean = false
+        val nativePropAsIs: Boolean = false,
+        val unknownAsIs: Boolean = false
     )
+
+    /** v0.9.9: file .ytd/.ydd apa pun tidak boleh terlewati
+     *  hanya karena model/formatnya belum dikenal. */
+    private fun isYtdOrYdd(name: String): Boolean =
+        name.endsWith(".ydd", ignoreCase = true) ||
+            name.endsWith(".ytd", ignoreCase = true)
 
     /** v0.7.88: konversi untuk jenis file ini mati (atau file
      *  memang tidak punya konversi) -> pasang apa adanya,
@@ -5858,7 +5877,39 @@ class MainActivity : ComponentActivity() {
         else -> true
     }
 
+    /**
+     * v0.9.9 permintaan Yudha: walau konversi ON, file
+     * .ytd/.ydd yang model/formatnya belum dikenal tidak
+     * boleh dilewati. Kegagalan konversi apa pun pada file
+     * itu berubah menjadi pasang apa adanya dengan tanda
+     * unknownAsIs agar hasil import menyebutkannya jelas.
+     * File yang dikenal tetap dikonversi seperti biasa;
+     * ped utuh/prop PC asli tetap tanda khususnya sendiri.
+     */
     private fun convertYtdIfNeeded(
+        file: File,
+        entry: Rpf7Entry?
+    ): ConvertOutcome {
+        val isYdd = file.name.endsWith(".ydd", ignoreCase = true) ||
+            entry?.name?.endsWith(".ydd", ignoreCase = true) == true
+        val isYtd = file.name.endsWith(".ytd", ignoreCase = true) ||
+            entry?.name?.endsWith(".ytd", ignoreCase = true) == true
+        val switchOn = when {
+            isYdd -> yddConvertEnabled
+            isYtd -> pcConvertEnabled
+            else -> false
+        }
+        if (!switchOn) return convertYtdIfNeededInner(file, entry)
+        return try {
+            convertYtdIfNeededInner(file, entry)
+        } catch (e: Exception) {
+            if (file.isFile) {
+                ConvertOutcome(file, false, unknownAsIs = true)
+            } else throw e
+        }
+    }
+
+    private fun convertYtdIfNeededInner(
         file: File,
         entry: Rpf7Entry?
     ): ConvertOutcome {
@@ -5869,10 +5920,9 @@ class MainActivity : ComponentActivity() {
         if (isYddFile) {
             if (!yddConvertEnabled) return ConvertOutcome(file, false)
             if (file.length() > 256L * 1024 * 1024) {
-                throw IllegalStateException(
-                    "File .ydd di atas 256 MB belum bisa dikonversi " +
-                        "aplikasi. / .ydd over 256 MB cannot be converted yet."
-                )
+                // Terlalu besar untuk dikonversi: pasang apa
+                // adanya, jangan dilewati.
+                return ConvertOutcome(file, false, unknownAsIs = true)
             }
             val incomingBytes = file.readBytes()
             if (!YddConvert.isPcYdd(incomingBytes)) {
@@ -5880,10 +5930,10 @@ class MainActivity : ComponentActivity() {
                 // terbaca ditolak di convertIfNeeded bila PC, di
                 // sini cukup periksa parse-nya.
                 if (YddConvert.inspect(incomingBytes) == null) {
-                    throw IllegalStateException(
-                        "File .ydd masuk tidak dapat dibaca untuk " +
-                            "konversi PC→Android. / Incoming .ydd could " +
-                            "not be read for PC→Android conversion."
+                    // Model belum dikenal: pasang apa adanya,
+                    // jangan dilewati.
+                    return ConvertOutcome(
+                        file, false, unknownAsIs = true
                     )
                 }
                 return ConvertOutcome(file, false)
@@ -5928,10 +5978,13 @@ class MainActivity : ComponentActivity() {
             return ConvertOutcome(converted, true)
         }
         if (!pcConvertEnabled) return ConvertOutcome(file, false)
-        if (entry == null || entry.kind != RpfEntryKind.RESOURCE) return ConvertOutcome(file, false)
-        if (!entry.name.endsWith(".ytd", ignoreCase = true)) return ConvertOutcome(file, false)
+        val isYtdFile = file.name.endsWith(".ytd", ignoreCase = true) ||
+            entry?.name?.endsWith(".ytd", ignoreCase = true) == true
+        if (!isYtdFile) return ConvertOutcome(file, false)
         val cap = 256L * 1024 * 1024
-        if (file.length() > cap || entry.storedSize > cap) return ConvertOutcome(file, false)
+        if (file.length() > cap) {
+            return ConvertOutcome(file, false, unknownAsIs = true)
+        }
         // v0.7.12: saklar ON mengonversi semua .ytd PC
         // DXT1/DXT3/DXT5/ATI tanpa pengecualian pakaian/kendaraan/
         // tato; saklar OFF (di atas) memasang semua apa adanya.
@@ -5950,7 +6003,26 @@ class MainActivity : ComponentActivity() {
         val incomingIsPc = incomingInfos.any {
             YtdConvert.needsConvertTexture(it)
         }
+        // BC7 / tekstur PC depth>1 belum bisa dikonversi:
+        // pasang apa adanya, jangan dilewati.
+        val cannotConvert = incomingInfos.any {
+            it.format == TexFormat.BC7 ||
+                (YtdConvert.needsConvertFormat(it.format) &&
+                    it.depth != 1)
+        }
+        if (cannotConvert) {
+            return ConvertOutcome(file, false, unknownAsIs = true)
+        }
         if (!incomingIsPc) return ConvertOutcome(file, false)
+        // .ytd PC baru tanpa file asli tujuan: tidak ada
+        // metadata Android yang bisa diwarisi, jadi pasang
+        // apa adanya dengan tanda jelas, jangan dilewati.
+        if (entry == null || entry.kind != RpfEntryKind.RESOURCE ||
+            !entry.name.endsWith(".ytd", ignoreCase = true) ||
+            entry.storedSize > cap
+        ) {
+            return ConvertOutcome(file, false, unknownAsIs = true)
+        }
         val nestedSource = currentArchiveFile
         val topUri = selectedUri
         val originalBytes = try {
@@ -5992,7 +6064,7 @@ class MainActivity : ComponentActivity() {
             )
         }
         val result = YtdConvert.convertIfNeeded(incomingBytes, originalBytes)
-            ?: return ConvertOutcome(file, false)
+            ?: return ConvertOutcome(file, false, unknownAsIs = true)
         val converted = File(
             cacheDir,
             "staged_${System.nanoTime()}_converted_" +
@@ -6024,6 +6096,13 @@ class MainActivity : ComponentActivity() {
                 append(group(
                     "🪖 Prop PC asli dipasang apa adanya",
                     result.nativePropAsIs
+                ))
+            }
+            if (result.unknownAsIs.isNotEmpty()) {
+                append("\n\n")
+                append(group(
+                    "📦 Model belum dikenal dipasang apa adanya",
+                    result.unknownAsIs
                 ))
             }
             append("\n\n")
@@ -6173,7 +6252,8 @@ class MainActivity : ComponentActivity() {
                     // setelah user mengonfirmasi path; di sini cukup
                     // siapkan filenya. Untuk multi-select, validasi sekarang.
                     if (!forceRenameDialog && picked.size > 1) {
-                        val error = if (forceAsIsFor(originalName)) null else
+                        val error = if (forceAsIsFor(originalName) ||
+                            isYtdOrYdd(originalName)) null else
                             validateAddition(staged, originalName, targetPath)
                         if (error != null) {
                             rejected.add(error)
@@ -6276,13 +6356,7 @@ class MainActivity : ComponentActivity() {
             // v0.6.8: kandidat yang menimpa .ytd asli dicek konversi
             // PC->Android dulu di worker thread.
             val needsCheck = candidates.any { candidate ->
-                candidate.targetPath.endsWith(".ydd", ignoreCase = true) ||
-                    (candidate.targetPath.endsWith(".ytd", ignoreCase = true) &&
-                        parsed.entries.any {
-                            it.index != 0 && it.displayPath.equals(
-                                candidate.targetPath, ignoreCase = true
-                            )
-                        })
+                isYtdOrYdd(candidate.targetPath)
             }
             if (needsCheck) {
                 info.text = ""
@@ -6309,6 +6383,8 @@ class MainActivity : ComponentActivity() {
                             candidate.fullPedAsIs = converted.fullPedAsIs
                             candidate.nativePropAsIs =
                                 converted.nativePropAsIs
+                            candidate.unknownAsIs =
+                                converted.unknownAsIs
                             kept.add(candidate)
                         } catch (e: Throwable) {
                             if (forceAsIsFor(candidate.originalName) &&
@@ -6347,7 +6423,8 @@ class MainActivity : ComponentActivity() {
         val appliedByKey = linkedMapOf<String, Applied>()
 
         for (candidate in candidates) {
-            val error = if (forceAsIsFor(candidate.originalName)) null else
+            val error = if (forceAsIsFor(candidate.originalName) ||
+                isYtdOrYdd(candidate.originalName)) null else
                 validateAddition(candidate.file, candidate.originalName, candidate.targetPath)
             if (error != null) {
                 rejected.add(error)
@@ -6423,6 +6500,9 @@ class MainActivity : ComponentActivity() {
             nativePropAsIs = appliedValues
                 .filter { it.candidate.nativePropAsIs }
                 .map { it.candidate.originalName },
+            unknownAsIs = appliedValues
+                .filter { it.candidate.unknownAsIs }
+                .map { it.candidate.originalName },
             replaced = appliedValues.filter { it.isReplace }
                 .map { it.candidate.originalName },
             added = appliedValues.filter { !it.isReplace }
@@ -6450,6 +6530,7 @@ class MainActivity : ComponentActivity() {
         var convertedYtd: Boolean = false,
         var fullPedAsIs: Boolean = false,
         var nativePropAsIs: Boolean = false,
+        var unknownAsIs: Boolean = false,
         val preview: ReplacePreview? = null,
         val needsConversion: Boolean = false,
         val extraTargetPaths: List<String> = emptyList(),
@@ -6524,7 +6605,8 @@ class MainActivity : ComponentActivity() {
                         staged.delete()
                         return@forEachIndexed
                     }
-                    val error = if (forceAsIsFor(originalName)) null else
+                    val error = if (forceAsIsFor(originalName) ||
+                            isYtdOrYdd(originalName)) null else
                         validateAddition(staged, originalName, decision.targetPath)
                     if (error != null) {
                         skipped.add(error)
@@ -6685,6 +6767,7 @@ class MainActivity : ComponentActivity() {
                     item.convertedYtd = converted.converted
                     item.fullPedAsIs = converted.fullPedAsIs
                     item.nativePropAsIs = converted.nativePropAsIs
+                    item.unknownAsIs = converted.unknownAsIs
                     // v0.7.88: salinan terpisah untuk tiap
                     // tempat tambahan yang ikut di-replace.
                     item.extraFiles = item.extraTargetPaths.map { _ ->
@@ -6745,6 +6828,7 @@ class MainActivity : ComponentActivity() {
         val convertedNames = mutableListOf<String>()
         val fullPedNames = mutableListOf<String>()
         val nativePropNames = mutableListOf<String>()
+        val unknownNames = mutableListOf<String>()
         val finalSkipped = skipped.toMutableList()
         for (item in plan) {
             val targets = listOf(item.targetPath to item.file) +
@@ -6797,6 +6881,9 @@ class MainActivity : ComponentActivity() {
             if (item.nativePropAsIs) {
                 nativePropNames.add(item.originalName)
             }
+            if (item.unknownAsIs) {
+                unknownNames.add(item.originalName)
+            }
         }
         val needAutoSave = presentImportResult(
             ImportResult(
@@ -6805,7 +6892,8 @@ class MainActivity : ComponentActivity() {
                 added = addedNames,
                 skipped = finalSkipped,
                 fullPedAsIs = fullPedNames,
-                nativePropAsIs = nativePropNames
+                nativePropAsIs = nativePropNames,
+                unknownAsIs = unknownNames
             )
         )
         renderEntries()
@@ -6827,7 +6915,8 @@ class MainActivity : ComponentActivity() {
         val isReplace: Boolean,
         val convertedYtd: Boolean = false,
         val fullPedAsIs: Boolean = false,
-        val nativePropAsIs: Boolean = false
+        val nativePropAsIs: Boolean = false,
+        val unknownAsIs: Boolean = false
     )
 
     private data class FolderImportPlan(
@@ -7024,9 +7113,10 @@ class MainActivity : ComponentActivity() {
                                         staged.delete()
                                         break
                                     }
-                                    val error = validateAddition(
-                                        staged, name, childTarget
-                                    )
+                                    val error = if (isYtdOrYdd(name)) null
+                                        else validateAddition(
+                                            staged, name, childTarget
+                                        )
                                     if (error != null) {
                                         skipped.add(error)
                                         staged.delete()
@@ -7059,7 +7149,9 @@ class MainActivity : ComponentActivity() {
                                         convertedYtd = converted.converted,
                                         fullPedAsIs = converted.fullPedAsIs,
                                         nativePropAsIs =
-                                            converted.nativePropAsIs
+                                            converted.nativePropAsIs,
+                                        unknownAsIs =
+                                            converted.unknownAsIs
                                     )
                                 } catch (e: Throwable) {
                                     staged?.delete()
@@ -7211,6 +7303,7 @@ class MainActivity : ComponentActivity() {
         val convertedNames = mutableListOf<String>()
         val fullPedNames = mutableListOf<String>()
         val nativePropNames = mutableListOf<String>()
+        val unknownNames = mutableListOf<String>()
         val finalSkipped = plan.skipped.toMutableList()
         for (item in plan.items) {
             if (stagedNewFolders.any { it.equals(item.targetPath, ignoreCase = true) }) {
@@ -7242,6 +7335,9 @@ class MainActivity : ComponentActivity() {
             if (item.nativePropAsIs) {
                 nativePropNames.add(item.targetPath)
             }
+            if (item.unknownAsIs) {
+                unknownNames.add(item.targetPath)
+            }
         }
         val needAutoSave = presentImportResult(
             ImportResult(
@@ -7251,7 +7347,8 @@ class MainActivity : ComponentActivity() {
                 skipped = finalSkipped,
                 foldersCreated = foldersCreatedNames,
                 fullPedAsIs = fullPedNames,
-                nativePropAsIs = nativePropNames
+                nativePropAsIs = nativePropNames,
+                unknownAsIs = unknownNames
             )
         )
         renderEntries()

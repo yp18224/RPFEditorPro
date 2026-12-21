@@ -2,7 +2,56 @@ package com.example.rpfeditor
 
 import java.util.Locale
 
-// ===== Konversi model .ydd PC -> Android (v0.7.86) =====
+// ===== Konversi model .ydd PC -> Android (v0.9.8) =====
+// v0.9.8: video Yudha hoodie ghost saja bidang putih
+// polos di sisi pinggang, tanpa konversi tekstur
+// berantakan. Bedah file: hanya 8 dari 6.137 vertex
+// anomali Colour0+Colour1 putih penuh dan UV pojok
+// tekstur, membentuk strip polos itu; tiap vertex
+// anomali punya duplikat posisi persis berpola normal.
+// Vertex anomali stride-72 kini menyalin ekor
+// warna/UV/tangent (+32..+72) dari duplikat normalnya
+// saat konversi; posisi, bobot, tulang, skeleton,
+// boots, dan celana tidak disentuh. Belum terbukti di
+// perangkat; ini APK uji.
+// v0.9.7: uji perangkat v0.9.6 hoodie ghost masih
+// bergaris hitam berkedip, jadi matriks bukan
+// penyebabnya. Yang sama di v0.9.4/v0.9.6 tetapi
+// tidak ada di pakaian asli Android: palet geometry
+// 83 entri dengan indeks berbobot lengan kanan 64
+// (MH_R_Elbow) dan 65 (RB_R_ArmRoll), melewati batas
+// aman 64 matriks palet skinning, padahal tulang
+// berbobot hanya 21. Palet geometry pakaian
+// stride-72 di atas 64 kini dipadatkan ke tulang
+// berbobot urut menaik (83 -> 21, indeks tertinggi
+// 20) dan index blend di-remap; skeleton, matriks,
+// hash, pasangan, boots, dan celana tidak disentuh.
+// Belum terbukti di perangkat; ini APK uji.
+// v0.9.6: uji perangkat v0.9.4 hoodie ghost tampil
+// tetapi garis hitam tipis berkedip; pemangkasan
+// tulang v0.9.5 membuat bug memburuk sehingga dicabut
+// (basis kembali v0.9.4). Bedah matriks: hoodie ghost
+// skeleton-nya kerangka ped penuh dengan
+// SKEL_Spine_Root, dan matriks inverse-bind tulang
+// turunan Spine_Root masih frame dunia PC (z naik),
+// sedangkan file pakaian asli Android (uppr_012,
+// ESSENTIAL, uppr_009) frame komponen. Transformasi
+// baris (-baris2, baris1, baris0) + translasi
+// t + 0,018706*(baris0'+baris2') terbukti offline
+// menghasilkan matriks spine/lengan/clavicle persis
+// file asli (selisih < 0,00002). Boots/celana ghost
+// tidak punya Spine_Root dan matriksnya sudah persis
+// pola asli, jadi tidak disentuh. Belum terbukti di
+// perangkat; ini APK uji.
+// v0.9.4: mod ghost kiriman Yudha, ketiga .ydd PC
+// native dilewati saat konversi ON. Hoodie
+// uppr_028_u dan boots feet_001_u ditolak pointer
+// asing: array geometry satu pointer menumpang di
+// shaderIndex+8; alias persis itu kini diizinkan
+// sempit. Celana lowr_001_u ditolak pola shader:
+// wrinkle PC native 0x83fb2c58 20 parameter kini
+// dinormalkan seperti ped/ped_alpha. Belum terbukti
+// di perangkat; ini APK uji.
 // v0.7.86: dua file gagal kiriman Yudha. (1) uppr_009_u
 // dilewati "hasil konversi tidak valid (page map)":
 // layout page graphics hasil memilih page 1 MiB yang
@@ -886,9 +935,10 @@ internal object YddConvert {
      * tinggi, vektor 0xa701..0xa001 (Android
      * 0xbb01..0xb401). Kenali dari layout yang sah lalu
      * normalkan vtable menurut peran struct dan tipe
-     * parameter menurut pola persis dua hash bahan yang
+     * parameter menurut pola persis hash bahan yang
      * dikenal (ped 0x34d90761 13 parameter, ped_alpha
-     * 0x44789aa6 12 parameter), di salinan system segment
+     * 0x44789aa6 12 parameter, wrinkle 0x83fb2c58
+     * 20 parameter sejak v0.9.4), di salinan system segment
      * hasil inflate, agar jalur konversi lama yang
      * terbukti bisa bekerja. False bila layout tidak
      * meyakinkan; penolakan lama tetap berlaku.
@@ -919,6 +969,19 @@ internal object YddConvert {
                 listOf(0x200L, 0x300L, 0x400L, 0x500L) +
                     nativeVectors to
                     listOf(0L, 0x200L, 0x500L, 0x600L) +
+                    vectorTypes
+                ),
+            // v0.9.4: wrinkle PC native (celana ghost
+            // lowr_001) 20 parameter: tekstur
+            // 0x200..0xd00 tanpa slot diffuse 0, vektor
+            // native; dinormalkan ke susunan Android
+            // 0,0x200..0xc00 + vektor Android, sama
+            // seperti pola ped/ped_alpha di atas.
+            0x83fb2c58L to (
+                (0x200L..0xd00L step 0x100).toList() +
+                    nativeVectors to
+                    listOf(0L) +
+                    (0x200L..0xc00L step 0x100).toList() +
                     vectorTypes
                 )
         )
@@ -1052,7 +1115,149 @@ internal object YddConvert {
                 w.u64(paramArray + i * 0x10, type)
             }
         }
+        // v0.9.6: matriks inverse-bind turunan
+        // SKEL_Spine_Root (hoodie ghost) masih frame
+        // dunia PC; normalkan ke frame komponen pola
+        // file pakaian asli. Skeleton tanpa pola persis
+        // itu (boots/celana ghost, helm Shark) tidak
+        // disentuh sama sekali.
+        skeletons.distinct().forEach {
+            normalizeSpineRootMatrices(sys, it)
+        }
         return true
+    }
+
+    /**
+     * v0.9.6: normalkan matriks inverse-bind (array di
+     * skeleton+0x28) tulang SKEL_Spine_Root beserta
+     * turunannya dari frame dunia PC ke frame komponen
+     * Android, hanya bila polanya persis hoodie ghost:
+     * Spine_Root berinduk SKEL_ROOT dan rotasi matriksnya
+     * [[0,0,1],[0,-1,0],[1,0,0]] dengan translasi
+     * sekitar [0,0187, 0,0071, 0]. Baris rotasi baru
+     * (-baris2, baris1, baris0) dan translasi baru
+     * t + offset*(baris0'+baris2') dengan offset dari
+     * translasi x Spine_Root; terbukti offline cocok
+     * dengan matriks spine/lengan file asli uppr_012
+     * sampai < 0,00002. Matriks lokal (skeleton+0x30)
+     * sudah pola asli dan tidak disentuh. Bila ada
+     * bagian tidak meyakinkan, tidak mengubah apa pun.
+     */
+    private fun normalizeSpineRootMatrices(
+        sys: ByteArray,
+        sk: Int
+    ) {
+        val r = BinReader(sys)
+        val w = BinWriter(sys)
+        fun ptr(off: Int): Int? = try {
+            optSysPtr(r, off, sys.size)
+        } catch (_: Throwable) {
+            null
+        }
+        if (sk + 0x70 > sys.size) return
+        val bones = r.u8(sk + 0x1a)
+        if (bones !in 1..128) return
+        val boneArr = ptr(sk + 0x20) ?: return
+        val mat1 = ptr(sk + 0x28) ?: return
+        val parentArr = ptr(sk + 0x38) ?: return
+        if (boneArr + bones * 0x50 > sys.size ||
+            mat1 + bones * 64 > sys.size ||
+            parentArr + bones * 2 > sys.size
+        ) return
+        val names = mutableListOf<String>()
+        val parents = mutableListOf<Int>()
+        for (b in 0 until bones) {
+            val rec = boneArr + b * 0x50
+            val nameOff = ptr(rec + 0x38) ?: return
+            val name = try {
+                r.cString(nameOff, sys.size)
+            } catch (_: Throwable) {
+                return
+            }
+            names.add(name)
+            parents.add(r.u16(parentArr + b * 2))
+        }
+        if (parents.any { it != 0xFFFF && it >= bones }) return
+        val spineRoot = names.indexOf("SKEL_Spine_Root")
+        if (spineRoot < 0) return
+        val rootParent = parents[spineRoot]
+        if (rootParent >= bones ||
+            names[rootParent] != "SKEL_ROOT"
+        ) return
+        fun mat(b: Int): FloatArray = FloatArray(16) {
+            f32(r, mat1 + b * 64 + it * 4)
+        }
+        val sr = mat(spineRoot)
+        val expected = floatArrayOf(
+            0f, 0f, 1f, 0f,
+            0f, -1f, 0f, 0f,
+            1f, 0f, 0f, 0f
+        )
+        for (i in 0 until 12) {
+            if (kotlin.math.abs(sr[i] - expected[i]) > 0.01f) {
+                return
+            }
+        }
+        val offset = sr[12]
+        if (offset !in 0.01f..0.03f ||
+            kotlin.math.abs(sr[13] - 0.0071f) > 0.01f ||
+            kotlin.math.abs(sr[14]) > 0.01f
+        ) return
+        // Turunan Spine_Root termasuk dirinya; rantai
+        // induk dijaga dari siklus.
+        val targets = mutableListOf<Int>()
+        for (b in 0 until bones) {
+            var cur = b
+            var steps = 0
+            while (cur != 0xFFFF && steps <= bones) {
+                if (cur == spineRoot) {
+                    targets.add(b)
+                    break
+                }
+                cur = parents[cur]
+                steps++
+            }
+        }
+        if (targets.isEmpty()) return
+        // Validasi semua matriks sasaran dulu; jangan
+        // mengubah sebagian bila ada yang tidak wajar.
+        val mats = targets.map { mat(it) }
+        for (m in mats) {
+            if (m.any { !it.isFinite() }) return
+            for (row in 0 until 3) {
+                val norm = kotlin.math.sqrt(
+                    m[row * 4] * m[row * 4] +
+                        m[row * 4 + 1] * m[row * 4 + 1] +
+                        m[row * 4 + 2] * m[row * 4 + 2]
+                )
+                if (norm !in 0.9f..1.1f ||
+                    kotlin.math.abs(m[row * 4 + 3]) > 0.01f
+                ) return
+            }
+            if (kotlin.math.abs(m[15]) > 0.01f) return
+        }
+        for ((index, b) in targets.withIndex()) {
+            val m = mats[index]
+            val newRows = arrayOf(
+                floatArrayOf(-m[8], -m[9], -m[10]),
+                floatArrayOf(m[4], m[5], m[6]),
+                floatArrayOf(m[0], m[1], m[2])
+            )
+            val base = mat1 + b * 64
+            for (row in 0 until 3) {
+                for (col in 0 until 3) {
+                    w.u32(
+                        base + row * 16 + col * 4,
+                        newRows[row][col].toBits()
+                    )
+                }
+            }
+            for (col in 0 until 3) {
+                val t = m[12 + col] +
+                    offset * (newRows[0][col] + newRows[2][col])
+                w.u32(base + 48 + col * 4, t.toBits())
+            }
+        }
     }
 
     private fun parseParts(
@@ -1999,6 +2204,69 @@ internal object YddConvert {
         }
     }
 
+    /**
+     * v0.9.8: peta perbaikan vertex putih-pojok stride-72.
+     * Vertex anomali: Colour0 (+32) dan Colour1 (+36)
+     * putih penuh serta UV0 (+40) di pojok tekstur
+     * (u~0, v~1), pola strip polos hoodie ghost. Nilai
+     * pengganti adalah ekor +32..+72 (warna/UV/tangent)
+     * vertex duplikat berposisi persis yang berpola
+     * normal. Tanpa duplikat normal vertex dibiarkan.
+     */
+    private fun whiteCornerVertexFixes(
+        bytes: ByteArray, dataOff: Int,
+        vertexCount: Int, stride: Int
+    ): Map<Int, ByteArray> {
+        if (stride != 72) return emptyMap()
+        fun f32At(off: Int): Float =
+            java.lang.Float.intBitsToFloat(
+                (bytes[off].toInt() and 0xFF) or
+                    ((bytes[off + 1].toInt() and 0xFF) shl 8) or
+                    ((bytes[off + 2].toInt() and 0xFF) shl 16) or
+                    ((bytes[off + 3].toInt() and 0xFF) shl 24)
+            )
+        fun anomalous(off: Int): Boolean {
+            for (i in 32 until 40) {
+                if (bytes[off + i] != 0xFF.toByte()) return false
+            }
+            val u = f32At(off + 40)
+            val v = f32At(off + 44)
+            return u.isFinite() && v.isFinite() &&
+                kotlin.math.abs(u) < 0.01f &&
+                kotlin.math.abs(v - 1f) < 0.01f
+        }
+        fun posKey(off: Int): String {
+            val sb = StringBuilder(24)
+            for (i in 0 until 12) {
+                sb.append(
+                    "%02x".format(bytes[off + i].toInt() and 0xFF)
+                )
+            }
+            return sb.toString()
+        }
+        val normalByPos = HashMap<String, Int>()
+        var anyAnomalous = false
+        for (v in 0 until vertexCount) {
+            val off = dataOff + v * stride
+            if (off + stride > bytes.size) return emptyMap()
+            if (anomalous(off)) {
+                anyAnomalous = true
+            } else {
+                normalByPos.putIfAbsent(posKey(off), v)
+            }
+        }
+        if (!anyAnomalous) return emptyMap()
+        val fixes = HashMap<Int, ByteArray>()
+        for (v in 0 until vertexCount) {
+            val off = dataOff + v * stride
+            if (!anomalous(off)) continue
+            val dup = normalByPos[posKey(off)] ?: continue
+            val dupOff = dataOff + dup * stride
+            fixes[v] = bytes.copyOfRange(dupOff + 32, dupOff + 72)
+        }
+        return fixes
+    }
+
     private fun permuteBlendVertex(
         src: ByteArray, srcOff: Int, dst: ByteArray, dstOff: Int
     ) {
@@ -2632,6 +2900,265 @@ internal object YddConvert {
     }
 
     /**
+     * v0.9.7: padatkan palet bone geometry pakaian
+     * stride-72 yang paletnya melewati 64 entri tetapi
+     * tulang berbobotnya tidak lebih dari 64 (hoodie
+     * ghost: palet 83, berbobot 21, indeks lengan kanan
+     * 64/65 melewati batas aman 64 matriks palet
+     * skinning Android, garis hitam tipis berkedip
+     * sejak v0.9.4; pemangkasan skeleton v0.9.5 dan
+     * normalisasi matriks v0.9.6 tidak menyembuhkannya).
+     * Hanya palet geometry dan index blend vertex yang
+     * diubah di tempat sebelum perencanaan geometry:
+     * palet baru berisi bone id berbobot urut menaik,
+     * index blend di-remap, field boneCount geometry
+     * dan field model 256+palet mengikuti. Skeleton,
+     * matriks, tabel hash, pasangan tulang, posisi,
+     * bobot, normal, dan UV tidak disentuh, jadi
+     * skinning efektif tiap vertex identik. Gerbang
+     * sempit: satu drawable berskeleton, declaration
+     * stride-72 dikenal persis, posisi finite, jumlah
+     * bobot wajar, index berbobot sah. Geometry yang
+     * data vertex/paletnya dipakai bersama geometry
+     * lain dengan pemetaan berbeda dilewati (jalur
+     * lama tetap berlaku), bukan ditolak. Mengembalikan
+     * jumlah geometry yang dipadatkan.
+     */
+    private fun compactOversizedPalette(
+        sys: ByteArray,
+        parsed: Parsed
+    ): Int {
+        if (parsed.drawableCount != 1) return 0
+        val r = BinReader(sys)
+        val w = BinWriter(sys)
+        fun ptr(off: Int): Int? = try {
+            optSysPtr(r, off, sys.size)
+        } catch (_: Throwable) {
+            null
+        }
+        val drawable = parsed.drawableOffsets.firstOrNull()
+            ?: return 0
+        if (drawable + 0x20 > sys.size ||
+            ptr(drawable + 0x18) == null
+        ) return 0
+        class GeomInfo(
+            val offset: Int,
+            val vertexCount: Int,
+            val palette: List<Int>,
+            val paletteOff: Int,
+            val vertexDataOff: Int,
+            val newPalette: List<Int>,
+            val mapping: List<Int>
+        )
+        val geomOffsets = parsed.models
+            .flatMap { it.geometryOffsets }.distinct()
+        // Rentang data vertex/palet semua geometry untuk
+        // cek pemakaian bersama; yang tidak terbaca
+        // diabaikan di sini (jalur lama yang menolaknya).
+        class RangeInfo(
+            val offset: Int,
+            val vertexStart: Int,
+            val vertexEnd: Int,
+            val paletteStart: Int,
+            val paletteEnd: Int
+        )
+        val ranges = geomOffsets.mapNotNull { go ->
+            if (go + 0xa0 > sys.size) return@mapNotNull null
+            val stride = r.u16(go + 0x70)
+            val boneCount = r.u16(go + 0x72)
+            val vertexCount = r.u16(go + 0x60)
+            val paletteOff = ptr(go + 0x68) ?: -1
+            val vbOff = ptr(go + 0x18) ?: -1
+            if (stride !in 1..256 || vertexCount < 1 ||
+                vbOff < 0 || vbOff + 0x80 > sys.size
+            ) return@mapNotNull null
+            val vDataPtr = r.u64(vbOff + 0x20)
+            val vDataOff = (vDataPtr - Rsc7.SYSTEM_BASE).toInt()
+            if (vDataPtr < Rsc7.SYSTEM_BASE || vDataOff < 0 ||
+                vDataOff + vertexCount.toLong() * stride > sys.size
+            ) return@mapNotNull null
+            RangeInfo(
+                go, vDataOff, vDataOff + vertexCount * stride,
+                paletteOff,
+                if (paletteOff >= 0) {
+                    paletteOff + boneCount * 2
+                } else {
+                    -1
+                }
+            )
+        }
+        val candidates = mutableListOf<GeomInfo>()
+        for (go in geomOffsets) {
+            if (go + 0xa0 > sys.size ||
+                r.u64(go) != PC_GEOMETRY_VTABLE
+            ) continue
+            val stride = r.u16(go + 0x70)
+            val boneCount = r.u16(go + 0x72)
+            val vertexCount = r.u16(go + 0x60)
+            if (stride != 72 || boneCount !in 65..256 ||
+                vertexCount < 1
+            ) continue
+            val paletteOff = ptr(go + 0x68) ?: continue
+            val vbOff = ptr(go + 0x18) ?: continue
+            if (paletteOff + boneCount * 2 > sys.size ||
+                vbOff + 0x80 > sys.size ||
+                r.u64(vbOff) != PC_VERTEX_BUFFER_VTABLE
+            ) continue
+            val declOff = ptr(vbOff + 0x30) ?: continue
+            if (declOff + KNOWN_DECLARATION.size > sys.size ||
+                !KNOWN_DECLARATION.indices.all {
+                    sys[declOff + it] == KNOWN_DECLARATION[it]
+                }
+            ) continue
+            val vDataPtr = r.u64(vbOff + 0x20)
+            val vDataOff = (vDataPtr - Rsc7.SYSTEM_BASE).toInt()
+            if (vDataPtr < Rsc7.SYSTEM_BASE || vDataOff < 0 ||
+                vDataOff + vertexCount.toLong() * stride > sys.size
+            ) continue
+            val palette = (0 until boneCount).map {
+                r.u16(paletteOff + it * 2)
+            }
+            if (palette.any { it > 255 }) continue
+            val weighted = sortedSetOf<Int>()
+            var valid = true
+            for (v in 0 until vertexCount) {
+                val off = vDataOff + v * stride
+                var sum = 0
+                for (s in 0 until 4) {
+                    val weight = sys[off + 12 + s].toInt() and 0xFF
+                    val idx = sys[off + 16 + s].toInt() and 0xFF
+                    sum += weight
+                    if (weight > 0) {
+                        if (idx >= boneCount) {
+                            valid = false
+                            break
+                        }
+                        weighted.add(palette[idx])
+                    }
+                }
+                if (!valid || sum !in 240..270 ||
+                    (0 until 3).any {
+                        !f32(r, off + it * 4).isFinite()
+                    }
+                ) {
+                    valid = false
+                    break
+                }
+            }
+            if (!valid || weighted.size !in 1..64) continue
+            val newPalette = weighted.toList()
+            val mapping = palette.map { newPalette.indexOf(it) }
+            candidates.add(
+                GeomInfo(
+                    go, vertexCount, palette, paletteOff,
+                    vDataOff, newPalette, mapping
+                )
+            )
+        }
+        if (candidates.isEmpty()) return 0
+        // Konflik pemakaian bersama: data vertex atau
+        // palet yang tumpang tindih geometry lain tanpa
+        // pemetaan identik tidak boleh diubah sepihak.
+        val conflicted = HashSet<Int>()
+        for (cand in candidates) {
+            val vStart = cand.vertexDataOff
+            val vEnd = vStart + cand.vertexCount * 72
+            val pStart = cand.paletteOff
+            val pEnd = pStart + cand.palette.size * 2
+            for (other in ranges) {
+                if (other.offset == cand.offset) continue
+                val otherCand = candidates.firstOrNull {
+                    it.offset == other.offset
+                }
+                val sameVertex = other.vertexStart == vStart &&
+                    other.vertexEnd == vEnd &&
+                    otherCand != null &&
+                    otherCand.mapping == cand.mapping
+                val samePalette = other.paletteStart == pStart &&
+                    other.paletteEnd == pEnd &&
+                    otherCand != null &&
+                    otherCand.newPalette == cand.newPalette
+                val vertexOverlap = other.vertexStart < vEnd &&
+                    vStart < other.vertexEnd
+                val paletteOverlap = other.paletteStart >= 0 &&
+                    other.paletteStart < pEnd &&
+                    pStart < other.paletteEnd
+                if ((vertexOverlap && !sameVertex) ||
+                    (paletteOverlap && !samePalette)
+                ) {
+                    conflicted.add(cand.offset)
+                    if (otherCand != null) {
+                        conflicted.add(otherCand.offset)
+                    }
+                }
+            }
+        }
+        val accepted = candidates.filter {
+            it.offset !in conflicted
+        }
+        if (accepted.isEmpty()) return 0
+        // Field model 256+palet: nilai lama/baru per model
+        // dihitung sebelum palet diubah.
+        val oldBoneCount = HashMap<Int, Int>()
+        val newBoneCount = HashMap<Int, Int>()
+        for (go in geomOffsets) {
+            if (go + 0x74 <= sys.size) {
+                oldBoneCount[go] = r.u16(go + 0x72)
+                newBoneCount[go] = r.u16(go + 0x72)
+            }
+        }
+        for (cand in accepted) {
+            newBoneCount[cand.offset] = cand.newPalette.size
+        }
+        val vertexDone = HashSet<Int>()
+        val paletteDone = HashSet<Int>()
+        for (cand in accepted) {
+            if (vertexDone.add(cand.vertexDataOff)) {
+                for (v in 0 until cand.vertexCount) {
+                    val off = cand.vertexDataOff + v * 72
+                    for (s in 0 until 4) {
+                        val weight =
+                            sys[off + 12 + s].toInt() and 0xFF
+                        val idx =
+                            sys[off + 16 + s].toInt() and 0xFF
+                        sys[off + 16 + s] = if (weight > 0) {
+                            cand.mapping[idx].toByte()
+                        } else {
+                            0
+                        }
+                    }
+                }
+            }
+            if (paletteDone.add(cand.paletteOff)) {
+                cand.newPalette.forEachIndexed { i, boneId ->
+                    w.u16(cand.paletteOff + i * 2, boneId)
+                }
+                sys.fill(
+                    0,
+                    cand.paletteOff + cand.newPalette.size * 2,
+                    cand.paletteOff + cand.palette.size * 2
+                )
+            }
+            w.u16(cand.offset + 0x72, cand.newPalette.size)
+        }
+        for (model in parsed.models) {
+            val oldMax = model.geometryOffsets
+                .mapNotNull { oldBoneCount[it] }.maxOrNull()
+                ?: continue
+            val newMax = model.geometryOffsets
+                .mapNotNull { newBoneCount[it] }.maxOrNull()
+                ?: continue
+            if (newMax != oldMax &&
+                model.offset + 0x2c <= sys.size &&
+                r.u32(model.offset + 0x28) == 256 + oldMax
+            ) {
+                w.u32(model.offset + 0x28, 256 + newMax)
+            }
+        }
+        return accepted.size
+    }
+
+    /**
      * Konversi .ydd PC ke Android. Null bila sudah Android.
      * IllegalArgumentException dwibahasa bila struktur tidak aman.
      * [originalBytes] file Android asli tujuan bila tersedia.
@@ -2770,6 +3297,11 @@ internal object YddConvert {
         ) {
             pruneOversizedSkeleton(sys, parsed)
         } else null
+        // v0.9.7: palet geometry pakaian stride-72 yang
+        // melewati 64 entri dipadatkan ke tulang
+        // berbobotnya saja (hoodie ghost 83 -> 21),
+        // skeleton/matriks tidak disentuh.
+        compactOversizedPalette(sys, parsed)
 
         // ---- Rencana geometry: validasi, blend, pecah besar ----
         val vertexBuffers = mutableListOf<Int>()
@@ -2985,10 +3517,14 @@ internal object YddConvert {
                         other is VertexKey && bytes.contentEquals(other.bytes)
                     override fun hashCode(): Int = bytes.contentHashCode()
                 }
+                val whiteCornerFixes = whiteCornerVertexFixes(
+                    sys, vDataOff, vertexCount, stride
+                )
                 fun canonicalVertex(orig: Int): ByteArray {
                     val srcOff = vDataOff + orig * stride
                     val bytes = sys.copyOfRange(srcOff, srcOff + stride)
                     permuteBlendVertex(sys, srcOff, bytes, 0)
+                    whiteCornerFixes[orig]?.copyInto(bytes, 32)
                     normalizeWhiteColour0(bytes, 0, stride)
                     return bytes
                 }
@@ -4655,10 +5191,24 @@ internal object YddConvert {
                 model.boundsOffset + boundsCount(gcOrig) * 0x20,
                 setOf(model.offset + 0x18)
             )
+            // v0.9.4: hoodie/boots ghost PC native satu
+            // geometry: array geometry (1 pointer)
+            // menumpang di separuh kedua alokasi
+            // shader-index 16 byte (model+0x08 menunjuk
+            // shaderIndex+8). Blok model lama diganti
+            // blok baru dan dinolkan di hasil, jadi
+            // alias persis ini aman; pointer asing lain
+            // tetap ditolak.
+            val geomAliasInShaderIndex = gcOrig == 1 &&
+                geomArrayOff == model.shaderIndexOffset + 8
             addGuard(
                 model.shaderIndexOffset,
                 model.shaderIndexOffset + shaderIndexAllocSize(gcOrig),
-                setOf(model.offset + 0x20)
+                if (geomAliasInShaderIndex) {
+                    setOf(model.offset + 0x20, model.offset + 0x08)
+                } else {
+                    setOf(model.offset + 0x20)
+                }
             )
         }
         for (plan in geomPlans.values) {
@@ -5186,9 +5736,14 @@ internal object YddConvert {
         for (plan in geomPlans.values) {
             if (plan.chunked || !plan.knownLayout) continue
             if (!permutedRanges.add(plan.vertexDataOff)) continue
+            val whiteCornerFixes = whiteCornerVertexFixes(
+                newSys, plan.vertexDataOff,
+                plan.vertexCount, plan.stride
+            )
             for (v in 0 until plan.vertexCount) {
                 val off = plan.vertexDataOff + v * plan.stride
                 permuteBlendVertex(newSys, off, newSys, off)
+                whiteCornerFixes[v]?.copyInto(newSys, off + 32)
                 normalizeWhiteColour0(newSys, off, plan.stride)
             }
         }
