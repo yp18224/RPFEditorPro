@@ -81,7 +81,22 @@ internal class ModelGeometry(
     val pedComponent: String? = null,
     val pedVariant: Int = 0,
     val pedVariantCount: Int = 1
-)
+) {
+    fun withPed(
+        component: String, variant: Int, count: Int,
+        // v0.9.21: nama tekstur bisa diganti kunci unik
+        // varian ini bila nama aslinya bentrok dengan
+        // tekstur model utama/varian lain yang isinya beda.
+        texName: String? = textureName
+    ) =
+        ModelGeometry(
+            vertices, indices, shaderHash, texName,
+            transparent, paint, paintChannel, paintColorRgb,
+            cutout, emissive, alphaBlend, doubleSided,
+            baseColorRgb, specular, brightness,
+            component, variant, count
+        )
+}
 
 internal class VehicleModel(
     val name: String,
@@ -107,10 +122,16 @@ internal class VehicleModel(
     // (ped: satu varian per komponen, bukan semua varian
     // yang dimuat untuk tombol Baju).
     val visibleParts: Int = 0,
-    val ytdTextureCount: Int = 0
+    val ytdTextureCount: Int = 0,
+    // v0.9.20 ganti per bagian: komponen -> jumlah varian
+    // dan label tiap varian (nomor diffuse/file).
+    val pedComponents: Map<String, Int> = emptyMap(),
+    val pedVariantLabels: Map<String, List<String>> = emptyMap(),
+    val pedInitial: Map<String, Int> = emptyMap()
 )
 
 internal object YftModel {
+    val ownerMark: String = "RPF Editor Pro - Yudha Pratama"
     private fun f32(r: BinReader, off: Int): Float =
         Float.fromBits(r.u32(off))
 
@@ -211,7 +232,9 @@ internal object YftModel {
                                     "DXT1" -> TexFormat.DXT1
                                     "DXT3" -> TexFormat.DXT3
                                     "DXT5" -> TexFormat.DXT5
-                                    else -> null
+                                    else -> TexFormat.fromCode(
+                                        r.u32(t + 0x58)
+                                    )?.takeIf { it.isAstc }
                                 } ?: continue
                                 val dataOff = ptr(t + 0x70) -
                                     Rsc7.GRAPHICS_BASE
@@ -296,7 +319,20 @@ internal object YftModel {
             val known = setOf(
                 "head", "berd", "hair", "uppr", "lowr", "hand",
                 "feet", "teef", "accs", "task", "decl", "jbib",
-                "phead"
+                "phead", "peyes", "pears", "plwrist",
+                "prwrist", "plhand", "prhand"
+            )
+            // v0.9.21: diffuse prop bernama p_head_diff_…,
+            // p_eyes_diff_…, p_lwrist_diff_… dst; awalannya
+            // sebelum garis bawah pertama hanya "p", jadi
+            // komponennya dikenali dari awalan prop utuhnya.
+            val propPrefixes = listOf(
+                "p_head_" to "phead", "p_eyes_" to "peyes",
+                "p_ears_" to "pears",
+                "p_lwrist_" to "plwrist",
+                "p_rwrist_" to "prwrist",
+                "p_lhand_" to "plhand",
+                "p_rhand_" to "prhand"
             )
             val info = mutableMapOf<Int, Pair<String, Int>>()
             for ((di, shaders) in shadersPerDrawable.withIndex()) {
@@ -306,9 +342,11 @@ internal object YftModel {
                         l.contains("_diff") || l.contains("diff_")
                     } ?: shaders.firstOrNull()?.texNames
                     ?.firstOrNull()
-                val prefix = diffuse?.lowercase()
-                    ?.substringBefore('_') ?: ""
-                val key = if (prefix in known) prefix
+                val diffuseLower = diffuse?.lowercase() ?: ""
+                val prefix = diffuseLower.substringBefore('_')
+                val key = propPrefixes.firstOrNull {
+                    diffuseLower.startsWith(it.first)
+                }?.second ?: if (prefix in known) prefix
                     else "drawable$di"
                 val variant = diffuse?.let {
                     Regex("_(\\d{3})_").find(it.lowercase())
@@ -332,6 +370,15 @@ internal object YftModel {
         }
         val pedModelCount = pedDrawables.values
             .maxOfOrNull { it.variantCount } ?: 1
+        val pedComponents: Map<String, Int> = pedDrawables.values
+            .groupBy { it.component }
+            .mapValues { (_, v) -> v.maxOf { it.variantCount } }
+        val pedVariantLabels: Map<String, List<String>> =
+            pedDrawables.values.groupBy { it.component }
+                .mapValues { (_, v) ->
+                    (0 until v.maxOf { it.variantCount })
+                        .map { (it + 1).toString() }
+                }
         // Semua drawable dimuat; pilihan varian per
         // komponen dilakukan renderer (tombol Baju).
         val selectedDrawables: List<Int> =
@@ -447,6 +494,59 @@ internal object YftModel {
                 }
             }
         }
+        // v0.9.29 laporan Yudha: helm p_head_021 livery
+        // mentok 1/1 padahal .ytd variannya banyak
+        // (p_head_diff_021_a/b/c/d...). Sebabnya tiap
+        // .ytd varian berisi tekstur dengan NAMA DALAM
+        // yang sama, jadi peta tekstur hanya menyimpan
+        // yang pertama dan sisanya terbuang (status
+        // penampil pun hanya "1 tekstur .ytd terbaca").
+        // Sekarang .ydd otomatis membaca semua .ytd
+        // pasangannya: tekstur diffuse bernama sama dari
+        // .ytd berikutnya disimpan sebagai varian huruf
+        // berikutnya (a, b, c, ...) mengikuti urutan
+        // .ytd-nya yang sudah terurut nama, jadi tombol
+        // Livery menghitung dan mengganti semuanya.
+        // Nama diffuse khusus tanpa pola _diff_NNN_x
+        // disimpan sebagai varian #v2, #v3, dst.
+        data class AssignedTex(
+            val tex: YtdTexture, val key: String,
+            val origKey: String
+        )
+        val diffuseVariantRe =
+            Regex("^(.+_diff_\\d{3}_)([a-z])((?:_.*)?)$")
+        val assignedTex = mutableListOf<AssignedTex>()
+        val seenTexKeys = mutableSetOf<String>()
+        val variantCountByOrig = mutableMapOf<String, Int>()
+        for (doc in ytdDocs) for (tex in doc.textures) {
+            val orig = tex.name.lowercase()
+            var key = orig
+            if (orig in seenTexKeys) {
+                val eligible =
+                    diffuseVariantRe.matches(orig) ||
+                        (isYdd && orig in referencedTex &&
+                            !isNonDiffuse(orig))
+                if (!eligible) continue
+                val n = (variantCountByOrig[orig] ?: 1) + 1
+                variantCountByOrig[orig] = n
+                val m = diffuseVariantRe.find(orig)
+                key = if (m != null) {
+                    var letter = 'b'
+                    var cand = m.groupValues[1] + letter +
+                        m.groupValues[3]
+                    while (cand in seenTexKeys &&
+                        letter < 'z') {
+                        letter++
+                        cand = m.groupValues[1] + letter +
+                            m.groupValues[3]
+                    }
+                    if (cand in seenTexKeys) orig + "#v" + n
+                    else cand
+                } else orig + "#v" + n
+            }
+            seenTexKeys.add(key)
+            assignedTex.add(AssignedTex(tex, key, orig))
+        }
         // v0.9.1 berbasis v0.8.9 + perbaikan Misaki:
         // tekstur normal/spec/env yang tidak digambar
         // tidak di-decode (478 MB di Misaki) dan tekstur
@@ -490,12 +590,15 @@ internal object YftModel {
         // penuh). Perkirakan total piksel hasil decode
         // SEBELUM decode, lalu turunkan batas ukuran
         // bertahap sampai totalnya di bawah anggaran
-        // 96 MB. Tekstur dirujuk/diffuse tetap didahulukan
+        // 72 MB (v1.0.17 diturunkan dari 96 MB agar ada
+        // ruang heap untuk membuka .ytd sesudahnya).
+        // Tekstur dirujuk/diffuse tetap didahulukan
         // urutannya, jadi yang turun hanya resolusi
         // penampil, bukan tekstur badan hilang/abu-abu.
         val plannedTex = linkedMapOf<String, Pair<Int, Int>>()
-        for (doc in ytdDocs) for (tex in doc.textures) {
-            val k = tex.name.lowercase()
+        for (assigned in assignedTex) {
+            val tex = assigned.tex
+            val k = assigned.key
             if (!skipTexture(tex.name) &&
                 TexCodec.canDecode(tex.format) &&
                 tex.width > 0 && tex.height > 0 &&
@@ -522,7 +625,7 @@ internal object YftModel {
             return total
         }
         var capScale = 1
-        while (plannedBytes(capScale) > 96L * 1024 * 1024 &&
+        while (plannedBytes(capScale) > 72L * 1024 * 1024 &&
             capScale < 8
         ) capScale *= 2
         fun texCap(name: String): Int =
@@ -547,15 +650,62 @@ internal object YftModel {
         }
         val textures = linkedMapOf<String, ModelTexture>()
         var decodedBytes = 0L
-        val allYtdTex = ytdDocs.flatMap { it.textures }
-            .sortedBy { texPriority(it.name) }
-        for (tex in allYtdTex) {
-                val key = tex.name.lowercase()
+        var keptVariantCount = 0
+        // Varian yang isinya persis sama dengan tekstur
+        // pertama (mis. .ytd sama terbaca dari dua arsip)
+        // tidak dihitung sebagai livery baru.
+        fun sameAsExisting(
+            origKey: String, w: Int, h: Int, px: IntArray
+        ): Boolean {
+            val existing = textures[origKey] ?: return false
+            if (w <= 0 || h <= 0 || px.isEmpty()) return false
+            var checked = 0
+            var mismatched = 0
+            val steps = 48
+            for (sy in 0 until steps) {
+                val y = (sy * h / steps).coerceIn(0, h - 1)
+                val ey = (y.toLong() * existing.height / h)
+                    .toInt().coerceIn(0, existing.height - 1)
+                for (sx in 0 until steps) {
+                    val x = (sx * w / steps).coerceIn(0, w - 1)
+                    val ex = (x.toLong() * existing.width / w)
+                        .toInt()
+                        .coerceIn(0, existing.width - 1)
+                    val a = px[y * w + x]
+                    val b = existing.argb[
+                        ey * existing.width + ex]
+                    checked++
+                    var diff = 0
+                    for (shift in intArrayOf(24, 16, 8, 0)) {
+                        val d = ((a ushr shift) and 0xFF) -
+                            ((b ushr shift) and 0xFF)
+                        if (d < 0) diff -= d else diff += d
+                    }
+                    if (diff > 24) mismatched++
+                }
+            }
+            return checked > 0 &&
+                mismatched.toDouble() / checked < 0.001
+        }
+        // Tekstur ASTC asli di-decode lewat GPU sesudah loop
+        // software, satu sesi EGL untuk semuanya.
+        data class AstcJob(
+            val tex: YtdTexture, val level: Int, val cap: Int,
+            val key: String, val origKey: String
+        )
+        val astcJobs = mutableListOf<AstcJob>()
+        val allYtdTex = assignedTex
+            .sortedBy { texPriority(it.tex.name) }
+        for (assigned in allYtdTex) {
+                val tex = assigned.tex
+                val key = assigned.key
+                val origKey = assigned.origKey
                 if (textures.containsKey(key)) continue
                 if (skipTexture(tex.name)) continue
-                if (!TexCodec.canDecode(tex.format)) continue
+                if (!TexCodec.canDecode(tex.format) &&
+                    !tex.format.isAstc) continue
                 if (tex.width <= 0 || tex.height <= 0) continue
-                val cap = texCap(tex.name)
+                val cap = texCap(key)
                 var level = 0
                 var w = tex.width
                 var h = tex.height
@@ -564,20 +714,71 @@ internal object YftModel {
                 ) {
                     w = max(1, w / 2); h = max(1, h / 2); level++
                 }
+                if (tex.format.isAstc) {
+                    // Hanya tekstur yang dirujuk/diffuse yang
+                    // di-decode GPU; arsip besar berisi ribuan
+                    // tekstur ASTC lain yang tidak digambar.
+                    if (texPriority(tex.name) <= 1) {
+                        astcJobs.add(AstcJob(
+                            tex, level, cap, key, origKey))
+                    }
+                    continue
+                }
                 try {
                     val (dw, dh, px) = TexCodec.decodeLevel(
                         tex.format, tex.width, tex.height, tex.levels,
                         tex.dataSlice(), level
                     )
                     val (fw, fh, fpx) = downsample(dw, dh, px, cap)
+                    if (key != origKey &&
+                        sameAsExisting(origKey, fw, fh, fpx)
+                    ) continue
                     val bytes = fw.toLong() * fh * 4L
                     if (decodedBytes + bytes >
-                        128L * 1024 * 1024 &&
-                        texPriority(tex.name) > 0
+                        96L * 1024 * 1024 &&
+                        (texPriority(tex.name) > 0 ||
+                            key != origKey)
                     ) continue
                     decodedBytes += bytes
                     textures[key] = ModelTexture(tex.name, fw, fh, fpx)
+                    if (key != origKey) keptVariantCount++
                 } catch (_: Throwable) { }
+        }
+        if (astcJobs.isNotEmpty()) {
+            try {
+                AstcGpu.Session().use { gpu ->
+                    for (job in astcJobs) {
+                        val tex = job.tex
+                        val key = job.key
+                        val origKey = job.origKey
+                        if (textures.containsKey(key)) continue
+                        try {
+                            val (dw, dh, px) = gpu.decodeLevel(
+                                tex.format, tex.width, tex.height,
+                                tex.levels, tex.dataSlice(), job.level
+                            )
+                            val (fw, fh, fpx) =
+                                downsample(dw, dh, px, job.cap)
+                            if (key != origKey &&
+                                sameAsExisting(
+                                    origKey, fw, fh, fpx)
+                            ) continue
+                            val bytes = fw.toLong() * fh * 4L
+                            if (decodedBytes + bytes >
+                                96L * 1024 * 1024 &&
+                                (texPriority(tex.name) > 0 ||
+                                    key != origKey)
+                            ) continue
+                            decodedBytes += bytes
+                            textures[key] =
+                                ModelTexture(tex.name, fw, fh, fpx)
+                            if (key != origKey) keptVariantCount++
+                        } catch (_: Throwable) { }
+                    }
+                }
+            } catch (_: Throwable) {
+                // GPU tanpa ASTC: model tetap tampil seperti lama.
+            }
         }
         for (emb in embedded.sortedBy { texPriority(it.name) }) {
             val key = emb.name.lowercase()
@@ -602,7 +803,7 @@ internal object YftModel {
                 val (fw, fh, fpx) = downsample(dw, dh, px, cap)
                 val bytes = fw.toLong() * fh * 4L
                 if (decodedBytes + bytes >
-                    128L * 1024 * 1024 &&
+                    96L * 1024 * 1024 &&
                     texPriority(emb.name) > 0
                 ) continue
                 decodedBytes += bytes
@@ -610,7 +811,8 @@ internal object YftModel {
             } catch (_: Throwable) { }
         }
         val ytdTexTotal = ytdDocs.flatMap { it.textures }
-            .map { it.name.lowercase() }.distinct().size
+            .map { it.name.lowercase() }.distinct().size +
+            keptVariantCount
         // Lepas segment .ytd besar sebelum membangun
         // geometri: piksel hasil decode sudah di textures.
         ytdDocs.clear()
@@ -624,17 +826,37 @@ internal object YftModel {
         val pedTextureCount: Int = if (!isYdd) 1 else {
             val components = pedDrawables.values
                 .map { it.component }.toSet()
+            // v0.9.28: varian livery helm/prop bernama
+            // p_head_diff_021_a (tanpa akhiran _uni) dan
+            // komponennya phead, pola lama tidak
+            // mengenalinya jadi tombol Livery mentok 1/1.
             val diffuseRe =
-                Regex("^([a-z]+)_diff_(\\d{3})_([a-z])_")
+                Regex("^(.+)_diff_(\\d{3})_([a-z])(?:_|$)")
+            val compAliases = mapOf(
+                "p_head" to "phead", "p_eyes" to "peyes",
+                "p_ears" to "pears", "p_lwrist" to "plwrist",
+                "p_rwrist" to "prwrist",
+                "p_lhand" to "plhand", "p_rhand" to "prhand"
+            )
             val letters = mutableMapOf<String, MutableSet<String>>()
             for (key in textures.keys) {
                 val m = diffuseRe.find(key) ?: continue
-                if (m.groupValues[1] !in components) continue
+                val comp = compAliases[m.groupValues[1]]
+                    ?: m.groupValues[1]
+                if (comp !in components) continue
                 val group = m.groupValues[1] + m.groupValues[2]
                 letters.getOrPut(group) { mutableSetOf() }
                     .add(m.groupValues[3])
             }
-            maxOf(1, letters.values.maxOfOrNull { it.size } ?: 1)
+            val hashMax = textures.keys
+                .filter { "#v" in it }
+                .groupBy { it.substringBefore("#v") }
+                .values.maxOfOrNull { it.size + 1 } ?: 1
+            maxOf(
+                1,
+                letters.values.maxOfOrNull { it.size } ?: 1,
+                hashMax
+            )
         }
         // Isi tiap tekstur: seberapa banyak pikselnya
         // benar-benar terlihat (alpha) dan berwarna.
@@ -659,6 +881,37 @@ internal object YftModel {
             if (n == 0) return -1.0
             return opaque.toDouble() / n +
                 (alphaSum.toDouble() / n) / 255.0
+        }
+        // Tekstur hitam/kosong: ter-decode tetapi isinya
+        // hitam pekat atau alpha kosong (diffuse template/
+        // bersama dlc). Memilihnya membuat preview 3D
+        // hitam walau diffuse pasangan yang berisi ada.
+        fun texBlackEmpty(key: String): Boolean {
+            val tex = textures[key.lowercase()] ?: return true
+            val px = tex.argb
+            if (px.isEmpty()) return true
+            val step = max(1, px.size / 4096)
+            var n = 0; var opaque = 0
+            var lumSum = 0L; var lumMax = 0
+            var i = 0
+            while (i < px.size) {
+                val c = px[i]
+                val a = (c ushr 24) and 0xFF
+                if (a > 24) {
+                    opaque++
+                    val lum = maxOf(
+                        (c ushr 16) and 0xFF,
+                        (c ushr 8) and 0xFF, c and 0xFF
+                    )
+                    lumSum += lum
+                    if (lum > lumMax) lumMax = lum
+                }
+                n++; i += step
+            }
+            if (n == 0 || opaque == 0) return true
+            if (opaque.toDouble() / n < 0.02) return true
+            return lumMax < 40 &&
+                lumSum.toDouble() / opaque < 12.0
         }
         // Livery terbaik dari isi .ytd: varian sign/livery
         // bernomor terkecil yang isinya nyata.
@@ -732,7 +985,7 @@ internal object YftModel {
                 ) return bestLivery
                 val refDiffuse = texNames.firstOrNull {
                     !isLiveryName(it) && !isNonDiffuse(it) &&
-                        present(it)
+                        present(it) && !texBlackEmpty(it)
                 }
                 if (refDiffuse != null) return refDiffuse
                 if (bestLivery != null) return bestLivery
@@ -744,9 +997,43 @@ internal object YftModel {
                 return texNames.getOrNull(1)
                     ?: texNames.firstOrNull()
             }
-            val first = texNames.firstOrNull() ?: return null
-            if (isNonDiffuse(first)) return null
-            return first
+            // v0.9.14: jangan abu-abu. Bila diffuse pertama
+            // shader tidak ada/tidak ter-decode, pakai
+            // diffuse lain dari shader yang ada, lalu
+            // tekstur *_diff_NNN_a_* pasangan komponen ini
+            // dari .ytd yang terkumpul (celana/baju/sepatu/
+            // rambut/helm), bukan bahan polos abu-abu.
+            val first = texNames.firstOrNull()
+            if (first != null && !isNonDiffuse(first) &&
+                first.lowercase() in textures &&
+                !texBlackEmpty(first)
+            ) return first
+            val shaderDiffuse = texNames.firstOrNull {
+                !isNonDiffuse(it) &&
+                    it.lowercase() in textures &&
+                    !texBlackEmpty(it)
+            }
+            if (shaderDiffuse != null) return shaderDiffuse
+            val compNum = texNames.firstNotNullOfOrNull { n ->
+                Regex("^([a-z_]+)_diff_(\\d{3})_")
+                    .find(n.lowercase())
+                    ?.let { it.groupValues[1] to it.groupValues[2] }
+            }
+            if (compNum != null) {
+                val prefix = compNum.first + "_diff_" +
+                    compNum.second + "_"
+                textures.keys.filter {
+                    it.startsWith(prefix) && !isNonDiffuse(it) &&
+                        !texBlackEmpty(it)
+                }.sorted().firstOrNull()?.let { return it }
+            }
+            if (isYdd) {
+                textures.keys.filter {
+                    it.contains("_diff_") && !isNonDiffuse(it) &&
+                        !texBlackEmpty(it)
+                }.sorted().firstOrNull()?.let { return it }
+            }
+            return first?.takeIf { !isNonDiffuse(it) }
         }
         val selectedTex = mutableMapOf<Pair<Int, Int>, String?>()
         for (di in selectedDrawables) {
@@ -1296,7 +1583,9 @@ internal object YftModel {
             visibleParts = if (isYdd) {
                 geometries.count { it.pedVariant == 0 }
             } else geometries.size,
-            ytdTextureCount = ytdTexTotal
+            ytdTextureCount = ytdTexTotal,
+            pedComponents = pedComponents,
+            pedVariantLabels = pedVariantLabels
         )
     }
 
@@ -1679,12 +1968,434 @@ internal object YftModel {
     }
 }
 
+// ---------- Decode ASTC asli lewat GPU (v0.9.11) ----------
+// Tekstur .ytd asli port Android adalah ASTC multi-partisi/
+// dual-plane yang tidak bisa dibaca decoder software sendiri,
+// sehingga ped asli (a_f_o_ktown_01) tampil abu-abu dan
+// thumbnail isi .ytd hitam. GPU HP memang mendukung ASTC LDR,
+// jadi blok ASTC diunggah sebagai tekstur terkompresi, digambar
+// ke framebuffer, lalu pikselnya dibaca kembali sebagai ARGB.
+internal object AstcGpu {
+    private fun internalFormat(format: TexFormat): Int {
+        if (format.isAstc) {
+            val idx = TexFormat.ASTC_FORMATS.indexOfFirst {
+                it.blockWidth == format.blockWidth &&
+                    it.blockHeight == format.blockHeight
+            }
+            require(idx >= 0) { "Blok ASTC ${format.label} tidak dikenal." }
+            return 0x93B0 + idx // COMPRESSED_RGBA_ASTC_*_KHR
+        }
+        return when (format) {
+            TexFormat.ETC1 -> 0x9274 // RGB8_ETC2 (membaca data ETC1)
+            TexFormat.ETC2_RGBA -> 0x9278 // RGBA8_ETC2_EAC
+            TexFormat.EAC_R11 -> 0x9270 // R11_EAC
+            TexFormat.EAC_RG11 -> 0x9272 // RG11_EAC
+            TexFormat.BC7 -> 0x8E8C // RGBA_BPTC_UNORM
+            TexFormat.ATC -> 0x8C92
+            TexFormat.ATCE -> 0x8C93
+            TexFormat.ATCI -> 0x8C94
+            else -> throw IllegalArgumentException(
+                "Format ${format.label} tidak bisa di-decode GPU."
+            )
+        }
+    }
+
+    /** Sesi decode banyak tekstur dengan satu konteks EGL. */
+    internal class Session : java.io.Closeable {
+        private var display: android.opengl.EGLDisplay? = null
+        private var context: android.opengl.EGLContext? = null
+        private var surface: android.opengl.EGLSurface? = null
+        private var program = 0
+        private var vbo = 0
+        private var extensions = ""
+
+        init {
+            val d = android.opengl.EGL14.eglGetDisplay(
+                android.opengl.EGL14.EGL_DEFAULT_DISPLAY
+            )
+            require(d != android.opengl.EGL14.EGL_NO_DISPLAY) {
+                "EGL tidak tersedia."
+            }
+            val version = IntArray(2)
+            require(android.opengl.EGL14.eglInitialize(d, version, 0, version, 1)) {
+                "EGL gagal dimulai."
+            }
+            display = d
+            val configAttribs = intArrayOf(
+                android.opengl.EGL14.EGL_SURFACE_TYPE,
+                android.opengl.EGL14.EGL_PBUFFER_BIT,
+                android.opengl.EGL14.EGL_RENDERABLE_TYPE,
+                0x40, // EGL_OPENGL_ES3_BIT
+                android.opengl.EGL14.EGL_RED_SIZE, 8,
+                android.opengl.EGL14.EGL_GREEN_SIZE, 8,
+                android.opengl.EGL14.EGL_BLUE_SIZE, 8,
+                android.opengl.EGL14.EGL_ALPHA_SIZE, 8,
+                android.opengl.EGL14.EGL_NONE
+            )
+            val configs = arrayOfNulls<android.opengl.EGLConfig>(1)
+            val num = IntArray(1)
+            require(android.opengl.EGL14.eglChooseConfig(
+                d, configAttribs, 0, configs, 0, 1, num, 0
+            ) && num[0] > 0) { "Konfigurasi EGL ES3 tidak ada." }
+            val ctx = android.opengl.EGL14.eglCreateContext(
+                d, configs[0], android.opengl.EGL14.EGL_NO_CONTEXT,
+                intArrayOf(
+                    android.opengl.EGL14.EGL_CONTEXT_CLIENT_VERSION, 3,
+                    android.opengl.EGL14.EGL_NONE
+                ), 0
+            )
+            require(ctx != android.opengl.EGL14.EGL_NO_CONTEXT) {
+                "Konteks EGL ES3 gagal dibuat."
+            }
+            context = ctx
+            val surf = android.opengl.EGL14.eglCreatePbufferSurface(
+                d, configs[0],
+                intArrayOf(
+                    android.opengl.EGL14.EGL_WIDTH, 1,
+                    android.opengl.EGL14.EGL_HEIGHT, 1,
+                    android.opengl.EGL14.EGL_NONE
+                ), 0
+            )
+            require(surf != android.opengl.EGL14.EGL_NO_SURFACE) {
+                "Permukaan EGL gagal dibuat."
+            }
+            surface = surf
+            require(android.opengl.EGL14.eglMakeCurrent(d, surf, surf, ctx)) {
+                "Konteks EGL gagal diaktifkan."
+            }
+            extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS) ?: ""
+            program = buildProgram()
+            require(program != 0) { "Program decode ASTC gagal." }
+            val ids = IntArray(1)
+            GLES20.glGenBuffers(1, ids, 0)
+            vbo = ids[0]
+            // Segitiga layar penuh: posisi xy + uv. Baris data
+            // pertama tekstur terkompresi ada di v=0, digambar di
+            // bawah framebuffer, dan glReadPixels membaca baris
+            // bawah dulu, jadi hasil langsung urutan atas-ke-bawah.
+            val verts = floatArrayOf(
+                -1f, -1f, 0f, 0f,
+                3f, -1f, 2f, 0f,
+                -1f, 3f, 0f, 2f
+            )
+            val buf = ByteBuffer.allocateDirect(verts.size * 4)
+                .order(ByteOrder.nativeOrder()).asFloatBuffer()
+            buf.put(verts).position(0)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
+            GLES20.glBufferData(
+                GLES20.GL_ARRAY_BUFFER, verts.size * 4, buf,
+                GLES20.GL_STATIC_DRAW
+            )
+        }
+
+        private fun buildProgram(): Int {
+            fun shader(type: Int, src: String): Int {
+                val id = GLES20.glCreateShader(type)
+                GLES20.glShaderSource(id, src)
+                GLES20.glCompileShader(id)
+                val ok = IntArray(1)
+                GLES20.glGetShaderiv(
+                    id, GLES20.GL_COMPILE_STATUS, ok, 0
+                )
+                if (ok[0] == 0) {
+                    GLES20.glDeleteShader(id)
+                    return 0
+                }
+                return id
+            }
+            val vs = shader(
+                GLES20.GL_VERTEX_SHADER,
+                "attribute vec2 aPos; attribute vec2 aUv;" +
+                    "varying vec2 vUv;" +
+                    "void main(){vUv=aUv;" +
+                    "gl_Position=vec4(aPos,0.0,1.0);}"
+            )
+            val fs = shader(
+                GLES20.GL_FRAGMENT_SHADER,
+                "precision mediump float; varying vec2 vUv;" +
+                    "uniform sampler2D uTex;" +
+                    "void main(){gl_FragColor=texture2D(uTex,vUv);}"
+            )
+            if (vs == 0 || fs == 0) return 0
+            val prog = GLES20.glCreateProgram()
+            GLES20.glAttachShader(prog, vs)
+            GLES20.glAttachShader(prog, fs)
+            GLES20.glLinkProgram(prog)
+            val ok = IntArray(1)
+            GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, ok, 0)
+            GLES20.glDeleteShader(vs)
+            GLES20.glDeleteShader(fs)
+            if (ok[0] == 0) {
+                GLES20.glDeleteProgram(prog)
+                return 0
+            }
+            return prog
+        }
+
+        /**
+         * Decode satu level mip ASTC. [data] slice rantai mip
+         * utuh; mengembalikan (lebar, tinggi, piksel ARGB).
+         */
+        fun decodeLevel(
+            format: TexFormat, width: Int, height: Int,
+            levels: Int, data: Rsc7.Slice, level: Int
+        ): Triple<Int, Int, IntArray> {
+            var offset = 0L
+            var w = width
+            var h = height
+            repeat(level.coerceIn(0, max(0, levels - 1))) {
+                offset += format.levelSize(w, h)
+                w = max(1, w / 2); h = max(1, h / 2)
+            }
+            val size = format.levelSize(w, h).toInt()
+            require(offset + size <= data.size) {
+                "Data tekstur tidak lengkap."
+            }
+            when {
+                format.isAstc -> require(
+                    extensions.contains("GL_KHR_texture_compression_astc_ldr") ||
+                        extensions.contains("GL_OES_texture_compression_astc")
+                ) { "GPU tidak mendukung ASTC LDR." }
+                format == TexFormat.BC7 -> require(
+                    extensions.contains("GL_EXT_texture_compression_bptc") ||
+                        extensions.contains("GL_ARB_texture_compression_bptc")
+                ) { "GPU HP ini tidak mendukung decode BC7." }
+                format == TexFormat.ATC || format == TexFormat.ATCE ||
+                    format == TexFormat.ATCI -> require(
+                    extensions.contains("GL_AMD_compressed_ATC_texture") ||
+                        extensions.contains("GL_ATI_texture_compression_atitc")
+                ) { "GPU HP ini tidak mendukung decode ATC." }
+            }
+            val bytes = ByteBuffer.allocateDirect(size)
+                .order(ByteOrder.nativeOrder())
+            bytes.put(
+                data.bytes, data.offset + offset.toInt(), size
+            )
+            bytes.position(0)
+            val texIds = IntArray(1)
+            val fboIds = IntArray(1)
+            val rbIds = IntArray(1)
+            try {
+                GLES20.glGenTextures(1, texIds, 0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texIds[0])
+                GLES20.glTexParameteri(
+                    GLES20.GL_TEXTURE_2D,
+                    GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST
+                )
+                GLES20.glTexParameteri(
+                    GLES20.GL_TEXTURE_2D,
+                    GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST
+                )
+                GLES20.glTexParameteri(
+                    GLES20.GL_TEXTURE_2D,
+                    GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE
+                )
+                GLES20.glTexParameteri(
+                    GLES20.GL_TEXTURE_2D,
+                    GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE
+                )
+                GLES20.glCompressedTexImage2D(
+                    GLES20.GL_TEXTURE_2D, 0, internalFormat(format),
+                    w, h, 0, size, bytes
+                )
+                require(GLES20.glGetError() == GLES20.GL_NO_ERROR) {
+                    "GPU menolak tekstur ASTC ${format.label} ${w}x$h."
+                }
+                GLES20.glGenFramebuffers(1, fboIds, 0)
+                GLES20.glBindFramebuffer(
+                    GLES20.GL_FRAMEBUFFER, fboIds[0]
+                )
+                GLES20.glGenRenderbuffers(1, rbIds, 0)
+                GLES20.glBindRenderbuffer(
+                    GLES20.GL_RENDERBUFFER, rbIds[0]
+                )
+                GLES20.glRenderbufferStorage(
+                    GLES20.GL_RENDERBUFFER, 0x8058, w, h
+                )
+                GLES20.glFramebufferRenderbuffer(
+                    GLES20.GL_FRAMEBUFFER,
+                    GLES20.GL_COLOR_ATTACHMENT0,
+                    GLES20.GL_RENDERBUFFER, rbIds[0]
+                )
+                require(
+                    GLES20.glCheckFramebufferStatus(
+                        GLES20.GL_FRAMEBUFFER
+                    ) == GLES20.GL_FRAMEBUFFER_COMPLETE
+                ) { "Framebuffer decode ASTC tidak lengkap." }
+                GLES20.glViewport(0, 0, w, h)
+                GLES20.glDisable(GLES20.GL_BLEND)
+                GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+                GLES20.glDisable(GLES20.GL_CULL_FACE)
+                GLES20.glClearColor(0f, 0f, 0f, 0f)
+                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                GLES20.glUseProgram(program)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texIds[0])
+                GLES20.glUniform1i(
+                    GLES20.glGetUniformLocation(program, "uTex"), 0
+                )
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
+                val aPos = GLES20.glGetAttribLocation(program, "aPos")
+                val aUv = GLES20.glGetAttribLocation(program, "aUv")
+                GLES20.glEnableVertexAttribArray(aPos)
+                GLES20.glVertexAttribPointer(
+                    aPos, 2, GLES20.GL_FLOAT, false, 16, 0
+                )
+                GLES20.glEnableVertexAttribArray(aUv)
+                GLES20.glVertexAttribPointer(
+                    aUv, 2, GLES20.GL_FLOAT, false, 16, 8
+                )
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 3)
+                val rgba = ByteBuffer.allocateDirect(w * h * 4)
+                    .order(ByteOrder.nativeOrder())
+                GLES20.glReadPixels(
+                    0, 0, w, h, GLES20.GL_RGBA,
+                    GLES20.GL_UNSIGNED_BYTE, rgba
+                )
+                require(GLES20.glGetError() == GLES20.GL_NO_ERROR) {
+                    "Baca piksel ASTC gagal."
+                }
+                val pixels = IntArray(w * h)
+                for (i in pixels.indices) {
+                    val r = rgba.get(i * 4).toInt() and 0xFF
+                    val g = rgba.get(i * 4 + 1).toInt() and 0xFF
+                    val b = rgba.get(i * 4 + 2).toInt() and 0xFF
+                    val a = rgba.get(i * 4 + 3).toInt() and 0xFF
+                    pixels[i] = (a shl 24) or (r shl 16) or
+                        (g shl 8) or b
+                }
+                return Triple(w, h, pixels)
+            } finally {
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                if (rbIds[0] != 0) {
+                    GLES20.glDeleteRenderbuffers(1, rbIds, 0)
+                }
+                if (fboIds[0] != 0) {
+                    GLES20.glDeleteFramebuffers(1, fboIds, 0)
+                }
+                if (texIds[0] != 0) {
+                    GLES20.glDeleteTextures(1, texIds, 0)
+                }
+            }
+        }
+
+        override fun close() {
+            try {
+                if (vbo != 0) {
+                    GLES20.glDeleteBuffers(1, intArrayOf(vbo), 0)
+                    vbo = 0
+                }
+                if (program != 0) {
+                    GLES20.glDeleteProgram(program)
+                    program = 0
+                }
+            } catch (_: Throwable) { }
+            val d = display ?: return
+            try {
+                android.opengl.EGL14.eglMakeCurrent(
+                    d, android.opengl.EGL14.EGL_NO_SURFACE,
+                    android.opengl.EGL14.EGL_NO_SURFACE,
+                    android.opengl.EGL14.EGL_NO_CONTEXT
+                )
+                surface?.let {
+                    android.opengl.EGL14.eglDestroySurface(d, it)
+                }
+                context?.let {
+                    android.opengl.EGL14.eglDestroyContext(d, it)
+                }
+                android.opengl.EGL14.eglTerminate(d)
+            } catch (_: Throwable) { }
+            display = null; context = null; surface = null
+        }
+    }
+
+    /** Decode mip0 ASTC satu tekstur (sesi sekali pakai). */
+    fun decodeMip0(
+        format: TexFormat, width: Int, height: Int,
+        levels: Int, data: Rsc7.Slice
+    ): IntArray = Session().use {
+        it.decodeLevel(format, width, height, levels, data, 0).third
+    }
+
+    fun decodeLevel(
+        format: TexFormat, width: Int, height: Int,
+        levels: Int, data: Rsc7.Slice, level: Int
+    ): Triple<Int, Int, IntArray> = Session().use {
+        it.decodeLevel(format, width, height, levels, data, level)
+    }
+}
+
+/** Preset latar Editor 3D (v1.0.0-176): warna atas/bawah
+ *  gradasi. Pilihan pengguna disimpan MainActivity. */
+internal object ModelBackgrounds {
+    data class Preset(val name: String, val top: Int, val bottom: Int)
+
+    val presets = listOf(
+        Preset("Gelap", 0x2B3442, 0x14171C),
+        Preset("Hitam", 0x161616, 0x050505),
+        Preset("Putih terang", 0xFFFFFF, 0xD9DEE6),
+        Preset("Biru langit", 0x7EC8F7, 0xE8F6FF),
+        Preset("Teal gradasi", 0x0E5A66, 0x071E26),
+        Preset("Ungu gradasi", 0x6D28D9, 0x1E1033),
+        Preset("Hijau gradasi", 0x2E7D32, 0x0B2412),
+        Preset("Senja oranye", 0xF59E0B, 0x7C2D12)
+    )
+}
+
 internal class ModelGlView(context: Context) : GLSurfaceView(context) {
     @Volatile var model: VehicleModel? = null
     private val renderer = ModelRenderer()
     private var lastX = 0f
     private var lastY = 0f
     private var lastDist = 0f
+
+    /** Putar otomatis (v1.0.0-176): model berputar sendiri
+     *  sampai disentuh, dimatikan, atau keluar penampil.
+     *  Render kontinu hanya selama menyala, jadi tidak ada
+     *  timer yang bocor sesudahnya. */
+    var autoRotate: Boolean = false
+        private set
+
+    /** Dipanggil saat putar otomatis berhenti karena
+     *  sentuhan/jeda, supaya label tombol ikut berubah. */
+    var onAutoRotateStopped: (() -> Unit)? = null
+
+    var backgroundIndex: Int = 0
+        private set
+
+    fun setAutoRotate(on: Boolean) {
+        if (autoRotate == on) return
+        autoRotate = on
+        renderer.autoRotate = on
+        renderer.lastFrameNs = 0L
+        renderMode = if (on) {
+            RENDERMODE_CONTINUOUSLY
+        } else {
+            RENDERMODE_WHEN_DIRTY
+        }
+        requestRender()
+    }
+
+    private fun stopAutoRotateFromTouch() {
+        if (!autoRotate) return
+        setAutoRotate(false)
+        onAutoRotateStopped?.invoke()
+    }
+
+    fun setBackgroundPreset(index: Int) {
+        backgroundIndex = index.coerceIn(
+            0, ModelBackgrounds.presets.lastIndex
+        )
+        val preset = ModelBackgrounds.presets[backgroundIndex]
+        renderer.bgTopRgb = preset.top
+        renderer.bgBottomRgb = preset.bottom
+        requestRender()
+    }
+
+    override fun onPause() {
+        stopAutoRotateFromTouch()
+        super.onPause()
+    }
 
     init {
         setEGLContextClientVersion(2)
@@ -1696,6 +2407,7 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
     // diurai, supaya tekstur dua model tidak menumpuk
     // di heap dan menyebabkan OOM (Misaki v0.9.1).
     fun clearModel() {
+        stopAutoRotateFromTouch()
         model = null
         renderer.model = null
         queueEvent { renderer.release() }
@@ -1707,7 +2419,9 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
         renderer.model = m
         renderer.paintOverride = null
         renderer.liveryOverride = null
+        renderer.liveryHidden = false
         renderer.pedModelIndex = 0
+        renderer.pedComponentIndex = m.pedInitial
         renderer.pedTextureIndex = 0
         renderer.resetCamera()
         queueEvent { renderer.upload() }
@@ -1728,6 +2442,28 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
         requestRender()
     }
 
+    /** Sembunyikan/tampilkan livery (v1.0.2, ikon mata):
+     *  bahan cat ber-sign/livery tampil polos warna cat
+     *  selama disembunyikan, pilihan livery tidak hilang. */
+    fun setLiveryHidden(hidden: Boolean) {
+        renderer.liveryHidden = hidden
+        requestRender()
+    }
+
+    /** Zoom bertahap tombol Zoom (v1.0.2): dekat, lebih
+     *  dekat, jauh, lalu kembali normal. Mengembalikan
+     *  persen tampilan (100 = normal). */
+    fun zoomStep(): Int {
+        val levels = floatArrayOf(1f, 0.6f, 0.4f, 1.6f)
+        val current = levels.indices.minByOrNull {
+            kotlin.math.abs(levels[it] - renderer.zoom)
+        } ?: 0
+        val next = levels[(current + 1) % levels.size]
+        renderer.zoom = next
+        requestRender()
+        return (100f / next).toInt()
+    }
+
     // v0.7.99: ganti pilihan baju/model ped (varian
     // drawable tiap komponen) dan warna teksturnya
     // (huruf varian diffuse) tanpa membaca ulang model.
@@ -1737,9 +2473,19 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
         requestRender()
     }
 
+    // v0.9.20: varian satu komponen saja (baju/celana/
+    // sepatu/rambut/helm/jam/kalung/aksesori), komponen
+    // lain tidak ikut berganti.
+    fun setPedComponent(component: String, variant: Int) {
+        renderer.pedComponentIndex =
+            renderer.pedComponentIndex + (component to variant)
+        requestRender()
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                stopAutoRotateFromTouch()
                 lastX = event.x; lastY = event.y
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
@@ -1775,7 +2521,10 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
         @Volatile var model: VehicleModel? = null
         @Volatile var paintOverride: IntArray? = null
         @Volatile var liveryOverride: String? = null
+        @Volatile var liveryHidden: Boolean = false
         @Volatile var pedModelIndex: Int = 0
+        @Volatile var pedComponentIndex: Map<String, Int> =
+            emptyMap()
         @Volatile var pedTextureIndex: Int = 0
         // Varian warna diffuse ped per awalan
         // komponen_diff_NNN_, terurut hurufnya.
@@ -1784,7 +2533,14 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
         var yaw = -35f
         var pitch = 18f
         var zoom = 1f
+        @Volatile var autoRotate: Boolean = false
+        @Volatile var lastFrameNs: Long = 0L
+        @Volatile var bgTopRgb: Int =
+            ModelBackgrounds.presets[0].top
+        @Volatile var bgBottomRgb: Int =
+            ModelBackgrounds.presets[0].bottom
         private var program = 0
+        private var bgProgram = 0
         private var uploadedFor: VehicleModel? = null
         private val vbos = mutableListOf<Int>()
         private val ibos = mutableListOf<Int>()
@@ -1807,6 +2563,7 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
             GLES20.glFrontFace(GLES20.GL_CCW)
             GLES20.glCullFace(GLES20.GL_BACK)
             program = buildProgram()
+            bgProgram = buildBgProgram()
             uploadedFor = null
             upload()
         }
@@ -1908,8 +2665,8 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                 texIds[key] = ids[0]
             }
             val diffuseRe =
-                Regex("^([a-z]+_diff_\\d{3}_)[a-z]_")
-            pedTexVariants = texIds.keys
+                Regex("^([a-z]+(?:_[a-z]+)?_diff_\\d{3}_)[a-z](?:_|$)")
+            val variantMap = texIds.keys
                 .mapNotNull { key ->
                     diffuseRe.find(key)?.let {
                         it.groupValues[1] to key
@@ -1917,6 +2674,20 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                 }
                 .groupBy({ it.first }, { it.second })
                 .mapValues { it.value.sorted() }
+                .toMutableMap()
+            // Varian nama khusus #v2/#v3 dari .ytd
+            // pasangan berikutnya (v0.9.29).
+            val hashGroups = texIds.keys
+                .filter { "#v" in it }
+                .groupBy { it.substringBefore("#v") }
+            for ((baseName, keys) in hashGroups) {
+                variantMap[baseName] = (listOf(baseName) +
+                    keys.sortedBy {
+                        it.substringAfter("#v")
+                            .toIntOrNull() ?: 99
+                    }).filter { it in texIds }
+            }
+            pedTexVariants = variantMap
             for (geom in m.geometries) {
                 val vb: FloatBuffer = ByteBuffer
                     .allocateDirect(geom.vertices.size * 4)
@@ -1946,11 +2717,122 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
             uploadedFor = m
         }
 
-        override fun onDrawFrame(gl: GL10?) {
-            GLES20.glClear(
-                GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT
+        private fun rgbFloats(rgb: Int): FloatArray =
+            floatArrayOf(
+                ((rgb ushr 16) and 0xFF) / 255f,
+                ((rgb ushr 8) and 0xFF) / 255f,
+                (rgb and 0xFF) / 255f
             )
-            val m = model ?: return
+
+        /** Latar gradasi layar penuh di belakang model. */
+        private fun drawBackground() {
+            val bottom = rgbFloats(bgBottomRgb)
+            GLES20.glClearColor(bottom[0], bottom[1], bottom[2], 1f)
+            GLES20.glClear(
+                GLES20.GL_COLOR_BUFFER_BIT or
+                    GLES20.GL_DEPTH_BUFFER_BIT
+            )
+            if (bgProgram == 0) return
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+            GLES20.glDisable(GLES20.GL_CULL_FACE)
+            GLES20.glDepthMask(false)
+            GLES20.glUseProgram(bgProgram)
+            val pos = GLES20.glGetAttribLocation(bgProgram, "aPos")
+            val quad = ByteBuffer.allocateDirect(8 * 4)
+                .order(ByteOrder.nativeOrder()).asFloatBuffer()
+            quad.put(
+                floatArrayOf(
+                    -1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f
+                )
+            ).position(0)
+            // Quad latar memakai array klien: lepas buffer
+            // geometri model dulu supaya pointer-nya tidak
+            // dibaca sebagai offset di dalam VBO model.
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+            GLES20.glBindBuffer(
+                GLES20.GL_ELEMENT_ARRAY_BUFFER, 0
+            )
+            GLES20.glEnableVertexAttribArray(pos)
+            GLES20.glVertexAttribPointer(
+                pos, 2, GLES20.GL_FLOAT, false, 0, quad
+            )
+            val top = rgbFloats(bgTopRgb)
+            GLES20.glUniform3f(
+                GLES20.glGetUniformLocation(bgProgram, "uTop"),
+                top[0], top[1], top[2]
+            )
+            GLES20.glUniform3f(
+                GLES20.glGetUniformLocation(bgProgram, "uBottom"),
+                bottom[0], bottom[1], bottom[2]
+            )
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            GLES20.glDisableVertexAttribArray(pos)
+            GLES20.glDepthMask(true)
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+            GLES20.glEnable(GLES20.GL_CULL_FACE)
+            GLES20.glCullFace(GLES20.GL_BACK)
+        }
+
+        private fun buildBgProgram(): Int {
+            val vs = """
+                attribute vec2 aPos;
+                varying float vY;
+                void main() {
+                    vY = aPos.y * 0.5 + 0.5;
+                    gl_Position = vec4(aPos, 0.0, 1.0);
+                }
+            """.trimIndent()
+            val fs = """
+                precision mediump float;
+                varying float vY;
+                uniform vec3 uTop;
+                uniform vec3 uBottom;
+                void main() {
+                    gl_FragColor =
+                        vec4(mix(uBottom, uTop, vY), 1.0);
+                }
+            """.trimIndent()
+            fun shader(type: Int, src: String): Int {
+                val id = GLES20.glCreateShader(type)
+                GLES20.glShaderSource(id, src)
+                GLES20.glCompileShader(id)
+                return id
+            }
+            val prog = GLES20.glCreateProgram()
+            GLES20.glAttachShader(
+                prog, shader(GLES20.GL_VERTEX_SHADER, vs)
+            )
+            GLES20.glAttachShader(
+                prog, shader(GLES20.GL_FRAGMENT_SHADER, fs)
+            )
+            GLES20.glLinkProgram(prog)
+            val status = IntArray(1)
+            GLES20.glGetProgramiv(
+                prog, GLES20.GL_LINK_STATUS, status, 0
+            )
+            return if (status[0] != 0) prog else 0
+        }
+
+        override fun onDrawFrame(gl: GL10?) {
+            drawBackground()
+            val m = model ?: run {
+                lastFrameNs = 0L
+                return
+            }
+            if (autoRotate) {
+                val now = System.nanoTime()
+                if (lastFrameNs != 0L) {
+                    val dtSec =
+                        (now - lastFrameNs) / 1_000_000_000f
+                    // 28 derajat per detik, halus dan tidak
+                    // bergantung kecepatan frame perangkat.
+                    yaw += dtSec.coerceIn(0f, 0.1f) * 28f
+                    if (yaw > 360f) yaw -= 360f
+                }
+                lastFrameNs = now
+            } else {
+                lastFrameNs = 0L
+            }
             upload()
             if (program == 0) return
             GLES20.glUseProgram(program)
@@ -2023,7 +2905,9 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                 // varian terakhirnya.
                 if (geom.pedComponent != null &&
                     geom.pedVariant != min(
-                        pedModelIndex, geom.pedVariantCount - 1
+                        pedComponentIndex[geom.pedComponent]
+                            ?: pedModelIndex,
+                        geom.pedVariantCount - 1
                     )
                 ) continue
                 if (geom.transparent || geom.alphaBlend) {
@@ -2051,11 +2935,11 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                 ) {
                     val base = (geom.textureName ?: "").lowercase()
                     val prefix = Regex(
-                        "^([a-z]+_diff_\\d{3}_)[a-z]_"
+                        "^([a-z]+(?:_[a-z]+)?_diff_\\d{3}_)[a-z](?:_|$)"
                     ).find(base)?.groupValues?.get(1)
                     val variants = prefix?.let {
                         pedTexVariants[it]
-                    }
+                    } ?: pedTexVariants[base]
                     if (variants.isNullOrEmpty()) geom.textureName
                     else variants[
                         min(pedTextureIndex, variants.size - 1)
@@ -2065,7 +2949,16 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                 // bahan cat livery paint3/paint4 yang
                 // tekstur bawaannya bukan sign (Skyline
                 // uvmap1), bukan hanya bahan ber-sign.
-                val effectiveTexName = if (geom.paint &&
+                val isSignTex = (geom.textureName ?: "")
+                    .lowercase().let {
+                        it.contains("_sign") ||
+                            it.contains("livery")
+                    }
+                val effectiveTexName = if (liveryHidden &&
+                    geom.paint && (isSignTex ||
+                        geom.shaderHash == 0xE029BF8E.toInt() ||
+                        geom.shaderHash == 0xC0CB80D2.toInt())
+                ) null else if (geom.paint &&
                     liveryOverride != null &&
                     ((geom.textureName ?: "").lowercase()
                         .let { it.contains("_sign") ||

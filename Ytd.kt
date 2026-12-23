@@ -84,6 +84,7 @@ internal class BinReader(val bytes: ByteArray, val base: Int = 0) {
 // ---------- RSC7 ----------
 
 internal object Rsc7 {
+    val ownerMark: String = "RPF Editor Pro - Yudha Pratama"
     const val MAGIC = 0x37435352 // "RSC7"
     const val SYSTEM_BASE = 0x50000000L
     const val GRAPHICS_BASE = 0x60000000L
@@ -187,6 +188,115 @@ internal object Rsc7 {
             }
         }
         return Parts(version, systemFlags, graphicsFlags, system, graphics)
+    }
+
+    /**
+     * v1.0.17 hemat RAM: parse RSC7 streaming dari file.
+     * File terkompresi tidak dibaca utuh ke ByteArray dulu
+     * (dulu salinan terkompresi + system + graphics ditahan
+     * bersamaan, heap 512 MB penuh saat membuka .ytd besar
+     * di Editor 3D). Yang dialokasikan hanya system dan
+     * graphics segment hasil inflate.
+     */
+    fun parseFile(file: File): Parts {
+        require(file.length() >= 16L) {
+            "File resource terlalu kecil."
+        }
+        val header = ByteArray(16)
+        FileInputStream(file).use { input ->
+            var got = 0
+            while (got < 16) {
+                val n = input.read(header, got, 16 - got)
+                require(n > 0) { "Header RSC7 terpotong." }
+                got += n
+            }
+        }
+        val r = BinReader(header)
+        require(r.u32(0) == MAGIC) {
+            "Bukan resource RSC7 (magic tidak cocok)."
+        }
+        val version = r.u32(4)
+        val systemFlags = r.u32(8)
+        val graphicsFlags = r.u32(12)
+        require((systemFlags ushr 28) != 9 &&
+            (graphicsFlags ushr 28) != 9) {
+            "Resource terenkripsi belum didukung."
+        }
+        val systemSize = sizeFromFlags(systemFlags)
+        val graphicsSize = sizeFromFlags(graphicsFlags)
+        val total = systemSize + graphicsSize
+        require(total in 0..MAX_INFLATED) {
+            "Ukuran segment RSC7 tidak masuk akal: $total byte."
+        }
+        val system = ByteArray(systemSize.toInt())
+        val graphics = ByteArray(graphicsSize.toInt())
+        val rawStored = file.length() - 16L == total
+        FileInputStream(file).use { input ->
+            var skipped = 0L
+            while (skipped < 16L) {
+                val n = input.skip(16L - skipped)
+                require(n > 0) { "Header RSC7 terpotong." }
+                skipped += n
+            }
+            if (rawStored) {
+                for (target in listOf(system, graphics)) {
+                    var got = 0
+                    while (got < target.size) {
+                        val n = input.read(
+                            target, got, target.size - got
+                        )
+                        require(n > 0) {
+                            "Isi RSC7 terpotong."
+                        }
+                        got += n
+                    }
+                }
+            } else {
+                val inflater = Inflater(true)
+                try {
+                    val chunk = ByteArray(256 * 1024)
+                    var done = 0L
+                    while (done < total) {
+                        if (inflater.needsInput()) {
+                            val n = input.read(chunk)
+                            require(n > 0) {
+                                "Isi RSC7 tidak dapat " +
+                                    "di-decompress (deflate " +
+                                    "rusak atau varian tidak " +
+                                    "dikenal)."
+                            }
+                            inflater.setInput(chunk, 0, n)
+                        }
+                        val produced = if (done < system.size) {
+                            inflater.inflate(
+                                system, done.toInt(),
+                                system.size - done.toInt()
+                            )
+                        } else {
+                            inflater.inflate(
+                                graphics,
+                                (done - system.size).toInt(),
+                                (total - done).toInt()
+                            )
+                        }
+                        if (produced == 0) {
+                            require(!inflater.finished() &&
+                                !inflater.needsDictionary()) {
+                                "Isi RSC7 tidak dapat " +
+                                    "di-decompress (deflate " +
+                                    "rusak atau varian tidak " +
+                                    "dikenal)."
+                            }
+                        } else done += produced
+                    }
+                } finally {
+                    inflater.end()
+                }
+            }
+        }
+        return Parts(
+            version, systemFlags, graphicsFlags, system, graphics
+        )
     }
 
     /**
@@ -1043,8 +1153,14 @@ internal class YtdFile(
             return template
         }
 
-        fun parse(bytes: ByteArray): YtdFile {
-            val parts = Rsc7.parse(bytes)
+        fun parse(bytes: ByteArray): YtdFile =
+            parseParts(Rsc7.parse(bytes))
+
+        /** v1.0.17: buka .ytd streaming dari file, hemat RAM. */
+        fun parseFile(file: File): YtdFile =
+            parseParts(Rsc7.parseFile(file))
+
+        private fun parseParts(parts: Rsc7.Parts): YtdFile {
             require(parts.version == 13) {
                 "Versi resource .ytd ${parts.version} belum didukung " +
                     "(editor ini untuk GTA V Legacy versi 13)."
@@ -1661,9 +1777,7 @@ internal object Dds {
 // Piksel sebagai Int ARGB (format Bitmap Android).
 
 internal object TexCodec {
-    fun canDecode(format: TexFormat): Boolean = !format.opaqueBlock &&
-        format != TexFormat.G16R16 && format != TexFormat.A16B16G16R16 &&
-        format != TexFormat.L16
+    fun canDecode(format: TexFormat): Boolean = !format.opaqueBlock
 
     fun canEncode(format: TexFormat): Boolean =
         canDecode(format) || format.isAstc
@@ -1823,6 +1937,17 @@ internal object TexCodec {
                         val l = r.u8(i * 2)
                         argb(r.u8(i * 2 + 1), l, l, l)
                     }
+                    TexFormat.G16R16 -> argb(
+                        255, r.u16(i * 4) ushr 8, r.u16(i * 4 + 2) ushr 8, 0
+                    )
+                    TexFormat.A16B16G16R16 -> argb(
+                        r.u16(i * 8 + 6) ushr 8, r.u16(i * 8) ushr 8,
+                        r.u16(i * 8 + 2) ushr 8, r.u16(i * 8 + 4) ushr 8
+                    )
+                    TexFormat.L16 -> {
+                        val l = r.u16(i * 2) ushr 8
+                        argb(255, l, l, l)
+                    }
                     else -> throw IllegalArgumentException(
                         "Decode format ${format.label} belum didukung."
                     )
@@ -1903,6 +2028,17 @@ internal object TexCodec {
                 TexFormat.A8L8 -> {
                     val l = r.u8(i * 2)
                     argb(r.u8(i * 2 + 1), l, l, l)
+                }
+                TexFormat.G16R16 -> argb(
+                    255, r.u16(i * 4) ushr 8, r.u16(i * 4 + 2) ushr 8, 0
+                )
+                TexFormat.A16B16G16R16 -> argb(
+                    r.u16(i * 8 + 6) ushr 8, r.u16(i * 8) ushr 8,
+                    r.u16(i * 8 + 2) ushr 8, r.u16(i * 8 + 4) ushr 8
+                )
+                TexFormat.L16 -> {
+                    val l = r.u16(i * 2) ushr 8
+                    argb(255, l, l, l)
                 }
                 else -> throw IllegalArgumentException(
                     "Decode format ${format.label} belum didukung."
@@ -2272,6 +2408,20 @@ internal object TexCodec {
                             ((r * 299 + g * 587 + b * 114) / 1000).toByte()
                         out[outOffset + i * 2 + 1] = a.toByte()
                     }
+                    TexFormat.G16R16 -> {
+                        w.u16(outOffset + i * 4, r * 257)
+                        w.u16(outOffset + i * 4 + 2, g * 257)
+                    }
+                    TexFormat.A16B16G16R16 -> {
+                        w.u16(outOffset + i * 8, r * 257)
+                        w.u16(outOffset + i * 8 + 2, g * 257)
+                        w.u16(outOffset + i * 8 + 4, b * 257)
+                        w.u16(outOffset + i * 8 + 6, a * 257)
+                    }
+                    TexFormat.L16 -> w.u16(
+                        outOffset + i * 2,
+                        ((r * 299 + g * 587 + b * 114) / 1000) * 257
+                    )
                     else -> throw IllegalArgumentException(
                         "Encode format ${format.label} belum didukung."
                     )
