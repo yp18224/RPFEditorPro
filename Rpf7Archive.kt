@@ -41,6 +41,9 @@ data class Rpf7Archive(
         private const val MAGIC_RPF7 = 0x52504637L
         private const val ENC_NONE = 0L
         private const val ENC_OPEN = 0x4E45504FL
+        private const val ENC_AES = 0x0FFFFFF9L
+        private const val ENC_AES_LAUNCHER = 0x0FFFFFF7L
+        private const val ENC_NG = 0x0FEFFFFFL
         private const val MAX_ENTRIES = 500_000L
         private const val MAX_NAMES = 64L * 1024L * 1024L
         private const val BLOCK_SIZE = 512L
@@ -63,9 +66,6 @@ data class Rpf7Archive(
 
             require(count in 1..MAX_ENTRIES) { "Jumlah entry tidak wajar: $count" }
             require(namesLength <= MAX_NAMES) { "Tabel nama terlalu besar untuk batas aman prototipe." }
-            require(encryption == ENC_NONE || encryption == ENC_OPEN) {
-                "TOC terenkripsi (AES/NG). Tahap ini baru mendukung NONE/OPEN; tidak ada upaya melewati enkripsi."
-            }
 
             val tableBytesLong = count * 16L
             val namesOffset = 16L + tableBytesLong
@@ -77,8 +77,67 @@ data class Rpf7Archive(
                 "Metadata arsip terlalu besar untuk parser tahap ini."
             }
 
-            val table = readAt(pfd, 16L, tableBytesLong.toInt()).order(ByteOrder.LITTLE_ENDIAN)
-            val names = readAt(pfd, namesOffset, namesLength.toInt()).array()
+            var tableBytes = readAt(pfd, 16L, tableBytesLong.toInt()).array()
+            var names = readAt(pfd, namesOffset, namesLength.toInt()).array()
+            if (encryption != ENC_NONE && encryption != ENC_OPEN) {
+                // v0.9.31: TOC AES dibuka dengan kunci AES yang
+                // diimpor pengguna sendiri (Menu pilihan), sama
+                // seperti entry terenkripsi. Tanpa kunci, TOC yang
+                // ternyata polos (tanda enkripsi sisa repack port)
+                // tetap dibuka bila terbukti valid. NG tidak bisa
+                // dibuka tanpa tabel dari memori game; tidak ada
+                // kunci game yang dibundel atau diambil aplikasi.
+                fun looksValidToc(t: ByteArray, n: ByteArray): Boolean {
+                    if (t.size < 16 || n.isEmpty()) return false
+                    val second = (t[4].toLong() and 0xFF) or
+                        ((t[5].toLong() and 0xFF) shl 8) or
+                        ((t[6].toLong() and 0xFF) shl 16) or
+                        ((t[7].toLong() and 0xFF) shl 24)
+                    if (second != 0x7FFFFF00L) return false
+                    var printable = 0
+                    for (b in n) {
+                        val v = b.toInt() and 0xFF
+                        if (v == 0 || v in 32..126) printable++
+                    }
+                    return printable * 100 / n.size >= 95
+                }
+                val isAes = encryption == ENC_AES ||
+                    encryption == ENC_AES_LAUNCHER
+                val key = RpfCrypto.aesKey
+                when {
+                    isAes && key != null && key.size == 32 -> {
+                        val decTable = RpfCrypto.decrypt(tableBytes, key)
+                        val decNames = RpfCrypto.decrypt(names, key)
+                        require(looksValidToc(decTable, decNames)) {
+                            "TOC AES tidak terbuka dengan kunci AES " +
+                                "yang diimpor. Kunci tiap port bisa " +
+                                "berbeda; periksa kunci dari " +
+                                "instalasimu sendiri."
+                        }
+                        tableBytes = decTable
+                        names = decNames
+                    }
+                    looksValidToc(tableBytes, names) -> {
+                        // Tanda enkripsi sisa, isi TOC polos: lanjut.
+                    }
+                    isAes -> throw IllegalArgumentException(
+                        "TOC RPF ini terenkripsi AES. Impor kunci " +
+                            "AES dari instalasimu sendiri lewat Menu " +
+                            "pilihan, lalu buka lagi. Aplikasi tetap " +
+                            "berjalan tanpa kunci untuk RPF OPEN."
+                    )
+                    else -> throw IllegalArgumentException(
+                        "TOC RPF ini terenkripsi NG, yang belum bisa " +
+                            "dibuka tanpa tabel dari memori game. " +
+                            "Pakai RPF versi OPEN/repack atau file " +
+                            ".awc lepasnya. Di Radio Konverter, file " +
+                            ".awc yang tersimpan polos di dalam RPF " +
+                            "tetap dicari otomatis."
+                    )
+                }
+            }
+            val table = ByteBuffer.wrap(tableBytes)
+                .order(ByteOrder.LITTLE_ENDIAN)
             val result = ArrayList<Rpf7Entry>(count.toInt())
 
             for (i in 0 until count.toInt()) {

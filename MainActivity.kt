@@ -1,12 +1,21 @@
 package com.example.rpfeditor
 
 import android.app.AlertDialog
+import android.content.pm.ActivityInfo
 import android.content.Context
 import android.content.DialogInterface
 import android.content.res.ColorStateList
 import android.content.Intent
+import android.content.ContentValues
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
+import android.provider.MediaStore
+import android.view.PixelCopy
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.provider.DocumentsContract
@@ -14,10 +23,13 @@ import android.provider.OpenableColumns
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
@@ -41,6 +53,7 @@ import android.util.Xml
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.HorizontalScrollView
@@ -111,18 +124,23 @@ internal object Theme {
      *  3 teks paling muda, 4 latar ikon, 5 kartu terpilih. */
     fun accentVariant(kind: Int, base: Int, lightMode: Boolean): Int {
         if (base == defaultAccent) {
+            // v1.0.10 tema satu paket pilihan Yudha: mode
+            // malam Carbon Emas, mode terang Terang Krem.
+            // Aksen bawaan mengikuti paket tema; aksen bebas
+            // pilihan pengguna tetap dihormati di bawah.
             return when (kind) {
-                0 -> base
-                1 -> if (lightMode) Color.rgb(109, 40, 217)
-                    else Color.rgb(167, 139, 250)
-                2 -> if (lightMode) Color.rgb(109, 40, 217)
-                    else Color.rgb(196, 181, 253)
-                3 -> if (lightMode) Color.rgb(76, 29, 149)
-                    else Color.rgb(221, 214, 254)
-                4 -> if (lightMode) Color.rgb(237, 233, 255)
-                    else Color.rgb(76, 29, 149)
-                else -> if (lightMode) Color.rgb(237, 233, 255)
-                    else Color.rgb(42, 36, 64)
+                0 -> if (lightMode) Color.rgb(0, 143, 152)
+                    else Color.rgb(201, 162, 39)
+                1 -> if (lightMode) Color.rgb(0, 110, 120)
+                    else Color.rgb(240, 205, 110)
+                2 -> if (lightMode) Color.rgb(217, 119, 6)
+                    else Color.rgb(250, 222, 158)
+                3 -> if (lightMode) Color.rgb(24, 42, 64)
+                    else Color.rgb(250, 243, 226)
+                4 -> if (lightMode) Color.rgb(255, 240, 220)
+                    else Color.rgb(46, 38, 20)
+                else -> if (lightMode) Color.rgb(255, 240, 220)
+                    else Color.rgb(36, 30, 18)
             }
         }
         return when (kind) {
@@ -146,30 +164,34 @@ internal object Theme {
     /** Teks di atas tombol aksen: putih atau gelap,
      *  dipilih yang terbaca untuk warna aksen bebas. */
     fun onAccent(base: Int = accent): Int {
+        if (base == defaultAccent) {
+            return if (light) Color.WHITE
+                else Color.rgb(24, 20, 8)
+        }
         val lum = (0.299 * Color.red(base) +
             0.587 * Color.green(base) +
             0.114 * Color.blue(base)) / 255.0
         return if (lum > 0.62) Color.rgb(15, 23, 42) else Color.WHITE
     }
 
-    // pasangan (gelap -> terang)
+    // pasangan (gelap -> terang): terang = Terang Krem
     private val pairs = listOf(
-        Triple(17, 19, 24) to Triple(245, 247, 250),      // latar utama
-        Triple(26, 30, 40) to Triple(255, 255, 255),      // permukaan/kartu
-        Triple(13, 15, 20) to Triple(241, 245, 249),      // input/editor
-        Triple(23, 27, 36) to Triple(248, 250, 252),
-        Triple(29, 33, 43) to Triple(237, 233, 255),      // chip versi
-        Triple(35, 39, 51) to Triple(226, 232, 240),      // tombol non-aksen
-        Triple(38, 44, 58) to Triple(203, 213, 225),      // garis tepi
-        Triple(42, 36, 64) to Triple(237, 233, 255),      // kartu terpilih
-        Triple(242, 243, 247) to Triple(15, 23, 42),      // teks utama
-        Triple(226, 232, 240) to Triple(30, 41, 59),
-        Triple(203, 213, 225) to Triple(51, 65, 85),
-        Triple(154, 163, 178) to Triple(71, 85, 105),     // teks sekunder
-        Triple(139, 148, 167) to Triple(100, 116, 139),   // teks redup/hint
-        Triple(167, 139, 250) to Triple(109, 40, 217),    // aksen teks/kredit
-        Triple(196, 181, 253) to Triple(109, 40, 217),
-        Triple(221, 214, 254) to Triple(76, 29, 149),
+        Triple(17, 19, 24) to Triple(250, 243, 232),      // latar utama krem
+        Triple(26, 30, 40) to Triple(255, 252, 246),      // permukaan/kartu putih krem
+        Triple(13, 15, 20) to Triple(255, 248, 238),      // input/editor
+        Triple(23, 27, 36) to Triple(253, 246, 236),
+        Triple(29, 33, 43) to Triple(255, 240, 220),      // chip versi
+        Triple(35, 39, 51) to Triple(246, 234, 216),      // tombol non-aksen
+        Triple(38, 44, 58) to Triple(232, 213, 190),      // garis tepi krem
+        Triple(42, 36, 64) to Triple(255, 240, 220),      // kartu terpilih
+        Triple(242, 243, 247) to Triple(24, 42, 64),      // teks utama navy
+        Triple(226, 232, 240) to Triple(38, 54, 76),
+        Triple(203, 213, 225) to Triple(71, 85, 105),
+        Triple(154, 163, 178) to Triple(110, 95, 80),     // teks sekunder cokelat lembut
+        Triple(139, 148, 167) to Triple(140, 125, 110),   // teks redup/hint
+        Triple(167, 139, 250) to Triple(0, 110, 120),     // aksen teks/kredit teal
+        Triple(196, 181, 253) to Triple(217, 119, 6),
+        Triple(221, 214, 254) to Triple(24, 42, 64),
         Triple(248, 113, 113) to Triple(220, 38, 38),     // bahaya
         Triple(69, 10, 10) to Triple(254, 226, 226),      // chip DIHAPUS
         Triple(252, 165, 165) to Triple(185, 28, 28),
@@ -177,25 +199,26 @@ internal object Theme {
         Triple(134, 239, 172) to Triple(21, 128, 61),
         Triple(69, 26, 3) to Triple(255, 237, 213),       // chip DIUBAH/folder
         Triple(253, 186, 116) to Triple(194, 65, 12),
-        Triple(76, 29, 149) to Triple(237, 233, 255),     // ikon rpf
+        Triple(76, 29, 149) to Triple(255, 240, 220),     // ikon rpf
         Triple(49, 46, 129) to Triple(224, 231, 255),     // ikon ydd
         Triple(22, 78, 99) to Triple(224, 242, 254),      // ikon ytd
         Triple(74, 4, 78) to Triple(250, 232, 255),       // ikon ymt
         Triple(80, 7, 36) to Triple(255, 228, 230),       // ikon yft
-        Triple(51, 65, 85) to Triple(226, 232, 240)       // ikon lain
+        Triple(51, 65, 85) to Triple(246, 234, 216)       // ikon lain
         ,
-        // v0.8.2: palet gelap teal contoh UI 1; pasangan terang
-        // sama seperti palet lama agar tema terang tidak berubah.
-        Triple(3, 26, 34) to Triple(245, 247, 250),
-        Triple(8, 42, 54) to Triple(255, 255, 255),
-        Triple(5, 32, 42) to Triple(241, 245, 249),
-        Triple(7, 38, 50) to Triple(248, 250, 252),
-        Triple(10, 52, 64) to Triple(237, 233, 255),
-        Triple(10, 48, 60) to Triple(226, 232, 240),
-        Triple(18, 90, 105) to Triple(203, 213, 225),
-        Triple(168, 196, 205) to Triple(71, 85, 105),
-        Triple(130, 165, 175) to Triple(100, 116, 139),
-        Triple(240, 253, 255) to Triple(240, 253, 255)
+        // Palet gelap teal lama dipetakan ke paket baru:
+        // malam Carbon Emas, terang Terang Krem.
+        Triple(3, 26, 34) to Triple(250, 243, 232),
+        Triple(8, 42, 54) to Triple(255, 252, 246),
+        Triple(5, 32, 42) to Triple(255, 248, 238),
+        Triple(7, 38, 50) to Triple(253, 246, 236),
+        Triple(10, 52, 64) to Triple(255, 240, 220),
+        Triple(10, 48, 60) to Triple(246, 234, 216),
+        Triple(18, 90, 105) to Triple(232, 213, 190),
+        Triple(168, 196, 205) to Triple(110, 95, 80),
+        Triple(130, 165, 175) to Triple(140, 125, 110),
+        Triple(10, 42, 52) to Triple(255, 252, 246),
+        Triple(240, 253, 255) to Triple(24, 42, 64)
     )
 
     private fun rgb(t: Triple<Int, Int, Int>): Int =
@@ -213,18 +236,29 @@ internal object Theme {
             Triple(42, 36, 64) -> return accentVariant(5)
         }
         if (!light) {
-            // v0.8.2: warna gelap lama dipetakan ke teal gelap
-            // contoh UI 1 (modern gelap); tema terang tetap.
+            // v1.0.10: mode malam Carbon Emas — latar carbon
+            // hitam, kartu gelap, garis dan teks sekunder
+            // keemasan lembut seperti contoh satu paket.
             return when (Triple(r, g, b)) {
-                Triple(17, 19, 24) -> Color.rgb(3, 26, 34)
-                Triple(26, 30, 40) -> Color.rgb(8, 42, 54)
-                Triple(13, 15, 20) -> Color.rgb(5, 32, 42)
-                Triple(23, 27, 36) -> Color.rgb(7, 38, 50)
-                Triple(29, 33, 43) -> Color.rgb(10, 52, 64)
-                Triple(35, 39, 51) -> Color.rgb(10, 48, 60)
-                Triple(38, 44, 58) -> Color.rgb(18, 90, 105)
-                Triple(154, 163, 178) -> Color.rgb(168, 196, 205)
-                Triple(139, 148, 167) -> Color.rgb(130, 165, 175)
+                Triple(17, 19, 24) -> Color.rgb(10, 10, 11)
+                Triple(26, 30, 40) -> Color.rgb(24, 23, 21)
+                Triple(13, 15, 20) -> Color.rgb(15, 15, 16)
+                Triple(23, 27, 36) -> Color.rgb(19, 18, 17)
+                Triple(29, 33, 43) -> Color.rgb(36, 30, 20)
+                Triple(35, 39, 51) -> Color.rgb(38, 35, 31)
+                Triple(38, 44, 58) -> Color.rgb(110, 90, 52)
+                Triple(154, 163, 178) -> Color.rgb(208, 198, 178)
+                Triple(139, 148, 167) -> Color.rgb(168, 158, 142)
+                Triple(3, 26, 34) -> Color.rgb(10, 10, 11)
+                Triple(8, 42, 54) -> Color.rgb(24, 23, 21)
+                Triple(5, 32, 42) -> Color.rgb(15, 15, 16)
+                Triple(7, 38, 50) -> Color.rgb(19, 18, 17)
+                Triple(10, 52, 64) -> Color.rgb(36, 30, 20)
+                Triple(10, 48, 60) -> Color.rgb(38, 35, 31)
+                Triple(18, 90, 105) -> Color.rgb(110, 90, 52)
+                Triple(168, 196, 205) -> Color.rgb(208, 198, 178)
+                Triple(130, 165, 175) -> Color.rgb(168, 158, 142)
+                Triple(10, 42, 52) -> Color.rgb(24, 23, 21)
                 else -> Color.rgb(r, g, b)
             }
         }
@@ -233,23 +267,64 @@ internal object Theme {
     }
 
     /** Teks utama (putih di tema gelap, gelap di tema terang). */
-    fun text(): Int = if (light) Color.rgb(15, 23, 42) else Color.WHITE
+    fun text(): Int = if (light) Color.rgb(24, 42, 64) else Color.rgb(250, 246, 238)
 
     /** Lapisan overlay progres. */
     fun overlay(): Int =
-        if (light) Color.argb(179, 245, 247, 250)
-        else Color.argb(179, 17, 19, 24)
+        if (light) Color.argb(179, 250, 243, 232)
+        else Color.argb(179, 10, 10, 11)
 
     /** Petakan warna yang sudah terpasang ke tema tujuan. */
     fun remap(color: Int, toLight: Boolean): Int {
+        // v1.0.13: warna gradien kartu memakai alpha;
+        // petakan RGB-nya dan pertahankan alpha-nya.
+        val alpha = Color.alpha(color)
+        if (alpha != 255) {
+            val mapped = remap(
+                Color.rgb(
+                    Color.red(color), Color.green(color),
+                    Color.blue(color)
+                ), toLight
+            )
+            return Color.argb(
+                alpha, Color.red(mapped), Color.green(mapped),
+                Color.blue(mapped)
+            )
+        }
+        // Teks gelap di atas tombol emas -> putih di atas
+        // tombol teal mode terang.
+        if (toLight && color == Color.rgb(24, 20, 8)) {
+            return Color.WHITE
+        }
         // v0.7.62: varian aksen bebas ikut berganti tema.
         for (kind in 0..5) {
             if (color == accentVariant(kind, accent, !toLight)) {
                 return accentVariant(kind, accent, toLight)
             }
         }
-        if (toLight && color == Color.WHITE) return Color.rgb(15, 23, 42)
-        if (!toLight && color == Color.rgb(15, 23, 42)) return Color.WHITE
+        if (toLight && (color == Color.WHITE ||
+                color == Color.rgb(250, 246, 238)))
+            return Color.rgb(24, 42, 64)
+        if (!toLight && (color == Color.rgb(24, 42, 64) ||
+                color == Color.rgb(15, 23, 42)))
+            return Color.rgb(250, 246, 238)
+        // Nilai carbon yang sudah terpasang -> krem.
+        val carbonToCream = mapOf(
+            Color.rgb(10, 10, 11) to Color.rgb(250, 243, 232),
+            Color.rgb(24, 23, 21) to Color.rgb(255, 252, 246),
+            Color.rgb(15, 15, 16) to Color.rgb(255, 248, 238),
+            Color.rgb(19, 18, 17) to Color.rgb(253, 246, 236),
+            Color.rgb(36, 30, 20) to Color.rgb(255, 240, 220),
+            Color.rgb(38, 35, 31) to Color.rgb(246, 234, 216),
+            Color.rgb(110, 90, 52) to Color.rgb(232, 213, 190),
+            Color.rgb(208, 198, 178) to Color.rgb(110, 95, 80),
+            Color.rgb(168, 158, 142) to Color.rgb(140, 125, 110),
+            // Gradien kartu kaca Carbon Emas -> Terang Krem.
+            Color.rgb(24, 22, 19) to Color.rgb(255, 248, 238),
+            Color.rgb(26, 25, 23) to Color.rgb(255, 252, 246),
+            Color.rgb(16, 16, 17) to Color.rgb(253, 246, 236)
+        )
+        if (toLight) carbonToCream[color]?.let { return it }
         for ((dark, lightC) in pairs) {
             if (toLight && color == rgb(dark)) return rgb(lightC)
             // Kembali ke gelap lewat c() agar dapat warna teal baru.
@@ -262,11 +337,28 @@ internal object Theme {
 }
 
 internal object Lang {
-    var en: Boolean = false
+    // v1.0.14: enam bahasa — Indonesia, English,
+    // Español, Português, Русский, العربية. Teks UI
+    // ditulis Indonesia di kode; diterjemahkan ke
+    // Inggris dulu (exact + frasa + kata umum), lalu
+    // dari Inggris ke bahasa tujuan (frasa menu utuh
+    // + kata umum), jadi semua menu ikut berganti.
+    var lang: String = "id"
+    val en: Boolean get() = lang == "en"
+    val code: String get() = lang.uppercase()
+    val codes = listOf("id", "en", "es", "pt", "ru", "ar")
+    val names = listOf(
+        "Indonesia (ID)", "English (EN)", "Español (ES)",
+        "Português (PT)", "Русский (RU)", "العربية (AR)"
+    )
     private val textViews =
         Collections.newSetFromMap(WeakHashMap<TrTextView, Boolean>())
     private val editTexts =
         Collections.newSetFromMap(WeakHashMap<TrEditText, Boolean>())
+    private val hintRawByDisplay = mutableMapOf<String, String>()
+    private val wordRegexCache = mutableMapOf<Int, Regex>()
+    private val wordMapCache =
+        mutableMapOf<Int, Map<String, String>>()
 
     fun register(view: TrTextView) { textViews.add(view) }
     fun register(view: TrEditText) { editTexts.add(view) }
@@ -277,21 +369,138 @@ internal object Lang {
     }
 
     /** Hint EditText tidak bisa di-override (setHint final), jadi
-     *  diterjemahkan dua arah dari teks hint yang sedang tampil. */
+     *  diterjemahkan dari teks asal yang diingat tiap tampil. */
     fun trHint(current: String): String {
-        if (en) return tr(current)
-        return exact.entries.firstOrNull { it.value == current }?.key ?: current
+        val raw = hintRawByDisplay[current] ?: current
+        if (lang == "id") return raw
+        val out = tr(raw)
+        hintRawByDisplay[out] = raw
+        return out
     }
 
     fun tr(text: String): String {
-        if (!en || text.isEmpty()) return text
+        if (lang == "id" || text.isEmpty()) return text
+        val english = translateEn(text)
+        if (lang == "en") return english
+        return fromEnglish(english)
+    }
+
+    private fun translateEn(text: String): String {
         exact[text]?.let { return it }
         var out = text
         out = out.replace(Regex("^Arsip (?=\\S)"), "Archive ")
-        for ((id, enText) in sortedPhrases) {
-            if (out.contains(id)) out = out.replace(id, enText)
+        return phrasesThenWords(out, sortedPhrases, idWords)
+    }
+
+    private fun fromEnglish(text: String): String {
+        val phrasesForLang = targetPhrases[lang].orEmpty()
+            .sortedByDescending { it.first.length }
+        return phrasesThenWords(
+            text, phrasesForLang, targetWords[lang].orEmpty()
+        )
+    }
+
+    /**
+     * Frasa utuh diganti penanda dulu, baru kata per kata,
+     * lalu frasa dipulihkan — supaya kata di dalam hasil
+     * frasa (mis. "a" Spanyol/Portugis, "no" Portugis)
+     * tidak diterjemahkan ulang oleh kamus kata.
+     */
+    private fun phrasesThenWords(
+        text: String,
+        phrases: List<Pair<String, String>>,
+        dict: List<Pair<String, String>>
+    ): String {
+        var out = text
+        val saved = mutableListOf<String>()
+        for ((from, to) in phrases) {
+            if (!out.contains(from)) continue
+            val marker = "\uE000" + saved.size + "\uE001"
+            val replaced = replaceBounded(out, from, marker)
+            if (replaced != out) {
+                saved.add(to)
+                out = replaced
+            }
+        }
+        out = replaceWords(out, dict)
+        saved.forEachIndexed { index, value ->
+            out = out.replace("\uE000" + index + "\uE001", value)
         }
         return out
+    }
+
+    /** Ganti frasa hanya di batas kata, supaya misalnya
+     *  "Ban" tidak mengubah "Banding" dan kata di dalam
+     *  nama file tidak ikut diterjemahkan. */
+    private fun replaceBounded(
+        text: String, from: String, to: String
+    ): String {
+        if (from.isEmpty() || !text.contains(from)) return text
+        val sb = StringBuilder()
+        var i = 0
+        while (i < text.length) {
+            val idx = text.indexOf(from, i)
+            if (idx < 0) {
+                sb.append(text.substring(i))
+                break
+            }
+            val beforeOk = idx == 0 ||
+                !from.first().isLetterOrDigit() ||
+                !text[idx - 1].isLetterOrDigit() &&
+                    text[idx - 1] != '_'
+            val afterIdx = idx + from.length
+            val afterOk = afterIdx >= text.length ||
+                !from.last().isLetterOrDigit() ||
+                !text[afterIdx].isLetterOrDigit() &&
+                    text[afterIdx] != '_'
+            if (beforeOk && afterOk) {
+                sb.append(text.substring(i, idx)).append(to)
+                i = afterIdx
+            } else {
+                sb.append(text.substring(i, idx + 1))
+                i = idx + 1
+            }
+        }
+        return sb.toString()
+    }
+
+    /**
+     * Ganti kata dalam SATU lintasan: kata hasil terjemahan
+     * tidak diterjemahkan lagi (mis. "to" -> "a" Spanyol
+     * tidak berubah jadi "un"), dan batas kata sadar huruf
+     * Unicode agar "Aún"/"Añadir" tidak rusak.
+     */
+    private fun replaceWords(
+        text: String, dict: List<Pair<String, String>>
+    ): String {
+        if (dict.isEmpty()) return text
+        val key = System.identityHashCode(dict)
+        val map = wordMapCache.getOrPut(key) {
+            dict.associate { it.first.lowercase() to it.second }
+        }
+        val pattern = wordRegexCache.getOrPut(key) {
+            Regex(
+                "(?<![\\p{L}0-9_])(" +
+                    dict.map { it.first }
+                        .sortedByDescending { it.length }
+                        .joinToString("|") { Regex.escape(it) } +
+                    ")(?![\\p{L}0-9_])",
+                RegexOption.IGNORE_CASE
+            )
+        }
+        val replaced = pattern.replace(text) { match ->
+            val found = match.value
+            val translated = map[found.lowercase()] ?: found
+            when {
+                translated.isEmpty() -> ""
+                found.first().isUpperCase() ->
+                    translated.replaceFirstChar { it.uppercase() }
+                else -> translated
+            }
+        }
+        // Kata yang hilang (mis. "a" di Rusia) tidak
+        // meninggalkan spasi ganda di tengah kalimat.
+        return replaced.replace(Regex("(?<=\\S) {2,}"), " ")
     }
 
     private val exact = mapOf(
@@ -303,6 +512,10 @@ internal object Lang {
         "RPF Editor" to "RPF Editor",
         "Konversi" to "Convert",
         "Konversi DLC" to "DLC Convert",
+        "Radio Konverter" to "Radio Converter",
+        "Konversi FiveM" to "FiveM Convert",
+        "Kendaraan & ped FiveM\njadi dlc.rpf" to "FiveM vehicle & ped\ninto dlc.rpf",
+        "Kendaraan & ped FiveM jadi dlc.rpf" to "FiveM vehicle & ped into dlc.rpf",
         "Editor 3D" to "3D Editor",
         "Kelola & edit isi file RPF" to "Manage & edit RPF file contents",
         "Konversi ped jadi dlc.rpf" to "Convert a ped into dlc.rpf",
@@ -389,6 +602,7 @@ internal object Lang {
         "Cari file…" to "Search files…",
         "Cari file di folder ini" to "Search files in this folder",
         "Filter jenis file" to "File type filter",
+        "Gambar • bisa digeser" to "Image • drag to move",
         "Pilih jenis file yang ditampilkan di folder ini. Pencarian nama file tetap berjalan bersamaan." to
             "Choose which file type to show in this folder. File name search still works together with it.",
         "Tampilkan lebih banyak tekstur" to "Show more textures",
@@ -404,18 +618,159 @@ internal object Lang {
             "Edit mode: tap the text to edit / copy, pinch with two fingers to zoom",
         "Replace langsung tersimpan" to "Replacements save automatically",
         "Belum ada file RPF dipilih" to "No RPF file selected yet",
-        "Versi 0.9.9" to "Version 0.9.9",
-        "Versi 0.9.9 — lihat apa yang baru" to
-            "Version 0.9.9 — see what's new",
-        "✨ Apa yang baru di v0.9.9" to "✨ What's new in v0.9.9",
+        "Versi 1.0.14" to "Version 1.0.14",
+        "Versi 1.0.14 — lihat apa yang baru" to
+            "Version 1.0.14 — see what's new",
+        "✨ Apa yang baru di v1.0.14" to "✨ What's new in v1.0.14",
+        "Versi 1.0.15" to "Version 1.0.15",
+        "Versi 1.0.15 — lihat apa yang baru" to
+            "Version 1.0.15 — see what's new",
+        "✨ Apa yang baru di v1.0.15" to "✨ What's new in v1.0.15",
+        "Versi 1.0.19" to "Version 1.0.19",
+        "Versi 1.0.19 — lihat apa yang baru" to
+            "Version 1.0.19 — see what's new",
+        "✨ Apa yang baru di v1.0.19" to "✨ What's new in v1.0.19",
+        "⚠ Model belum dikenal" to "⚠ Unrecognized model",
+        "File ini model atau formatnya belum dikenal aplikasi, atau gagal dikonversi walau konversi ON. Memasangnya apa adanya bisa membuat game crash atau mod tidak tampil." to
+            "This file's model or format is not recognized by the app yet, or it failed to convert even with conversion ON. Installing it as-is can make the game crash or the mod not show up.",
+        "Beberapa file model atau formatnya belum dikenal aplikasi, atau gagal dikonversi walau konversi ON. Memasangnya apa adanya bisa membuat game crash atau mod tidak tampil." to
+            "Some files' models or formats are not recognized by the app yet, or they failed to convert even with conversion ON. Installing them as-is can make the game crash or the mod not show up.",
+        "File belum dikenal:" to "Unrecognized files:",
+        "…dan file lainnya" to "…and more files",
+        "Lewati adalah pilihan aman: file asli di RPF tetap utuh, seperti versi lama. File lain yang dikenal tetap dipasang." to
+            "Skip is the safe choice: the original file in the RPF stays untouched, like the old version. Other recognized files are still installed.",
+        "🛡 Lewati (aman)" to "🛡 Skip (safe)",
+        "Tetap pasang apa adanya" to "Install as-is anyway",
+        "Tetap pasang berisiko crash bila modelnya tidak cocok di Android." to
+            "Installing as-is risks a crash if the model does not fit Android.",
+        "• Bagian atas aplikasi dirapikan supaya tidak ada yang terpotong: judul RPF Editor Pro, Credit by : Yudha Pratama, tulisan YouTube, ikon bahasa globe, ikon tema, nomor versi, dan tombol Pilihan tampil utuh dengan ruang yang lebih longgar." to
+            "• The top of the app is tidied so nothing is cut off: the RPF Editor Pro title, Credit by : Yudha Pratama, the YouTube line, the globe language icon, the theme icon, the version number, and the Options button all show in full with more room.",
+        "• Pemasangan mod lebih aman seperti v0.7.87: bila konversi ON dan ada file .ytd/.ydd yang modelnya belum dikenal atau gagal dikonversi, kini muncul dialog sekali untuk memilih Lewati (aman, file asli tetap utuh) atau Tetap pasang apa adanya. File lain yang dikenal tetap dipasang seperti biasa." to
+            "• Safer mod installation like v0.7.87: with conversion ON, if a .ytd/.ydd file's model is not recognized yet or fails to convert, a dialog now appears once to choose Skip (safe, the original file stays untouched) or Install as-is anyway. Other recognized files are still installed as usual.",
+        "• Ikon bahasa globe kini di pojok kanan atas dekat ikon tema: ketuk untuk memilih Bahasa Indonesia, English, Español, Português, Русский, atau العربية. Semua menu kini diterjemahkan ke enam bahasa itu, termasuk Radio Konverter, Konversi FiveM, dan Editor 3D yang sebelumnya masih berbahasa Indonesia saat bahasa Inggris dipilih." to
+            "• The 3D main menu icons are fixed in both themes: new complete icons with clean, neat edges as uniform rounded tiles — chrome gold in Carbon Gold night mode and teal-orange clay in Cream Light mode — no longer irregularly cropped. The captions under the menu names also show in full over two lines, no longer cut off at the bottom of the cards.",
+        "Tema Terang Krem aktif" to "Cream Light theme on",
+        "Tema Carbon Emas aktif" to "Carbon Gold theme on",
+        "• Tampilan Editor 3D baru seperti contoh: kartu preview besar gelap teal dengan Putar otomatis, Latar, dan Zoom di atas, nama file dan jumlah tekstur .ytd terbaca di kiri bawah, tombol layar penuh dan 360° di kanan bawah.\n• Panel Bagian Texture ikon lingkaran: kendaraan Bodi, Velg, Ban, Livery, Warna; ped mengikuti bagiannya (baju, celana, sepatu, rambut, helm, dan lain-lain). Ketuk bagian untuk memilih, ketuk lagi atau tombol Ganti untuk menggantinya; Detail bagian membuka panel per bagian seperti sebelumnya.\n• Panel Livery dengan tombol sebelumnya/berikutnya, titik indikator, dan ikon mata untuk tampil/sembunyi livery. Panel Warna Kendaraan lingkaran warna dari kombinasi carvariations dlc, untuk ped menjadi Warna Baju dari varian .ytd.\n• Baris Edit bebas, Ekstrak .ytd, Ganti .ytd, dan tombol Simpan besar di paling bawah. Putar otomatis menyala saat model dibuka dan berhenti saat disentuh." to
+            "• New 3D Editor look like the example: a large dark teal preview card with Auto-rotate, Background, and Zoom on top, the file name and readable .ytd texture count at the bottom left, and fullscreen and 360° buttons at the bottom right.\n• Texture Parts panel with circle icons: Body, Rims, Tyres, Livery, Color for vehicles; peds follow their parts (top, bottoms, shoes, hair, helmet, and more). Tap a part to select it, tap again or use the Change button to change it; Part details opens the per-part panel as before.\n• Livery panel with previous/next buttons, indicator dots, and an eye icon to show/hide the livery. Vehicle Color circle swatches come from the dlc carvariations combinations; for peds it becomes Outfit Color from the .ytd variants.\n• Free edit, Extract .ytd, Replace .ytd row, and a large Save button at the very bottom. Auto-rotate starts when a model opens and stops when touched.",
+        "Pilih kuas" to "Choose brush",
+        "Jenis kuas" to "Brush type",
+        "Bulat lembut" to "Soft round",
+        "Bulat tegas" to "Hard round",
+        "Kotak" to "Square",
+        "Pipih miring" to "Flat angled",
+        "Semprot" to "Spray",
+        "Kapur kasar" to "Rough chalk",
+        "Penghapus" to "Eraser",
+        "Pulihkan asli" to "Restore original",
+        "Ketebalan kuas" to "Brush thickness",
+        "Kepekatan kuas" to "Brush opacity",
+        "PAKAI KUAS" to "USE BRUSH",
         "☰ Menu aksi file" to "☰ File actions menu",
         "Menu aksi file" to "File actions menu",
-        "• File .ytd dan .ydd yang model atau formatnya belum dikenal aplikasi kini tidak lagi dilewati walau konversi ON: file dipasang apa adanya dan ditandai jelas di hasil import sebagai model belum dikenal. File yang sudah dikenal tetap dikonversi seperti biasa." to
+        "▦ Pasang mod dari zip/rar" to "▦ Install mod from zip/rar",
+        "🔎 Periksa mod sebelum dipasang" to "🔎 Check a mod before installing",
+        "Periksa mod sebelum dipasang" to "Check a mod before installing",
+        "💾 Simpan campuran outfit" to "💾 Save outfit mix",
+        "👕 Outfit tersimpan" to "👕 Saved outfits",
+        "⇄ Salin outfit ke karakter lain" to "⇄ Copy outfit to another character",
+        "Simpan campuran outfit" to "Save outfit mix",
+        "Outfit tersimpan" to "Saved outfits",
+        "Salin outfit ke karakter lain" to "Copy outfit to another character",
+        "⟳ Putar otomatis OFF" to "⟳ Auto-rotate OFF",
+        "⟳ Putar otomatis ON" to "⟳ Auto-rotate ON",
+        "Putar otomatis model 3D" to "Auto-rotate the 3D model",
+        "Pilih latar Editor 3D" to "Choose 3D Editor background",
+        "Gelap" to "Dark",
+        "Hitam" to "Black",
+        "Putih terang" to "Bright white",
+        "Biru langit" to "Sky blue",
+        "Teal gradasi" to "Teal gradient",
+        "Ungu gradasi" to "Purple gradient",
+        "Hijau gradasi" to "Green gradient",
+        "Senja oranye" to "Orange sunset",
+        "◐\nBanding" to "◐\nCompare",
+        "Bandingkan sebelum dan sesudah edit tekstur" to
+            "Compare before and after texture editing",
+        "SEBELUM (asli)" to "BEFORE (original)",
+        "SESUDAH (edit)" to "AFTER (edited)",
+        "Nama campuran outfit" to "Outfit mix name",
+        "SIMPAN OUTFIT" to "SAVE OUTFIT",
+        "TERAPKAN OUTFIT" to "APPLY OUTFIT",
+        "HAPUS OUTFIT" to "DELETE OUTFIT",
+        "Bagian Texture" to "Texture Parts",
+        "▦ Bagian Texture" to "▦ Texture Parts",
+        "Ketuk untuk ganti bagian" to "Tap to change part",
+        "Bodi" to "Body",
+        "Velg" to "Rims",
+        "Ban" to "Tyres",
+        "Warna" to "Color",
+        "Warna Kendaraan" to "Vehicle Color",
+        "Warna Baju" to "Outfit Color",
+        "● Metalik" to "● Metallic",
+        "👁 Tampil" to "👁 Show",
+        "🙈 Sembunyi" to "🙈 Hidden",
+        "✏️ Edit bebas" to "✏️ Free edit",
+        "⇩ Ekstrak .ytd" to "⇩ Extract .ytd",
+        "⇄ Ganti .ytd" to "⇄ Replace .ytd",
+        "💾 Simpan" to "💾 Save",
+        "🖼 Latar" to "🖼 Background",
+        "⛶\nLayar penuh" to "⛶\nFullscreen",
+        "⛶\nKeluar" to "⛶\nExit",
+        "360°\nPutar" to "360°\nRotate",
+        "Detail bagian" to "Part details",
+        "Geser satu jari untuk memutar, " +
+            "cubit dua jari untuk zoom" to
+            "Drag with one finger to rotate, pinch with two fingers to zoom",
+        "✔ Terapkan outfit" to "✔ Apply outfit",
+        "🗑 Hapus outfit" to "🗑 Delete outfit",
+        "Hapus outfit ini?" to "Delete this outfit?",
+        "Campuran outfit hanya untuk ped." to
+            "Outfit mixes are only for peds.",
+        "Salin outfit hanya untuk ped." to
+            "Copying an outfit is only for peds.",
+        "Outfit tidak diterapkan" to "Outfit not applied",
+        "📋 Salin laporan" to "📋 Copy report",
+        "Laporan periksa mod tersalin." to
+            "Mod check report copied.",
+        "Banding: kiri asli, kanan hasil edit" to
+            "Compare: original left, edit right",
+        "Geser garis banding sebelum sesudah" to
+            "Drag the before/after compare divider",
+        "Tidak ada karakter ped dengan nama itu." to
+            "No ped character with that name.",
+        "▲ Gulir naik" to "▲ Scroll up",
+        "▼ Gulir turun" to "▼ Scroll down",
+        "Gulir daftar karakter naik" to
+            "Scroll the character list up",
+        "Gulir daftar karakter turun" to
+            "Scroll the character list down",
+        "Tekan Ganti pada satu bagian, bagian lain tidak ikut berganti." to
+            "Tap Change on one part; the other parts do not change.",
+        "Selesai" to "Done",
+        "Ganti ›" to "Change ›",
+        "Part kendaraan per bagian" to "Vehicle parts by section",
+        "☰ Daftar mod terpasang" to "☰ Installed mods list",
+        "↩ Hapus mod kembali asli" to "↩ Remove mod, restore original",
+        "⇩ Ekstrak banyak file" to "⇩ Extract many files",
+        "🔍 Cari di semua RPF" to "🔍 Search all RPFs",
+        "🕘 Riwayat file terakhir" to "🕘 Recent files",
+        "Riwayat file terakhir" to "Recent files",
+        "🗑 Hapus riwayat" to "🗑 Clear history",
+        "Hapus riwayat?" to "Clear history?",
+        "★ Favorit" to "★ Favorites",
+        "☆ Favorit" to "☆ Favorite",
+        "📷 Foto preview" to "📷 Preview photo",
+        "Daftar mod terpasang" to "Installed mods list",
+        "Hapus mod kembali asli" to "Remove mod, restore original",
+        "Cari nama, bagian, atau warna tekstur… mis. baju merah" to
+            "Search texture name, part, or color… e.g. red shirt",
+        "• Editor 3D tahap pertama seperti contoh Yudha: buka .rpf apa pun, termasuk androidv.rpf dan dlc.rpf, aplikasi otomatis memindai arsip .rpf di dalamnya dan menampilkan daftar model .yft/.ydd beserta tekstur .ytd seisinya. Ada pencarian nama model, ketuk model untuk melihat 3D dengan teksturnya, putar dan zoom, ganti baju/warna atau warna/livery, lalu ekstrak, replace, atau edit .ytd dari tampilan 3D. Editor 3D masih tahap pengembangan, beberapa file mod mungkin belum tampil sempurna." to
             "• .ytd and .ydd files whose model or format the app does not recognize yet are no longer skipped even with conversion ON: the file is installed as-is and clearly marked in the import result as an unrecognized model. Files that are recognized still convert as usual.",
         "📦 Model belum dikenal dipasang apa adanya" to
             "📦 Unrecognized model installed as-is",
-        "Model atau format belum dikenal aplikasi — dipasang apa adanya, tidak dilewati" to
-            "Model or format not recognized by the app yet — installed as-is, not skipped",
+        "Model atau format belum dikenal aplikasi — nanti ditanya Lewati (aman) atau Tetap pasang apa adanya" to
+            "Model or format not recognized by the app yet — you will be asked to Skip (safe) or Install as-is anyway",
         "• Menu Konversi baru di antara RPF Editor dan Editor 3D: ubah file ped .ydd, .ytd, .ymt, dan .yft menjadi dlc.rpf untuk folder dlcpacks, mengikuti pola dlc Misaki yang sudah terbukti aman di game. Pilih file ped-nya sekaligus, periksa nama ped dan pilihan perempuan/laki-laki, lalu simpan ke folder dlcpacks atau simpan dlc.rpf-nya saja. Aplikasi menampilkan baris dlclist.xml yang perlu ditambahkan; backup dlclist.xml asli dulu. Baris menu utama diperkecil sedikit supaya isi di bawahnya lebih jelas." to
             "• New Convert menu between RPF Editor and 3D Editor: turn ped .ydd, .ytd, .ymt, and .yft files into a dlc.rpf for the dlcpacks folder, following the Misaki dlc pattern already proven safe in game. Pick the ped files together, check the ped name and female/male choice, then save to the dlcpacks folder or save the dlc.rpf only. The app shows the dlclist.xml line to add; back up your original dlclist.xml first. The main menu row is slightly smaller so the content below is clearer.",
         "• Editor 3D: kaca mobil kini jernih tembus pandang sehingga interior terlihat, tidak lagi putih pekat seperti fk8 di versi sebelumnya. Ban dan pelek pengganti kini sebesar roda asli kendaraan (dari vehicles.meta dlc-nya), dinding ban bertekstur dan berhuruf, pelek lima jari-jari dengan cakram rem di belakangnya. Ada tombol Warna untuk mengganti kombinasi warna cat dari carvariations.meta dlc dan tombol Livery untuk mengganti varian livery sign dari .ytd, jadi warna dan livery bisa dilihat semua. Cat, kaca, dan pelek kini berkilau, menu penampil diperkecil lagi supaya model lebih jelas. Editor 3D masih tahap pengembangan, beberapa file mod mungkin belum tampil sempurna, dan tekstur bersama yang tidak ada di dlc mungkin tampil polos." to
@@ -671,7 +1026,129 @@ internal object Lang {
         "Gagal menyiapkan file .ytd" to "Failed to prepare the .ytd file",
         "dikonversi PC→Android" to "converted PC→Android",
         "Tekstur dikonversi PC→Android (ASTC)." to
-            "Texture converted PC→Android (ASTC)."
+            "Texture converted PC→Android (ASTC).",
+        // v1.0.14: ikon bahasa globe + terjemahan menu
+        // Radio Konverter, Konversi FiveM, Editor 3D yang
+        // sebelumnya masih berbahasa Indonesia.
+        "Bahasa" to "Language",
+        "Tema" to "Theme",
+        "Pilihan" to "Options",
+        "Edit radio &\nkonversi MP3" to "Edit radio &\nconvert MP3",
+        "Edit radio & konversi MP3" to "Edit radio & convert MP3",
+        "📻 Radio Konverter" to "📻 Radio Converter",
+        "Buka RPF isi radio atau file .awc, lalu ganti lagunya dari MP3. Hasilnya dikonversi mengikuti codec asli stasiun itu (PCM, ADPCM, MP3, Opus, atau Codec 13 radio Android) dan ditulis kembali ke RPF-nya. Cadangan .awc asli disimpan otomatis sebelum diganti. Backup RPF aslimu dulu ya." to
+            "Open a radio RPF or an .awc file, then replace its songs from MP3. The result is converted to that station's original codec (PCM, ADPCM, MP3, Opus, or Android radio Codec 13) and written back into the RPF. The original .awc backup is saved automatically before replacing. Back up your original RPF first.",
+        "📂 Buka RPF radio" to "📂 Open radio RPF",
+        "🎵 Buka file .awc" to "🎵 Open .awc file",
+        "💾 Ekstrak .awc ini" to "💾 Extract this .awc",
+        "🔑 Impor kunci AWC radio" to "🔑 Import radio AWC key",
+        "Lagu radio asli terenkripsi. Impor kunci AWC 16 byte dari instalasimu sendiri supaya ganti lagu bisa ditulis kembali terenkripsi. Abaikan jika tidak memiliki kunci, aplikasi tetap berjalan." to
+            "The original radio songs are encrypted. Import the 16-byte AWC key from your own installation so replaced songs can be written back encrypted. Ignore this if you do not have a key; the app still works.",
+        "Belum ada yang dibuka. Tekan Buka RPF radio lalu pilih RPF yang berisi radio, atau Buka file .awc untuk satu file saja." to
+            "Nothing opened yet. Press Open radio RPF and pick an RPF containing radio, or Open .awc file for a single file.",
+        "← Kembali ke daftar stasiun" to "← Back to station list",
+        "🔁 Ganti lagu ini dari MP3" to "🔁 Replace this song from MP3",
+        "Tidak ada lagu terbaca" to "No songs readable",
+        "File .awc ini mungkin terenkripsi atau formatnya belum dikenali." to
+            "This .awc file may be encrypted or its format is not recognized yet.",
+        "Batal" to "Cancel",
+        "Memuat RPF radio…" to "Loading radio RPF…",
+        "Memuat file .awc…" to "Loading .awc file…",
+        "Buka RPF radio gagal" to "Failed to open radio RPF",
+        "Buka .awc gagal" to "Failed to open .awc",
+        "Buka dulu file .awc-nya." to "Open an .awc file first.",
+        "RPF tidak dapat dibuka." to "The RPF could not be opened.",
+        "File .awc tidak dapat dibuka." to "The .awc file could not be opened.",
+        "Arsip radio tidak dapat dibuka." to "The radio archive could not be opened.",
+        "File .awc tidak ditemukan di arsip." to "The .awc file was not found in the archive.",
+        "File .awc terpotong." to "The .awc file is truncated.",
+        "🚗 Konversi FiveM jadi dlc.rpf" to "🚗 Convert FiveM to dlc.rpf",
+        "Pilih zip mod FiveM kendaraan atau ped yang lengkap (ada folder stream berisi .yft/.ytd atau .ydd/.ytd). Aplikasi mengenalinya dan mengubahnya jadi add-on DLC siap pasang di folder dlcpacks, tanpa mengganti kendaraan/karakter asli. Script FiveM tidak jalan di port Android, dan zip yang isinya hanya suara mesin tidak bisa dikonversi karena modelnya tidak ada." to
+            "Pick a complete FiveM vehicle or ped mod zip (with a stream folder containing .yft/.ytd or .ydd/.ytd). The app recognizes it and turns it into an add-on DLC ready to install in the dlcpacks folder, without replacing the original vehicle/character. FiveM scripts do not run on the Android port, and a zip containing only engine sound cannot be converted because there is no model.",
+        "📂 Pilih zip FiveM kendaraan / ped" to "📂 Pick FiveM vehicle / ped zip",
+        "Belum ada zip dipilih. Ketuk tombol Pilih zip FiveM, lalu pilih zip kendaraan atau ped FiveM-nya." to
+            "No zip picked yet. Tap the Pick FiveM zip button, then pick the FiveM vehicle or ped zip.",
+        "Nama folder dlcpacks:" to "dlcpacks folder name:",
+        "Nama folder dlcpacks" to "dlcpacks folder name",
+        "Nama spawn di game mengikuti model aslinya dan ditampilkan sesudah zip dipilih." to
+            "The in-game spawn name follows the original model and is shown after a zip is picked.",
+        "📋 Salin baris dlclist.xml" to "📋 Copy dlclist.xml line",
+        "Pilih dulu zip FiveM-nya: zip kendaraan atau ped yang lengkap." to
+            "Pick the FiveM zip first: a complete vehicle or ped zip.",
+        "Nama folder dlcpacks tidak valid. Pakai huruf kecil, angka, dan garis bawah, diawali huruf." to
+            "Invalid dlcpacks folder name. Use lowercase letters, numbers, and underscores, starting with a letter.",
+        "Membaca zip FiveM…" to "Reading FiveM zip…",
+        "Baca zip FiveM gagal" to "Failed to read FiveM zip",
+        "Konversi FiveM gagal" to "FiveM conversion failed",
+        "Membuat dlc.rpf FiveM…" to "Creating FiveM dlc.rpf…",
+        "✅ dlc.rpf FiveM selesai dibuat" to "✅ FiveM dlc.rpf created",
+        "SALIN BARIS DLCLIST" to "COPY DLCLIST LINE",
+        "Zip FiveM belum dipilih." to "No FiveM zip picked yet.",
+        "Hasil dlc.rpf tidak lengkap saat dibaca balik: " to
+            "The resulting dlc.rpf is incomplete when read back: ",
+        "Buka RPF apa saja" to "Open any RPF",
+        "Tampilkan model favorit saja" to "Show favorite models only",
+        "Buka file .ydd/.ytd" to "Open .ydd/.ytd file",
+        "Buka file .ydd atau .ytd saja" to "Open a .ydd or .ytd file only",
+        "▣ Buka folder" to "▣ Open folder",
+        "Buka folder berisi .ydd dan .ytd" to
+            "Open a folder containing .ydd and .ytd",
+        "Cari nama model 3D…" to "Search 3D model name…",
+        "Cari nama model 3D" to "Search 3D model name",
+        "✕ Hapus" to "✕ Clear",
+        "Hapus pencarian model 3D" to "Clear 3D model search",
+        "Belum ada yang dibuka. Tekan Buka RPF apa saja, Buka file .ydd/.ytd, atau Buka folder." to
+            "Nothing opened yet. Press Open any RPF, Open .ydd/.ytd file, or Open folder.",
+        "Memindai semua model 3D di arsip ini dan arsip .rpf di dalamnya…" to
+            "Scanning all 3D models in this archive and the .rpf archives inside it…",
+        "★\nFavorit" to "★\nFavorite",
+        "☆\nFavorit" to "☆\nFavorite",
+        "Favorit" to "Favorites",
+        "Hapus dari favorit" to "Remove from favorites",
+        "Tandai favorit" to "Mark as favorite",
+        "Simpan foto preview 3D ke galeri" to "Save 3D preview photo to gallery",
+        "Kembali ke menu Editor 3D" to "Back to 3D Editor menu",
+        "Kembali ke menu utama" to "Back to main menu",
+        "Credit by : Yudha Pratama — buka Facebook" to
+            "Credit by : Yudha Pratama — open Facebook",
+        "YouTube : RPF Editor Pro — buka YouTube" to
+            "YouTube : RPF Editor Pro — open YouTube",
+        "Semua riwayat file terakhir dihapus. File RPF-nya sendiri tidak dihapus." to
+            "All recent file history is cleared. The RPF files themselves are not deleted.",
+        "HAPUS RIWAYAT" to "CLEAR HISTORY",
+        "Riwayat file dihapus." to "File history cleared.",
+        "Hapus riwayat file terakhir" to "Clear recent file history",
+        "Buka lagi" to "Open again",
+        "Belum ada riwayat file. Buka RPF dulu, nanti file-nya tercatat di sini." to
+            "No file history yet. Open an RPF first and it will be recorded here.",
+        "Simpan dulu perubahan di arsip ini sebelum membuka file lain." to
+            "Save the changes in this archive first before opening another file.",
+        "Nama ped" to "Ped name",
+        "Bagikan foto preview" to "Share preview photo",
+        "Simpan foto gagal" to "Failed to save photo",
+        "• Ikon bahasa globe kini di pojok kanan atas dekat ikon tema: ketuk untuk memilih Bahasa Indonesia, English, Español, Português, Русский, atau العربية. Semua menu kini diterjemahkan ke enam bahasa itu, termasuk Radio Konverter, Konversi FiveM, dan Editor 3D yang sebelumnya masih berbahasa Indonesia saat bahasa Inggris dipilih." to
+            "• The globe language icon is now at the top right next to the theme icon: tap it to choose Bahasa Indonesia, English, Español, Português, Русский, or العربية. All menus are now translated into those six languages, including Radio Converter, FiveM Convert, and 3D Editor, which previously stayed in Indonesian when English was chosen.",
+        "Semua jenis" to "All types",
+        "Badan atas (uppr/jbib)" to "Upper body (uppr/jbib)",
+        "Celana (lowr)" to "Pants (lowr)",
+        "Sepatu (feet)" to "Shoes (feet)",
+        "Aksesori (accs)" to "Accessories (accs)",
+        "Kepala (head)" to "Head (head)",
+        "Tangan (hand)" to "Hands (hand)",
+        "Rambut (hair)" to "Hair (hair)",
+        "Janggut (berd)" to "Beard (berd)",
+        "Tato (tat)" to "Tattoo (tat)",
+        "Mata (p_eyes)" to "Eyes (p_eyes)",
+        "Telinga (p_ears)" to "Ears (p_ears)",
+        "Mulut (p_mouth)" to "Mouth (p_mouth)",
+        "Gigi (teef)" to "Teeth (teef)",
+        "Pergelangan (p_wrist)" to "Wrist (p_wrist)",
+        "Pinggang (p_hip)" to "Hip (p_hip)",
+        "Rompi (task)" to "Vest (task)",
+        "Dekorasi (decl)" to "Decals (decl)",
+        "Filter jenis file" to "File type filter",
+        "Pilih jenis file yang ditampilkan di folder ini. Pencarian nama file tetap berjalan bersamaan." to
+            "Choose which file type to show in this folder. File name search still works together with it.",
     )
 
     // Frasa kalimat (termasuk potongan template dengan nilai dinamis);
@@ -681,6 +1158,250 @@ internal object Lang {
     }
 
     private val phrases = listOf(
+        // v1.0.16: dialog model belum dikenal.
+        "dilewati: model belum dikenal, pilihan aman Lewati; file asli tetap utuh." to
+            "skipped: unrecognized model, safe Skip choice; the original file stays untouched.",
+        "Model atau format belum dikenal aplikasi — nanti ditanya Lewati (aman) atau Tetap pasang apa adanya" to
+            "Model or format not recognized by the app yet — you will be asked to Skip (safe) or Install as-is anyway",
+        "file model belum dikenal: nanti ditanya Lewati (aman) atau Tetap pasang apa adanya." to
+            "unrecognized model file(s): you will be asked to Skip (safe) or Install as-is anyway.",
+        // v1.0.14: potongan dinamis Radio/FiveM/Editor 3D
+        // dan menu lain yang sebelumnya belum diterjemahkan.
+        "file .awc ditemukan. Ketuk stasiunnya untuk melihat lagunya." to
+            ".awc file(s) found. Tap a station to see its songs.",
+        "file .awc ditemukan. Ketuk stasiunnya." to
+            ".awc file(s) found. Tap a station.",
+        "Tidak ada file .awc ditemukan di RPF ini dan arsip di dalamnya." to
+            "No .awc files found in this RPF and the archives inside it.",
+        "arsip di dalamnya ber-TOC terenkripsi dan dilewati; impor kunci AES lewat Menu pilihan untuk membukanya." to
+            "nested archive(s) have an encrypted TOC and were skipped; import an AES key through Options to open them.",
+        "TOC RPF ini terenkripsi, tetapi " to
+            "This RPF TOC is encrypted, but ",
+        "file .awc polos ditemukan di dalamnya. Ketuk untuk ganti lagu atau ekstrak. Ganti lagu dari sini tersimpan sebagai file .awc baru, tidak ditulis ke RPF terenkripsi itu." to
+            "plain .awc file(s) were found inside it. Tap to replace a song or extract. Songs replaced from here are saved as a new .awc file, not written into that encrypted RPF.",
+        "lagu/stream. Ketuk lagu untuk ganti dari MP3." to
+            "song(s)/stream(s). Tap a song to replace it from MP3.",
+        "stream radio" to "radio stream",
+        "suara" to "sound",
+        "kanal" to "channel(s)",
+        "Lagu " to "Song ",
+        "Pilih file MP3 pengganti lagu " to
+            "Pick the MP3 file to replace song ",
+        "File .awc di atas 512 MB, terlalu besar untuk dibuka di Radio Konverter." to
+            "The .awc file is over 512 MB, too large to open in Radio Converter.",
+        "Memuat " to "Loading ",
+        "Kendaraan FiveM terbaca dari " to "FiveM vehicle read from ",
+        "Ped FiveM terbaca dari " to "FiveM ped read from ",
+        "Nama spawn di game: " to "In-game spawn name: ",
+        "File model: " to "Model files: ",
+        "part tuning: " to "tuning parts: ",
+        "Meta kendaraan: " to "Vehicle meta: ",
+        "tidak ada" to "none",
+        "peds.meta asli dipakai." to "Original peds.meta is used.",
+        "peds.meta dibuatkan template standar." to
+            "A standard peds.meta template is created.",
+        "Ukuran isi zip: " to "Zip contents size: ",
+        "Baris dlclist.xml yang harus dicopy:" to
+            "dlclist.xml line to copy:",
+        "Simpan ke folder dlcpacks, backup dlclist.xml aslimu, lalu tambahkan baris itu. Barisnya bisa disalin lewat tombol Salin baris dlclist.xml atau dari popup sesudah menyimpan." to
+            "Save to the dlcpacks folder, back up your original dlclist.xml, then add that line. You can copy the line with the Copy dlclist.xml line button or from the popup after saving.",
+        "Kendaraan " to "Vehicle ",
+        " terbaca." to " read.",
+        "Langkah berikutnya:" to "Next steps:",
+        "1. Backup dulu dlclist.xml aslimu." to
+            "1. Back up your original dlclist.xml first.",
+        "2. Tambahkan baris ini di dlclist.xml:" to
+            "2. Add this line to dlclist.xml:",
+        "Di game, " to "In game, the ",
+        "-nya dipanggil dengan nama " to " is spawned with the name ",
+        "kendaraan" to "vehicle",
+        "dlc.rpf FiveM tersimpan (" to "FiveM dlc.rpf saved (",
+        "). Taruh file ini di dalam folder " to
+            "). Put this file inside the folder ",
+        " (buat folder " to " (create the folder ",
+        " di dlcpacks bila belum ada)." to
+            " in dlcpacks if it does not exist yet).",
+        "tidak dapat dibuat di folder yang dipilih." to
+            "could not be created in the picked folder.",
+        "Di folder yang dipilih sudah ada file bernama " to
+            "The picked folder already has a file named ",
+        ", bukan folder. Ganti nama folder dlcpacks atau pindahkan file itu dulu." to
+            ", not a folder. Rename the dlcpacks folder or move that file first.",
+        "Folder " to "Folder ",
+        "sudah ditimpa" to "was overwritten",
+        "sudah dibuat" to "was created",
+        "di folder yang kamu pilih (" to "in the folder you picked (",
+        "). Pastikan folder yang dipilih tadi adalah folder dlcpacks game." to
+            "). Make sure the folder you picked is the game's dlcpacks folder.",
+        "Konversi dlc.rpf gagal" to "dlc.rpf conversion failed",
+        "Memuat model 3D dari " to "Loading 3D models from ",
+        "Terakhir dibuka " to "Last opened ",
+        "ketuk untuk membuka lagi" to "tap to open again",
+        "Buka lagi " to "Open again ",
+        "hasil untuk \"" to "result(s) for \"",
+        "hasil dibatasi 300" to "results limited to 300",
+        "Arsip hasil pencarian tidak " to "Search result archive is not ",
+        "Dipindai dari arsip ini" to "Scanned from this archive",
+        "arsip .rpf di dalamnya" to "nested .rpf archives",
+        "file riwayat" to "history file(s)",
+        "Cari di semua RPF" to "Search all RPFs",
+        "Ekstrak banyak file" to "Extract many files",
+        "Pasang mod dari zip/rar" to "Install mod from zip/rar",
+        "Periksa mod sebelum dipasang" to "Check a mod before installing",
+        "Daftar mod terpasang" to "Installed mods list",
+        "Hapus mod kembali asli" to "Remove mod, restore original",
+        "cadangan asli ada" to "original backup available",
+        "tanpa cadangan asli" to "no original backup",
+        "file baru" to "new file",
+        "Tambah baru" to "Add new",
+        "Jenis: " to "Type: ",
+        "Replace file asli" to "Replace original file",
+        "Tambah file baru" to "Add new file",
+        "Waktu: " to "Time: ",
+        "Cadangan file asli: " to "Original file backup: ",
+        "ada, bisa dikembalikan lewat Hapus mod kembali asli." to
+            "available, can be restored through Remove mod, restore original.",
+        "Arsip: " to "Archive: ",
+        "Belum ada mod tercatat. Mod yang dipasang mulai versi ini akan tercatat di sini beserta cadangan file aslinya." to
+            "No mods recorded yet. Mods installed from this version on will be recorded here with their original file backups.",
+        "Catatan mod terpasang dihapus." to "Installed mod records deleted.",
+        "Daftar mod terpasang dan cadangan file " to
+            "Installed mods list and file backups ",
+        "Tekstur dasar: " to "Base texture: ",
+        "Gambar: gambar ditambahkan" to "Image: image added",
+        "Gambar: tidak ada" to "Image: none",
+        "Text: tidak ada" to "Text: none",
+        "Belum ada gambar ditambahkan." to "No image added yet.",
+        "Belum ada text ditambahkan." to "No text added yet.",
+        "Belum ada gambar. Ketuk " to "No image yet. Tap ",
+        "Belum ada text. Ketuk " to "No text yet. Tap ",
+        "Belum ada lapisan tampil untuk ditempel." to
+            "No visible layer to stamp.",
+        "Belum ada lapisan untuk dihapus." to "No layer to delete.",
+        "Belum ada gambar belum ditempel." to "No unstamped image.",
+        "Belum ada text belum ditempel." to "No unstamped text.",
+        "Atur warna " to "Set color ",
+        "Contoh tulisan" to "Sample text",
+        "Banding: kiri asli, " to "Compare: original left, ",
+        "Coba lagi sesudah model tampil." to
+            "Try again after the model is shown.",
+        "Buka panel detail per bagian" to "Open per-part detail panel",
+        "Bagian " to "Part ",
+        "tidak ada di model ini" to "is not in this model",
+        "tekstur di .ytd kendaraan" to "textures in the vehicle .ytd",
+        "bagian" to "part(s)",
+        "tekstur" to "texture(s)",
+        "ada perubahan belum disimpan, tekan Simpan" to
+            "there are unsaved changes, press Save",
+        "Pratinjau tidak tersedia untuk format ini." to
+            "Preview is not available for this format.",
+        "Gunakan Replace tekstur." to "Use Replace texture.",
+        "menjadi " to "becomes ",
+        "format tetap. " to "format unchanged. ",
+        "disalin ke " to "copied to ",
+        "untuk \"" to "for \"",
+        "di folder ini" to "in this folder",
+        "yang cocok dengan “" to "matching “",
+        "Pilih Semua jenis untuk menampilkan semua." to
+            "Pick All types to show everything.",
+        "Ketuk untuk membuka isi tekstur, tahan untuk menu." to
+            "Tap to open texture contents, long-press for the menu.",
+        "ketuk untuk edit tekstur" to "tap to edit textures",
+        "tekstur dari arsip ini" to "textures from this archive",
+        "model, " to "model(s), ",
+        "file terenkripsi di " to "encrypted file(s) in ",
+        "tidak ada file terenkripsi." to "no encrypted files.",
+        "nama spawn " to "spawn name ",
+        "Pasang lewat menu " to "Install through the ",
+        "Ini hanya pilihan tampilan " to "This is only a display choice ",
+        "file mod ditemukan di " to "mod file(s) found in ",
+        "periksa pratinjaunya." to "check its preview.",
+        "Cadangan file asli: " to "Original file backup: ",
+        "Backup RPF asli " to "Original RPF backup ",
+        "dan " to "and ",
+        "di " to "in ",
+        "ke " to "to ",
+        "🔎 Hasil periksa mod: " to "🔎 Mod check result: ",
+        "👕 Outfit tersimpan (" to "👕 Saved outfits (",
+        "Dari: " to "From: ",
+        "Pilih karakter " to "Pick character ",
+        "Cari nama karakter ped" to "Search ped character name",
+        "akan dihapus dari daftar tersimpan." to
+            "will be deleted from the saved list.",
+        "Campuran outfit \"" to "Outfit mix \"",
+        "FiveM terdeteksi: " to "FiveM detected: ",
+        "kendaraan, nama spawn " to "vehicle, spawn name ",
+        "ped, nama spawn " to "ped, spawn name ",
+        "Pasang lewat menu Konversi FiveM supaya menjadi add-on DLC; pasang mod biasa tidak membuatnya muncul di game." to
+            "Install it through the FiveM Convert menu so it becomes an add-on DLC; a normal mod install will not make it appear in game.",
+        "arsip RPF terbaca" to "RPF archive readable",
+        "arsip RPF tidak bisa dibuka untuk diperiksa" to
+            "RPF archive cannot be opened for checking",
+        "Tidak ada yang dipasang. Pilih zip/rar mod atau file mod" to
+            "Nothing was installed. Pick a mod zip/rar or a mod file",
+        "pilihan tampilan preview, file game tidak ditulis atau ditimpa." to
+            "preview display choices; no game file is written or overwritten.",
+        "🎨 Latar: " to "🎨 Background: ",
+        "Latar Editor 3D diganti: " to "3D Editor background changed: ",
+        "Putar otomatis menyala. Sentuh model untuk berhenti." to
+            "Auto-rotate is on. Touch the model to stop.",
+        "Putar otomatis berhenti." to "Auto-rotate stopped.",
+        "Campuran outfit tersimpan: " to "Outfit mix saved: ",
+        "Campuran outfit diganti: " to "Outfit mix replaced: ",
+        "Outfit diterapkan: " to "Outfit applied: ",
+        "Outfit dihapus: " to "Outfit deleted: ",
+        "Belum ada campuran outfit tersimpan. Atur pilihan bagian dan livery, lalu tekan Simpan campuran outfit." to
+            "No saved outfit mix yet. Set the part and livery choices, then tap Save outfit mix.",
+        "Beri nama campuran outfit ini. Pilihan bagian, varian, dan livery yang sedang tampil akan disimpan." to
+            "Name this outfit mix. The part, variant, and livery choices currently shown will be saved.",
+        "Nama outfit tidak boleh kosong." to "The outfit name must not be empty.",
+        "Ini menyalin pilihan tampilan outfit (bagian, varian, dan livery) ke karakter tujuan untuk dilihat di preview. File game tidak ditulis atau ditimpa." to
+            "This copies the outfit display choices (parts, variants, and livery) to the target character to view in the preview. No game file is written or overwritten.",
+        "Pilih karakter ped tujuan:" to "Pick the target ped character:",
+        "Ini menyalin pilihan tampilan outfit ke karakter tujuan untuk dilihat di preview. File game tidak ditulis atau ditimpa. Pilih karakter ped tujuan, gulir daftarnya untuk melihat yang lain:" to
+            "This copies the outfit display choices to the target character to view in the preview. No game file is written or overwritten. Pick the target ped character and scroll the list to see the others:",
+        "Cari nama karakter ped…" to "Search ped character name…",
+        "Karakter ped lain tidak ditemukan di arsip/folder yang sama. Buka arsip atau folder yang berisi beberapa model ped utuh lewat Editor 3D, lalu coba lagi." to
+            "No other ped character was found in the same archive/folder. Open an archive or folder containing several whole ped models through the 3D Editor, then try again.",
+        "Outfit disalin ke karakter tujuan" to "Outfit copied to the target character",
+        "Diterapkan: " to "Applied: ",
+        "Dilewati: " to "Skipped: ",
+        "tidak ada yang dilewati" to "nothing was skipped",
+        "Karakter tujuan bukan ped dengan pilihan bagian, jadi outfit tidak diterapkan." to
+            "The target character is not a ped with part choices, so the outfit was not applied.",
+        "Banding sebelum/sesudah: geser garisnya atau pakai geseran di bawah. Kiri tekstur asli, kanan hasil edit. Lapisan dan urungkan tidak berubah." to
+            "Before/after compare: drag the line or use the slider below. Left is the original texture, right is your edit. Layers and undo are unchanged.",
+        "Lihat asli penuh" to "View original full",
+        "Lihat hasil edit" to "View edited result",
+        "Kembali ke edit" to "Back to editing",
+        "Memeriksa mod, tidak memasang apa pun…" to
+            "Checking the mod, installing nothing…",
+        "Hasil periksa mod" to "Mod check result",
+        "Periksa mod gagal" to "Mod check failed",
+        "Pemeriksaan ini tidak memasang apa pun. Backup file RPF asli dulu sebelum memasang mod." to
+            "This check installs nothing. Back up the original RPF file before installing a mod.",
+        "Per file (" to "Per file (",
+        "Catatan:" to "Notes:",
+        "Dikenal dan bisa dipasang apa adanya." to
+            "Recognized and can be installed as-is.",
+        "Dikenal dan bisa dipasang." to "Recognized and can be installed.",
+        "Bisa dicoba dipasang." to "Can be tried for installation.",
+        "Tidak bisa dipasang sebagai mod model:" to
+            "Cannot be installed as a model mod:",
+        "model belum dikenal dipasang apa adanya" to
+            "unrecognized model installed as-is",
+        "perlu konversi" to "needs conversion",
+        "pasangan .ytd-nya tidak ikut di paket ini" to
+            "its paired .ytd is not included in this package",
+        "model pasangan .ydd/.yft-nya tidak ikut di paket ini" to
+            "its paired .ydd/.yft model is not included in this package",
+        "nama ambigu" to "ambiguous name",
+        "script tidak jalan di port Android" to
+            "scripts do not run on the Android port",
+        "Script tidak jalan di port Android" to
+            "Scripts do not run on the Android port",
+        "rar terkompresi" to "compressed rar",
+        "terenkripsi" to "encrypted",
         "🎨 Warna" to "🎨 Color",
         "👕 Baju" to "👕 Outfit",
         "Pilihan baju/model lain tidak ada di ped ini." to
@@ -1138,7 +1859,1102 @@ internal object Lang {
             "There is text outside the XML root element.",
         "Tidak ada elemen akar XML." to "There is no XML root element.",
         "Ada lebih dari satu elemen akar XML." to
-            "There is more than one XML root element."
+            "There is more than one XML root element.",
+        "File .ytd masuk" to "Incoming .ytd file",
+        "tidak jalan" to "does not run",
+        "Lihat 3D" to "View 3D",
+        "Jam / Kalung / Aksesori" to
+            "Watch / Necklace / Accessories",
+        "Tulis tangan" to "Handwriting",
+        "Tulis teksnya di sini" to "Write the text here",
+        "Sans ringan" to "Sans Light"
+    )
+
+    // Kata umum Indonesia -> Inggris sebagai cadangan
+    // terakhir agar tidak ada teks menu yang tertinggal
+    // berbahasa Indonesia saat bahasa lain dipilih.
+    private val idWords = listOf(
+        "yang" to "that", "dan" to "and", "untuk" to "for",
+        "dengan" to "with", "tidak" to "not", "sudah" to "already",
+        "belum" to "not yet", "ketuk" to "tap", "pilih" to "pick",
+        "buka" to "open", "simpan" to "save", "hapus" to "delete",
+        "tambah" to "add", "ganti" to "replace", "dari" to "from",
+        "ini" to "this", "itu" to "that", "atau" to "or",
+        "akan" to "will", "bisa" to "can", "hanya" to "only",
+        "semua" to "all", "kembali" to "back", "isi" to "contents",
+        "nama" to "name", "tekstur" to "texture",
+        "kendaraan" to "vehicle", "lagu" to "song",
+        "konversi" to "conversion", "bagian" to "part",
+        "warna" to "color", "gambar" to "image",
+        "tulisan" to "text", "lapisan" to "layer",
+        "alat" to "tool", "ukuran" to "size", "tampil" to "show",
+        "sembunyi" to "hide", "aktif" to "on", "periksa" to "check",
+        "pasang" to "install", "ekstrak" to "extract",
+        "salin" to "copy", "daftar" to "list",
+        "riwayat" to "history", "terakhir" to "last",
+        "asli" to "original", "baru" to "new", "lama" to "old",
+        "besar" to "large", "kecil" to "small", "penuh" to "full",
+        "kosong" to "empty", "gagal" to "failed",
+        "berhasil" to "succeeded", "selesai" to "finished",
+        "memuat" to "loading", "tunggu" to "wait",
+        "batal" to "cancel", "lanjut" to "continue",
+        "karena" to "because", "jika" to "if", "saat" to "when",
+        "sesudah" to "after", "sebelum" to "before",
+        "lalu" to "then", "kemudian" to "then", "juga" to "also",
+        "agar" to "so that", "supaya" to "so that",
+        "jangan" to "do not", "harus" to "must", "perlu" to "need",
+        "ingin" to "want", "jadi" to "becomes", "menjadi" to "becomes",
+        "ada" to "there is", "adalah" to "is", "pada" to "on",
+        "oleh" to "by", "tentang" to "about", "seperti" to "like",
+        "sama" to "same", "lain" to "other", "setiap" to "every",
+        "beberapa" to "several", "banyak" to "many",
+        "sedikit" to "a little", "lebih" to "more",
+        "kurang" to "less", "sangat" to "very", "tetap" to "still",
+        "masih" to "still", "lagi" to "again", "saja" to "only",
+        "telah" to "has", "sedang" to "currently",
+        "pernah" to "ever", "selalu" to "always",
+        "mungkin" to "maybe", "benar" to "correct",
+        "salah" to "wrong", "aman" to "safe",
+        "peringatan" to "warning", "perhatian" to "attention",
+        "catatan" to "note", "keterangan" to "description",
+        "panduan" to "guide", "cara" to "how to",
+        "menggunakan" to "using", "gunakan" to "use",
+        "dipakai" to "used", "memakai" to "using",
+        "buat" to "make", "dibuat" to "created",
+        "membuat" to "make", "hasil" to "result",
+        "proses" to "process", "membaca" to "reading",
+        "menulis" to "writing", "membuka" to "opening",
+        "menutup" to "closing", "memilih" to "picking",
+        "mengganti" to "replacing", "menghapus" to "deleting",
+        "menambah" to "adding", "menyimpan" to "saving",
+        "mengekstrak" to "extracting", "memasang" to "installing",
+        "memeriksa" to "checking", "menampilkan" to "showing",
+        "menyembunyikan" to "hiding", "menggeser" to "dragging",
+        "memutar" to "rotating", "geser" to "drag",
+        "putar" to "rotate", "latar" to "background",
+        "terang" to "light", "gelap" to "dark",
+        "malam" to "night", "bahasa" to "language",
+        "pilihan" to "options", "utama" to "main",
+        "dalam" to "inside", "luar" to "outside",
+        "atas" to "top", "bawah" to "bottom", "kiri" to "left",
+        "kanan" to "right", "tengah" to "middle",
+        "depan" to "front", "belakang" to "rear",
+        "samping" to "side", "arsip" to "archive",
+        "folder" to "folder", "berkas" to "file",
+        "cadangan" to "backup", "kunci" to "key",
+        "terenkripsi" to "encrypted", "enkripsi" to "encryption",
+        "dikonversi" to "converted", "mengonversi" to "convert",
+        "dipasang" to "installed", "terpasang" to "installed",
+        "dihapus" to "deleted", "ditambah" to "added",
+        "diganti" to "replaced", "disimpan" to "saved",
+        "dibuka" to "opened", "ditutup" to "closed",
+        "dipilih" to "picked", "ditemukan" to "found",
+        "dilewati" to "skipped", "ditolak" to "rejected",
+        "diterima" to "accepted", "disiapkan" to "staged",
+        "ditimpa" to "overwritten", "diubah" to "changed",
+        "diperiksa" to "checked", "ditampilkan" to "shown",
+        "dikenali" to "recognized", "dikenal" to "recognized",
+        "terbaca" to "readable", "terpotong" to "cut off",
+        "rusak" to "damaged", "hilang" to "missing",
+        "tersedia" to "available", "didukung" to "supported",
+        "membutuhkan" to "needs", "memerlukan" to "needs",
+        "coba" to "try", "tekan" to "press", "tahan" to "long-press",
+        "lepas" to "loose", "utuh" to "whole",
+        "perempuan" to "female", "laki-laki" to "male",
+        "karakter" to "character", "pakaian" to "clothing",
+        "baju" to "top", "celana" to "bottoms",
+        "sepatu" to "shoes", "rambut" to "hair",
+        "helm" to "helmet", "jaket" to "jacket",
+        "roda" to "wheel", "velg" to "rims", "ban" to "tyres",
+        "bodi" to "body", "cat" to "paint", "kaca" to "glass",
+        "suara" to "sound", "mesin" to "engine",
+        "stasiun" to "station", "kanal" to "channels",
+        "durasi" to "duration", "panjang" to "length",
+        "lebar" to "width", "tinggi" to "height",
+        "ruang" to "space", "penyimpanan" to "storage",
+        "galeri" to "gallery", "foto" to "photo",
+        "pratinjau" to "preview", "tampilan" to "display",
+        "layar" to "screen", "tombol" to "button",
+        "menu" to "menu", "pengaturan" to "settings",
+        "versi" to "version", "aplikasi" to "app",
+        "pengguna" to "user", "perangkat" to "device",
+        "memori" to "memory", "batas" to "limit",
+        "melewati" to "exceeds", "terlalu" to "too",
+        "cukup" to "enough", "ruang" to "space",
+        "sementara" to "temporary", "induk" to "parent",
+        "tujuan" to "destination", "sumber" to "source",
+        "jalur" to "path", "tingkat" to "level",
+        "jumlah" to "count", "total" to "total",
+        "pertama" to "first", "kedua" to "second",
+        "berikutnya" to "next", "sebelumnya" to "previous",
+        "sekarang" to "now", "nanti" to "later",
+        "hari" to "day", "waktu" to "time",
+        "jenis" to "type", "format" to "format",
+        "kualitas" to "quality", "tajam" to "sharp",
+        "buram" to "blurry", "jelas" to "clear",
+        "rapi" to "neat", "bersih" to "clean",
+        "hitam" to "black", "putih" to "white",
+        "merah" to "red", "hijau" to "green", "biru" to "blue",
+        "kuning" to "yellow", "oranye" to "orange",
+        "ungu" to "purple", "emas" to "gold", "krem" to "cream",
+        "perak" to "silver", "abu-abu" to "gray",
+        "cokelat" to "brown", "muda" to "light",
+        "tua" to "dark", "lembut" to "soft", "tegas" to "hard",
+        "kasar" to "rough", "halus" to "smooth",
+        "kuas" to "brush", "penghapus" to "eraser",
+        "pulihkan" to "restore", "urungkan" to "undo",
+        "ulangi" to "redo", "banding" to "compare",
+        "sebelum" to "before", "sesudah" to "after",
+        "aslinya" to "the original", "hasilnya" to "the result",
+        "isinya" to "its contents", "namanya" to "its name",
+        "file-nya" to "the file", "arsipnya" to "the archive",
+        "modelnya" to "the model", "teksturnya" to "the texture",
+        "lagunya" to "the song", "kuncinya" to "the key",
+        "foldernya" to "the folder", "tombolnya" to "the button",
+        "kamu" to "you", "anda" to "you", "saya" to "I",
+        "aku" to "I", "kita" to "we", "mereka" to "they",
+        "dia" to "it", "nya" to "its", "pun" to "also",
+        "kok" to "", "ya" to "", "dulu" to "first",
+        "langsung" to "directly", "otomatis" to "automatically",
+        "manual" to "manually", "bebas" to "free",
+        "khusus" to "special", "umum" to "general",
+        "standar" to "standard", "bawaan" to "default",
+        "tersimpan" to "saved", "tercatat" to "recorded",
+        "terpilih" to "selected", "terbaru" to "latest",
+        "terbaik" to "best", "terbesar" to "largest",
+        "terkecil" to "smallest", "terpenuh" to "fullest",
+        "tempat" to "places", "mentah" to "raw",
+        "teks" to "text", "aksesori" to "accessory",
+        "tangan" to "hand", "telinga" to "ear",
+        "atap" to "roof", "bukan" to "not",
+        "biner" to "binary", "dikenal" to "recognized",
+        "diedit" to "edited", "sini" to "here",
+        "cubit" to "pinch", "titik" to "point",
+        "jari" to "finger", "kalung" to "necklace",
+        "kacamata" to "glasses", "gigi" to "teeth",
+        "keluar" to "exit", "layar" to "screen",
+        "penuh" to "full", "kepala" to "head",
+        "lampu" to "lights", "ringan" to "light",
+        "tas" to "bag", "tulis" to "write",
+        "ditulis" to "written", "izin" to "permission",
+        "sampai" to "until", "pintu" to "door",
+        "jam" to "watch"
+    )
+
+    // v1.0.14: Spanyol, Portugis, Rusia, Arab. Frasa
+    // menu diterjemahkan utuh dari hasil Inggrisnya;
+    // kata umum menjadi cadangan untuk teks dinamis.
+    private val targetPhrases = mapOf(
+        "es" to listOf(
+            "⚠ Unrecognized model" to "⚠ Modelo no reconocido",
+            "🛡 Skip (safe)" to "🛡 Omitir (seguro)",
+            "Install as-is anyway" to "Instalar tal cual de todos modos",
+            "Unrecognized files:" to "Archivos no reconocidos:",
+            "Manage & edit\nRPF file contents" to "Gestiona y edita\nel contenido RPF",
+            "Convert a ped into\ndlc.rpf" to "Convierte un ped en\ndlc.rpf",
+            "Edit radio &\nconvert MP3" to "Edita la radio y\nconvierte MP3",
+            "View & edit\n3D models" to "Ve y edita\nmodelos 3D",
+            "FiveM vehicle & ped\ninto dlc.rpf" to "Vehículo y ped FiveM\na dlc.rpf",
+            "Language" to "Idioma", "Theme" to "Tema",
+            "Options" to "Opciones", "Recent files" to "Archivos recientes",
+            "Clear history" to "Borrar historial",
+            "Favorites" to "Favoritos", "Favorite" to "Favorito",
+            "Preview photo" to "Foto de vista previa",
+            "Manage & edit RPF file contents" to "Gestiona y edita el contenido RPF",
+            "Convert a ped into dlc.rpf" to "Convierte un ped en dlc.rpf",
+            "Edit radio & convert MP3" to "Edita la radio y convierte MP3",
+            "View & edit 3D models" to "Ve y edita modelos 3D",
+            "FiveM vehicle & ped into dlc.rpf" to "Vehículo y ped de FiveM a dlc.rpf",
+            "DLC Convert" to "Convertir DLC",
+            "Radio Converter" to "Conversor de radio",
+            "FiveM Convert" to "Convertir FiveM",
+            "3D Editor" to "Editor 3D",
+            "Open any RPF" to "Abrir cualquier RPF",
+            "Open .ydd/.ytd file" to "Abrir archivo .ydd/.ytd",
+            "Open folder" to "Abrir carpeta",
+            "Search 3D model name…" to "Buscar nombre del modelo 3D…",
+            "Nothing opened yet. Press Open any RPF, Open .ydd/.ytd file, or Open folder." to
+                "Aún no se ha abierto nada. Pulsa Abrir cualquier RPF, Abrir archivo .ydd/.ytd o Abrir carpeta.",
+            "Open radio RPF" to "Abrir RPF de radio",
+            "Open .awc file" to "Abrir archivo .awc",
+            "Extract this .awc" to "Extraer este .awc",
+            "Import radio AWC key" to "Importar clave AWC de radio",
+            "Open a radio RPF or an .awc file, then replace its songs from MP3. The result is converted to that station's original codec (PCM, ADPCM, MP3, Opus, or Android radio Codec 13) and written back into the RPF. The original .awc backup is saved automatically before replacing. Back up your original RPF first." to
+                "Abre un RPF de radio o un archivo .awc y reemplaza sus canciones desde MP3. El resultado se convierte al códec original de esa emisora (PCM, ADPCM, MP3, Opus o Codec 13 de radio Android) y se escribe de nuevo en el RPF. La copia del .awc original se guarda automáticamente antes de reemplazar. Haz primero una copia de tu RPF original.",
+            "The original radio songs are encrypted. Import the 16-byte AWC key from your own installation so replaced songs can be written back encrypted. Ignore this if you do not have a key; the app still works." to
+                "Las canciones originales de la radio están cifradas. Importa la clave AWC de 16 bytes de tu propia instalación para que las canciones reemplazadas se escriban cifradas. Ignóralo si no tienes clave; la app sigue funcionando.",
+            "Nothing opened yet. Press Open radio RPF and pick an RPF containing radio, or Open .awc file for a single file." to
+                "Aún no se ha abierto nada. Pulsa Abrir RPF de radio y elige un RPF con radio, o Abrir archivo .awc para un solo archivo.",
+            "Convert FiveM to dlc.rpf" to "Convertir FiveM a dlc.rpf",
+            "Pick FiveM vehicle / ped zip" to "Elegir zip FiveM de vehículo / ped",
+            "No zip picked yet. Tap the Pick FiveM zip button, then pick the FiveM vehicle or ped zip." to
+                "Aún no se ha elegido ningún zip. Toca el botón Elegir zip FiveM y elige el zip de vehículo o ped de FiveM.",
+            "dlcpacks folder name:" to "Nombre de la carpeta dlcpacks:",
+            "dlcpacks folder name" to "Nombre de la carpeta dlcpacks",
+            "Copy dlclist.xml line" to "Copiar línea de dlclist.xml",
+            "Save to dlcpacks folder" to "Guardar en la carpeta dlcpacks",
+            "Save dlc.rpf only" to "Guardar solo dlc.rpf",
+            "Pick a complete FiveM vehicle or ped mod zip (with a stream folder containing .yft/.ytd or .ydd/.ytd). The app recognizes it and turns it into an add-on DLC ready to install in the dlcpacks folder, without replacing the original vehicle/character. FiveM scripts do not run on the Android port, and a zip containing only engine sound cannot be converted because there is no model." to
+                "Elige un zip completo de mod FiveM de vehículo o ped (con una carpeta stream con .yft/.ytd o .ydd/.ytd). La app lo reconoce y lo convierte en un DLC adicional listo para instalar en la carpeta dlcpacks, sin reemplazar el vehículo/personaje original. Los scripts de FiveM no funcionan en el port de Android, y un zip que solo contiene sonido del motor no se puede convertir porque no hay modelo.",
+            "The in-game spawn name follows the original model and is shown after a zip is picked." to
+                "El nombre de aparición en el juego sigue el modelo original y se muestra después de elegir un zip.",
+            "Convert Ped to dlc.rpf" to "Convertir ped a dlc.rpf",
+            "Pick ped files (.ydd .ytd .ymt .yft)" to "Elegir archivos del ped (.ydd .ytd .ymt .yft)",
+            "Ped name (used in game):" to "Nombre del ped (usado en el juego):",
+            "Female ped" to "Ped femenino", "Male ped" to "Ped masculino",
+            "File actions menu" to "Menú de acciones de archivo",
+            "Extract many files" to "Extraer muchos archivos",
+            "Search all RPFs" to "Buscar en todos los RPF",
+            "Install mod from zip/rar" to "Instalar mod desde zip/rar",
+            "Check a mod before installing" to "Comprobar un mod antes de instalarlo",
+            "Replace / add many files" to "Reemplazar / añadir muchos archivos",
+            "Add with a different name" to "Añadir con otro nombre",
+            "Add folder from storage" to "Añadir carpeta desde el almacenamiento",
+            "Create new folder" to "Crear carpeta nueva",
+            "Installed mods list" to "Lista de mods instalados",
+            "Remove mod, restore original" to "Quitar mod, restaurar original",
+            "Texture Parts" to "Partes de textura",
+            "Tap to change part" to "Toca para cambiar la parte",
+            "Body" to "Carrocería", "Rims" to "Llantas",
+            "Tyres" to "Neumáticos", "Color" to "Color",
+            "Vehicle Color" to "Color del vehículo",
+            "Outfit Color" to "Color del atuendo",
+            "Free edit" to "Edición libre",
+            "Extract .ytd" to "Extraer .ytd",
+            "Replace .ytd" to "Reemplazar .ytd",
+            "Background" to "Fondo", "Fullscreen" to "Pantalla completa",
+            "Part details" to "Detalles de la parte",
+            "App language" to "Idioma de la app",
+            "App theme" to "Tema de la app",
+            "Dark theme" to "Tema oscuro", "Light theme" to "Tema claro",
+            "Search files…" to "Buscar archivos…",
+            "Open RPF" to "Abrir RPF", "Add file" to "Añadir archivo",
+            "File List" to "Lista de archivos", "Storage" to "Almacenamiento",
+            "Back to main menu" to "Volver al menú principal",
+            "Back to station list" to "Volver a la lista de emisoras",
+            "Replace this song from MP3" to "Reemplazar esta canción desde MP3",
+            "No songs readable" to "No se pueden leer canciones",
+            "Layers" to "Capas", "Brush" to "Pincel",
+            "Image" to "Imagen", "Text" to "Texto",
+            "Move" to "Mover", "Delete" to "Eliminar",
+            "Undo" to "Deshacer", "Redo" to "Rehacer",
+            "Reset" to "Restablecer", "Back" to "Atrás",
+            "Compare" to "Comparar", "Save" to "Guardar",
+            "Cancel" to "Cancelar", "Done" to "Listo",
+            "Change" to "Cambiar", "Show" to "Mostrar",
+            "Hidden" to "Oculto", "Rotate" to "Girar",
+            "Exit" to "Salir", "Clear" to "Limpiar",
+            "CANCEL" to "CANCELAR", "CLOSE" to "CERRAR",
+            "DELETE" to "ELIMINAR", "ADD" to "AÑADIR",
+            "APPLY" to "APLICAR", "SAVE" to "GUARDAR",
+            "What's new" to "Novedades",
+            "Always back up your RPF file" to "Haz siempre una copia de tu archivo RPF"
+        ),
+        "pt" to listOf(
+            "⚠ Unrecognized model" to "⚠ Modelo não reconhecido",
+            "🛡 Skip (safe)" to "🛡 Pular (seguro)",
+            "Install as-is anyway" to "Instalar mesmo assim",
+            "Unrecognized files:" to "Arquivos não reconhecidos:",
+            "Manage & edit\nRPF file contents" to "Gerencie e edite\no conteúdo RPF",
+            "Convert a ped into\ndlc.rpf" to "Converta um ped em\ndlc.rpf",
+            "Edit radio &\nconvert MP3" to "Edite o rádio e\nconverta MP3",
+            "View & edit\n3D models" to "Veja e edite\nmodelos 3D",
+            "FiveM vehicle & ped\ninto dlc.rpf" to "Veículo e ped FiveM\npara dlc.rpf",
+            "Language" to "Idioma", "Theme" to "Tema",
+            "Options" to "Opções", "Recent files" to "Arquivos recentes",
+            "Clear history" to "Limpar histórico",
+            "Favorites" to "Favoritos", "Favorite" to "Favorito",
+            "Preview photo" to "Foto de pré-visualização",
+            "Manage & edit RPF file contents" to "Gerencie e edite o conteúdo RPF",
+            "Convert a ped into dlc.rpf" to "Converta um ped em dlc.rpf",
+            "Edit radio & convert MP3" to "Edite o rádio e converta MP3",
+            "View & edit 3D models" to "Veja e edite modelos 3D",
+            "FiveM vehicle & ped into dlc.rpf" to "Veículo e ped FiveM para dlc.rpf",
+            "DLC Convert" to "Converter DLC",
+            "Radio Converter" to "Conversor de rádio",
+            "FiveM Convert" to "Converter FiveM",
+            "3D Editor" to "Editor 3D",
+            "Open any RPF" to "Abrir qualquer RPF",
+            "Open .ydd/.ytd file" to "Abrir arquivo .ydd/.ytd",
+            "Open folder" to "Abrir pasta",
+            "Search 3D model name…" to "Pesquisar nome do modelo 3D…",
+            "Nothing opened yet. Press Open any RPF, Open .ydd/.ytd file, or Open folder." to
+                "Nada aberto ainda. Toque em Abrir qualquer RPF, Abrir arquivo .ydd/.ytd ou Abrir pasta.",
+            "Open radio RPF" to "Abrir RPF de rádio",
+            "Open .awc file" to "Abrir arquivo .awc",
+            "Extract this .awc" to "Extrair este .awc",
+            "Import radio AWC key" to "Importar chave AWC do rádio",
+            "Open a radio RPF or an .awc file, then replace its songs from MP3. The result is converted to that station's original codec (PCM, ADPCM, MP3, Opus, or Android radio Codec 13) and written back into the RPF. The original .awc backup is saved automatically before replacing. Back up your original RPF first." to
+                "Abra um RPF de rádio ou um arquivo .awc e substitua as músicas a partir de MP3. O resultado é convertido para o codec original daquela estação (PCM, ADPCM, MP3, Opus ou Codec 13 de rádio Android) e gravado de volta no RPF. O backup do .awc original é salvo automaticamente antes da substituição. Faça primeiro backup do seu RPF original.",
+            "The original radio songs are encrypted. Import the 16-byte AWC key from your own installation so replaced songs can be written back encrypted. Ignore this if you do not have a key; the app still works." to
+                "As músicas originais do rádio são criptografadas. Importe a chave AWC de 16 bytes da sua própria instalação para que as músicas substituídas sejam gravadas criptografadas. Ignore se não tiver a chave; o app continua funcionando.",
+            "Nothing opened yet. Press Open radio RPF and pick an RPF containing radio, or Open .awc file for a single file." to
+                "Nada aberto ainda. Toque em Abrir RPF de rádio e escolha um RPF com rádio, ou Abrir arquivo .awc para um único arquivo.",
+            "Convert FiveM to dlc.rpf" to "Converter FiveM para dlc.rpf",
+            "Pick FiveM vehicle / ped zip" to "Escolher zip FiveM de veículo / ped",
+            "No zip picked yet. Tap the Pick FiveM zip button, then pick the FiveM vehicle or ped zip." to
+                "Nenhum zip escolhido ainda. Toque no botão Escolher zip FiveM e escolha o zip de veículo ou ped FiveM.",
+            "dlcpacks folder name:" to "Nome da pasta dlcpacks:",
+            "dlcpacks folder name" to "Nome da pasta dlcpacks",
+            "Copy dlclist.xml line" to "Copiar linha do dlclist.xml",
+            "Save to dlcpacks folder" to "Salvar na pasta dlcpacks",
+            "Save dlc.rpf only" to "Salvar só o dlc.rpf",
+            "Pick a complete FiveM vehicle or ped mod zip (with a stream folder containing .yft/.ytd or .ydd/.ytd). The app recognizes it and turns it into an add-on DLC ready to install in the dlcpacks folder, without replacing the original vehicle/character. FiveM scripts do not run on the Android port, and a zip containing only engine sound cannot be converted because there is no model." to
+                "Escolha um zip completo de mod FiveM de veículo ou ped (com uma pasta stream contendo .yft/.ytd ou .ydd/.ytd). O app o reconhece e o transforma em um DLC adicional pronto para instalar na pasta dlcpacks, sem substituir o veículo/personagem original. Scripts FiveM não rodam no port Android, e um zip só com som de motor não pode ser convertido porque não há modelo.",
+            "The in-game spawn name follows the original model and is shown after a zip is picked." to
+                "O nome de spawn no jogo segue o modelo original e é mostrado depois de escolher um zip.",
+            "Convert Ped to dlc.rpf" to "Converter ped para dlc.rpf",
+            "Pick ped files (.ydd .ytd .ymt .yft)" to "Escolher arquivos do ped (.ydd .ytd .ymt .yft)",
+            "Ped name (used in game):" to "Nome do ped (usado no jogo):",
+            "Female ped" to "Ped feminino", "Male ped" to "Ped masculino",
+            "File actions menu" to "Menu de ações de arquivo",
+            "Extract many files" to "Extrair muitos arquivos",
+            "Search all RPFs" to "Pesquisar em todos os RPF",
+            "Install mod from zip/rar" to "Instalar mod de zip/rar",
+            "Check a mod before installing" to "Verificar um mod antes de instalar",
+            "Replace / add many files" to "Substituir / adicionar muitos arquivos",
+            "Add with a different name" to "Adicionar com outro nome",
+            "Add folder from storage" to "Adicionar pasta do armazenamento",
+            "Create new folder" to "Criar nova pasta",
+            "Installed mods list" to "Lista de mods instalados",
+            "Remove mod, restore original" to "Remover mod, restaurar original",
+            "Texture Parts" to "Partes da textura",
+            "Tap to change part" to "Toque para mudar a parte",
+            "Body" to "Carroceria", "Rims" to "Rodas",
+            "Tyres" to "Pneus", "Color" to "Cor",
+            "Vehicle Color" to "Cor do veículo",
+            "Outfit Color" to "Cor da roupa",
+            "Free edit" to "Edição livre",
+            "Extract .ytd" to "Extrair .ytd",
+            "Replace .ytd" to "Substituir .ytd",
+            "Background" to "Fundo", "Fullscreen" to "Tela cheia",
+            "Part details" to "Detalhes da parte",
+            "App language" to "Idioma do app",
+            "App theme" to "Tema do app",
+            "Dark theme" to "Tema escuro", "Light theme" to "Tema claro",
+            "Search files…" to "Pesquisar arquivos…",
+            "Open RPF" to "Abrir RPF", "Add file" to "Adicionar arquivo",
+            "File List" to "Lista de arquivos", "Storage" to "Armazenamento",
+            "Back to main menu" to "Voltar ao menu principal",
+            "Back to station list" to "Voltar à lista de estações",
+            "Replace this song from MP3" to "Substituir esta música a partir de MP3",
+            "No songs readable" to "Nenhuma música legível",
+            "Layers" to "Camadas", "Brush" to "Pincel",
+            "Image" to "Imagem", "Text" to "Texto",
+            "Move" to "Mover", "Delete" to "Excluir",
+            "Undo" to "Desfazer", "Redo" to "Refazer",
+            "Reset" to "Redefinir", "Back" to "Voltar",
+            "Compare" to "Comparar", "Save" to "Salvar",
+            "Cancel" to "Cancelar", "Done" to "Concluir",
+            "Change" to "Mudar", "Show" to "Mostrar",
+            "Hidden" to "Oculto", "Rotate" to "Girar",
+            "Exit" to "Sair", "Clear" to "Limpar",
+            "CANCEL" to "CANCELAR", "CLOSE" to "FECHAR",
+            "DELETE" to "EXCLUIR", "ADD" to "ADICIONAR",
+            "APPLY" to "APLICAR", "SAVE" to "SALVAR",
+            "What's new" to "Novidades",
+            "Always back up your RPF file" to "Faça sempre backup do seu arquivo RPF"
+        ),
+        "ru" to listOf(
+            "⚠ Unrecognized model" to "⚠ Нераспознанная модель",
+            "🛡 Skip (safe)" to "🛡 Пропустить (безопасно)",
+            "Install as-is anyway" to "Всё равно установить как есть",
+            "Unrecognized files:" to "Нераспознанные файлы:",
+            "Manage & edit\nRPF file contents" to "Управление и правка\nсодержимого RPF",
+            "Convert a ped into\ndlc.rpf" to "Конвертировать педа\nв dlc.rpf",
+            "Edit radio &\nconvert MP3" to "Правка радио и\nконвертация MP3",
+            "View & edit\n3D models" to "Просмотр и правка\n3D-моделей",
+            "FiveM vehicle & ped\ninto dlc.rpf" to "Транспорт и пед FiveM\nв dlc.rpf",
+            "Language" to "Язык", "Theme" to "Тема",
+            "Options" to "Параметры", "Recent files" to "Недавние файлы",
+            "Clear history" to "Очистить историю",
+            "Favorites" to "Избранное", "Favorite" to "Избранное",
+            "Preview photo" to "Фото предпросмотра",
+            "Manage & edit RPF file contents" to "Управляйте и редактируйте содержимое RPF",
+            "Convert a ped into dlc.rpf" to "Преобразовать педа в dlc.rpf",
+            "Edit radio & convert MP3" to "Редактируйте радио и конвертируйте MP3",
+            "View & edit 3D models" to "Просматривайте и редактируйте 3D-модели",
+            "FiveM vehicle & ped into dlc.rpf" to "Транспорт и пед FiveM в dlc.rpf",
+            "DLC Convert" to "Конвертер DLC",
+            "Radio Converter" to "Конвертер радио",
+            "FiveM Convert" to "Конвертер FiveM",
+            "3D Editor" to "3D-редактор",
+            "Open any RPF" to "Открыть любой RPF",
+            "Open .ydd/.ytd file" to "Открыть файл .ydd/.ytd",
+            "Open folder" to "Открыть папку",
+            "Search 3D model name…" to "Поиск названия 3D-модели…",
+            "Nothing opened yet. Press Open any RPF, Open .ydd/.ytd file, or Open folder." to
+                "Пока ничего не открыто. Нажмите «Открыть любой RPF», «Открыть файл .ydd/.ytd» или «Открыть папку».",
+            "Open radio RPF" to "Открыть RPF радио",
+            "Open .awc file" to "Открыть файл .awc",
+            "Extract this .awc" to "Извлечь этот .awc",
+            "Import radio AWC key" to "Импортировать ключ AWC радио",
+            "Open a radio RPF or an .awc file, then replace its songs from MP3. The result is converted to that station's original codec (PCM, ADPCM, MP3, Opus, or Android radio Codec 13) and written back into the RPF. The original .awc backup is saved automatically before replacing. Back up your original RPF first." to
+                "Откройте RPF радио или файл .awc и замените песни из MP3. Результат конвертируется в исходный кодек этой станции (PCM, ADPCM, MP3, Opus или Codec 13 радио Android) и записывается обратно в RPF. Резервная копия исходного .awc сохраняется автоматически перед заменой. Сначала сделайте резервную копию исходного RPF.",
+            "The original radio songs are encrypted. Import the 16-byte AWC key from your own installation so replaced songs can be written back encrypted. Ignore this if you do not have a key; the app still works." to
+                "Исходные песни радио зашифрованы. Импортируйте 16-байтный ключ AWC из вашей собственной установки, чтобы заменённые песни записывались зашифрованными. Если ключа нет, пропустите это; приложение всё равно работает.",
+            "Nothing opened yet. Press Open radio RPF and pick an RPF containing radio, or Open .awc file for a single file." to
+                "Пока ничего не открыто. Нажмите «Открыть RPF радио» и выберите RPF с радио или «Открыть файл .awc» для одного файла.",
+            "Convert FiveM to dlc.rpf" to "Конвертировать FiveM в dlc.rpf",
+            "Pick FiveM vehicle / ped zip" to "Выбрать zip FiveM транспорта / педа",
+            "No zip picked yet. Tap the Pick FiveM zip button, then pick the FiveM vehicle or ped zip." to
+                "Zip пока не выбран. Нажмите кнопку выбора zip FiveM и выберите zip транспорта или педа FiveM.",
+            "dlcpacks folder name:" to "Имя папки dlcpacks:",
+            "dlcpacks folder name" to "Имя папки dlcpacks",
+            "Copy dlclist.xml line" to "Копировать строку dlclist.xml",
+            "Save to dlcpacks folder" to "Сохранить в папку dlcpacks",
+            "Save dlc.rpf only" to "Сохранить только dlc.rpf",
+            "Pick a complete FiveM vehicle or ped mod zip (with a stream folder containing .yft/.ytd or .ydd/.ytd). The app recognizes it and turns it into an add-on DLC ready to install in the dlcpacks folder, without replacing the original vehicle/character. FiveM scripts do not run on the Android port, and a zip containing only engine sound cannot be converted because there is no model." to
+                "Выберите полный zip мода FiveM транспорта или педа (с папкой stream, содержащей .yft/.ytd или .ydd/.ytd). Приложение распознает его и превратит в дополнительный DLC, готовый к установке в папку dlcpacks, без замены исходного транспорта/персонажа. Скрипты FiveM не работают в Android-порте, а zip только со звуком двигателя нельзя конвертировать, потому что нет модели.",
+            "The in-game spawn name follows the original model and is shown after a zip is picked." to
+                "Имя спауна в игре соответствует исходной модели и показывается после выбора zip.",
+            "Convert Ped to dlc.rpf" to "Конвертировать педа в dlc.rpf",
+            "Pick ped files (.ydd .ytd .ymt .yft)" to "Выбрать файлы педа (.ydd .ytd .ymt .yft)",
+            "Ped name (used in game):" to "Имя педа (в игре):",
+            "Female ped" to "Женский пед", "Male ped" to "Мужской пед",
+            "File actions menu" to "Меню действий с файлом",
+            "Extract many files" to "Извлечь много файлов",
+            "Search all RPFs" to "Поиск во всех RPF",
+            "Install mod from zip/rar" to "Установить мод из zip/rar",
+            "Check a mod before installing" to "Проверить мод перед установкой",
+            "Replace / add many files" to "Заменить / добавить много файлов",
+            "Add with a different name" to "Добавить с другим именем",
+            "Add folder from storage" to "Добавить папку из хранилища",
+            "Create new folder" to "Создать новую папку",
+            "Installed mods list" to "Список установленных модов",
+            "Remove mod, restore original" to "Удалить мод, восстановить оригинал",
+            "Texture Parts" to "Части текстуры",
+            "Tap to change part" to "Нажмите, чтобы изменить часть",
+            "Body" to "Кузов", "Rims" to "Диски",
+            "Tyres" to "Шины", "Color" to "Цвет",
+            "Vehicle Color" to "Цвет транспорта",
+            "Outfit Color" to "Цвет одежды",
+            "Free edit" to "Свободное редактирование",
+            "Extract .ytd" to "Извлечь .ytd",
+            "Replace .ytd" to "Заменить .ytd",
+            "Background" to "Фон", "Fullscreen" to "Во весь экран",
+            "Part details" to "Детали части",
+            "App language" to "Язык приложения",
+            "App theme" to "Тема приложения",
+            "Dark theme" to "Тёмная тема", "Light theme" to "Светлая тема",
+            "Search files…" to "Поиск файлов…",
+            "Open RPF" to "Открыть RPF", "Add file" to "Добавить файл",
+            "File List" to "Список файлов", "Storage" to "Хранилище",
+            "Back to main menu" to "Назад в главное меню",
+            "Back to station list" to "Назад к списку станций",
+            "Replace this song from MP3" to "Заменить эту песню из MP3",
+            "No songs readable" to "Песни не читаются",
+            "Layers" to "Слои", "Brush" to "Кисть",
+            "Image" to "Изображение", "Text" to "Текст",
+            "Move" to "Переместить", "Delete" to "Удалить",
+            "Undo" to "Отменить", "Redo" to "Повторить",
+            "Reset" to "Сбросить", "Back" to "Назад",
+            "Compare" to "Сравнить", "Save" to "Сохранить",
+            "Cancel" to "Отмена", "Done" to "Готово",
+            "Change" to "Изменить", "Show" to "Показать",
+            "Hidden" to "Скрыто", "Rotate" to "Вращать",
+            "Exit" to "Выйти", "Clear" to "Очистить",
+            "CANCEL" to "ОТМЕНА", "CLOSE" to "ЗАКРЫТЬ",
+            "DELETE" to "УДАЛИТЬ", "ADD" to "ДОБАВИТЬ",
+            "APPLY" to "ПРИМЕНИТЬ", "SAVE" to "СОХРАНИТЬ",
+            "What's new" to "Что нового",
+            "Always back up your RPF file" to "Всегда делайте резервную копию файла RPF"
+        ),
+        "ar" to listOf(
+            "⚠ Unrecognized model" to "⚠ نموذج غير معروف",
+            "🛡 Skip (safe)" to "🛡 تخطي (آمن)",
+            "Install as-is anyway" to "التثبيت كما هو على أي حال",
+            "Unrecognized files:" to "ملفات غير معروفة:",
+            "Manage & edit\nRPF file contents" to "إدارة وتحرير\nمحتويات ملف RPF",
+            "Convert a ped into\ndlc.rpf" to "تحويل شخصية إلى\ndlc.rpf",
+            "Edit radio &\nconvert MP3" to "تحرير الراديو\nوتحويل MP3",
+            "View & edit\n3D models" to "عرض وتحرير\nالنماذج ثلاثية الأبعاد",
+            "FiveM vehicle & ped\ninto dlc.rpf" to "مركبة وشخصية FiveM\nإلى dlc.rpf",
+            "Language" to "اللغة", "Theme" to "السمة",
+            "Options" to "الخيارات", "Recent files" to "الملفات الأخيرة",
+            "Clear history" to "مسح السجل",
+            "Favorites" to "المفضلة", "Favorite" to "المفضلة",
+            "Preview photo" to "صورة المعاينة",
+            "Manage & edit RPF file contents" to "إدارة وتحرير محتويات ملف RPF",
+            "Convert a ped into dlc.rpf" to "تحويل شخصية إلى dlc.rpf",
+            "Edit radio & convert MP3" to "تحرير الراديو وتحويل MP3",
+            "View & edit 3D models" to "عرض وتحرير النماذج ثلاثية الأبعاد",
+            "FiveM vehicle & ped into dlc.rpf" to "مركبة وشخصية FiveM إلى dlc.rpf",
+            "DLC Convert" to "تحويل DLC",
+            "Radio Converter" to "محول الراديو",
+            "FiveM Convert" to "تحويل FiveM",
+            "3D Editor" to "محرر ثلاثي الأبعاد",
+            "Open any RPF" to "فتح أي RPF",
+            "Open .ydd/.ytd file" to "فتح ملف .ydd/.ytd",
+            "Open folder" to "فتح مجلد",
+            "Search 3D model name…" to "بحث عن اسم النموذج ثلاثي الأبعاد…",
+            "Nothing opened yet. Press Open any RPF, Open .ydd/.ytd file, or Open folder." to
+                "لم يُفتح شيء بعد. اضغط فتح أي RPF أو فتح ملف .ydd/.ytd أو فتح مجلد.",
+            "Open radio RPF" to "فتح RPF الراديو",
+            "Open .awc file" to "فتح ملف .awc",
+            "Extract this .awc" to "استخراج هذا .awc",
+            "Import radio AWC key" to "استيراد مفتاح AWC للراديو",
+            "Open a radio RPF or an .awc file, then replace its songs from MP3. The result is converted to that station's original codec (PCM, ADPCM, MP3, Opus, or Android radio Codec 13) and written back into the RPF. The original .awc backup is saved automatically before replacing. Back up your original RPF first." to
+                "افتح RPF راديو أو ملف .awc ثم استبدل أغانيه من MP3. تُحوَّل النتيجة إلى ترميز المحطة الأصلي (PCM أو ADPCM أو MP3 أو Opus أو Codec 13 لراديو أندرويد) وتُكتب مجددًا في RPF. تُحفظ نسخة .awc الأصلية تلقائيًا قبل الاستبدال. انسخ RPF الأصلي احتياطيًا أولًا.",
+            "The original radio songs are encrypted. Import the 16-byte AWC key from your own installation so replaced songs can be written back encrypted. Ignore this if you do not have a key; the app still works." to
+                "أغاني الراديو الأصلية مشفرة. استورد مفتاح AWC بحجم 16 بايت من تثبيتك الخاص حتى تُكتب الأغاني المستبدلة مشفرة. تجاهل هذا إن لم يكن لديك مفتاح؛ التطبيق يعمل رغم ذلك.",
+            "Nothing opened yet. Press Open radio RPF and pick an RPF containing radio, or Open .awc file for a single file." to
+                "لم يُفتح شيء بعد. اضغط فتح RPF الراديو واختر RPF يحتوي على راديو، أو فتح ملف .awc لملف واحد.",
+            "Convert FiveM to dlc.rpf" to "تحويل FiveM إلى dlc.rpf",
+            "Pick FiveM vehicle / ped zip" to "اختيار zip مركبة / شخصية FiveM",
+            "No zip picked yet. Tap the Pick FiveM zip button, then pick the FiveM vehicle or ped zip." to
+                "لم يُختر zip بعد. اضغط زر اختيار zip FiveM ثم اختر zip المركبة أو الشخصية.",
+            "dlcpacks folder name:" to "اسم مجلد dlcpacks:",
+            "dlcpacks folder name" to "اسم مجلد dlcpacks",
+            "Copy dlclist.xml line" to "نسخ سطر dlclist.xml",
+            "Save to dlcpacks folder" to "الحفظ في مجلد dlcpacks",
+            "Save dlc.rpf only" to "حفظ dlc.rpf فقط",
+            "Pick a complete FiveM vehicle or ped mod zip (with a stream folder containing .yft/.ytd or .ydd/.ytd). The app recognizes it and turns it into an add-on DLC ready to install in the dlcpacks folder, without replacing the original vehicle/character. FiveM scripts do not run on the Android port, and a zip containing only engine sound cannot be converted because there is no model." to
+                "اختر zip تعديل FiveM كاملًا لمركبة أو شخصية (مع مجلد stream يحتوي .yft/.ytd أو .ydd/.ytd). يتعرف عليه التطبيق ويحوله إلى DLC إضافي جاهز للتثبيت في مجلد dlcpacks دون استبدال المركبة/الشخصية الأصلية. سكربتات FiveM لا تعمل على نسخة أندرويد، وzip الذي يحتوي صوت محرك فقط لا يمكن تحويله لأنه لا يوجد نموذج.",
+            "The in-game spawn name follows the original model and is shown after a zip is picked." to
+                "اسم الظهور في اللعبة يتبع النموذج الأصلي ويظهر بعد اختيار zip.",
+            "Convert Ped to dlc.rpf" to "تحويل الشخصية إلى dlc.rpf",
+            "Pick ped files (.ydd .ytd .ymt .yft)" to "اختيار ملفات الشخصية (.ydd .ytd .ymt .yft)",
+            "Ped name (used in game):" to "اسم الشخصية (المستخدم في اللعبة):",
+            "Female ped" to "شخصية أنثى", "Male ped" to "شخصية ذكر",
+            "File actions menu" to "قائمة إجراءات الملف",
+            "Extract many files" to "استخراج ملفات كثيرة",
+            "Search all RPFs" to "البحث في كل RPF",
+            "Install mod from zip/rar" to "تثبيت تعديل من zip/rar",
+            "Check a mod before installing" to "فحص تعديل قبل تثبيته",
+            "Replace / add many files" to "استبدال / إضافة ملفات كثيرة",
+            "Add with a different name" to "إضافة باسم مختلف",
+            "Add folder from storage" to "إضافة مجلد من التخزين",
+            "Create new folder" to "إنشاء مجلد جديد",
+            "Installed mods list" to "قائمة التعديلات المثبتة",
+            "Remove mod, restore original" to "إزالة التعديل واستعادة الأصلي",
+            "Texture Parts" to "أجزاء الخامة",
+            "Tap to change part" to "اضغط لتغيير الجزء",
+            "Body" to "الهيكل", "Rims" to "الجنوط",
+            "Tyres" to "الإطارات", "Color" to "اللون",
+            "Vehicle Color" to "لون المركبة",
+            "Outfit Color" to "لون الملابس",
+            "Free edit" to "تحرير حر",
+            "Extract .ytd" to "استخراج .ytd",
+            "Replace .ytd" to "استبدال .ytd",
+            "Background" to "الخلفية", "Fullscreen" to "ملء الشاشة",
+            "Part details" to "تفاصيل الجزء",
+            "App language" to "لغة التطبيق",
+            "App theme" to "سمة التطبيق",
+            "Dark theme" to "السمة الداكنة", "Light theme" to "السمة الفاتحة",
+            "Search files…" to "بحث عن ملفات…",
+            "Open RPF" to "فتح RPF", "Add file" to "إضافة ملف",
+            "File List" to "قائمة الملفات", "Storage" to "التخزين",
+            "Back to main menu" to "العودة إلى القائمة الرئيسية",
+            "Back to station list" to "العودة إلى قائمة المحطات",
+            "Replace this song from MP3" to "استبدال هذه الأغنية من MP3",
+            "No songs readable" to "لا أغاني قابلة للقراءة",
+            "Layers" to "الطبقات", "Brush" to "الفرشاة",
+            "Image" to "الصورة", "Text" to "النص",
+            "Move" to "نقل", "Delete" to "حذف",
+            "Undo" to "تراجع", "Redo" to "إعادة",
+            "Reset" to "إعادة تعيين", "Back" to "رجوع",
+            "Compare" to "مقارنة", "Save" to "حفظ",
+            "Cancel" to "إلغاء", "Done" to "تم",
+            "Change" to "تغيير", "Show" to "إظهار",
+            "Hidden" to "مخفي", "Rotate" to "تدوير",
+            "Exit" to "خروج", "Clear" to "مسح",
+            "CANCEL" to "إلغاء", "CLOSE" to "إغلاق",
+            "DELETE" to "حذف", "ADD" to "إضافة",
+            "APPLY" to "تطبيق", "SAVE" to "حفظ",
+            "What's new" to "ما الجديد",
+            "Always back up your RPF file" to "انسخ ملف RPF احتياطيًا دائمًا"
+        )
+    )
+    private val targetWords = mapOf(
+        "es" to listOf(
+            "manage" to "gestionar",
+            "view" to "ver",
+            "edit" to "editar",
+            "open" to "abrir", "close" to "cerrar", "save" to "guardar",
+            "saved" to "guardado", "delete" to "eliminar", "deleted" to "eliminado",
+            "add" to "añadir", "added" to "añadido", "replace" to "reemplazar",
+            "replaced" to "reemplazado", "extract" to "extraer", "copy" to "copiar",
+            "pick" to "elegir", "choose" to "elegir", "search" to "buscar",
+            "file" to "archivo", "files" to "archivos", "folder" to "carpeta",
+            "archive" to "archivo", "archives" to "archivos", "texture" to "textura",
+            "textures" to "texturas", "model" to "modelo", "models" to "modelos",
+            "vehicle" to "vehículo", "ped" to "ped", "song" to "canción",
+            "songs" to "canciones", "radio" to "radio", "language" to "idioma",
+            "theme" to "tema", "options" to "opciones", "menu" to "menú",
+            "history" to "historial", "recent" to "recientes", "favorite" to "favorito",
+            "favorites" to "favoritos", "preview" to "vista previa", "photo" to "foto",
+            "background" to "fondo", "color" to "color", "part" to "parte",
+            "parts" to "partes", "body" to "carrocería", "rims" to "llantas",
+            "tyres" to "neumáticos", "livery" to "livery", "outfit" to "atuendo",
+            "layer" to "capa", "layers" to "capas", "image" to "imagen",
+            "text" to "texto", "brush" to "pincel", "move" to "mover",
+            "rotate" to "girar", "zoom" to "zoom", "fullscreen" to "pantalla completa",
+            "details" to "detalles", "change" to "cambiar", "show" to "mostrar",
+            "hide" to "ocultar", "hidden" to "oculto", "cancel" to "cancelar",
+            "done" to "listo", "apply" to "aplicar", "create" to "crear",
+            "new" to "nuevo", "name" to "nombre", "type" to "tipo",
+            "size" to "tamaño", "total" to "total", "count" to "cantidad",
+            "first" to "primero", "next" to "siguiente", "previous" to "anterior",
+            "last" to "último", "original" to "original", "backup" to "copia de seguridad",
+            "key" to "clave", "encrypted" to "cifrado", "conversion" to "conversión",
+            "convert" to "convertir", "converted" to "convertido", "install" to "instalar",
+            "installed" to "instalado", "check" to "comprobar", "result" to "resultado",
+            "failed" to "falló", "finished" to "terminado", "loading" to "cargando",
+            "wait" to "espera", "press" to "pulsa", "tap" to "toca",
+            "drag" to "arrastra", "pinch" to "pellizca", "finger" to "dedo",
+            "fingers" to "dedos", "screen" to "pantalla", "button" to "botón",
+            "list" to "lista", "contents" to "contenido", "inside" to "dentro",
+            "outside" to "fuera", "top" to "arriba", "bottom" to "abajo",
+            "left" to "izquierda", "right" to "derecha", "middle" to "medio",
+            "front" to "delante", "rear" to "detrás", "dark" to "oscuro",
+            "light" to "claro", "night" to "noche", "black" to "negro",
+            "white" to "blanco", "red" to "rojo", "green" to "verde",
+            "blue" to "azul", "yellow" to "amarillo", "orange" to "naranja",
+            "purple" to "morado", "gold" to "dorado", "cream" to "crema",
+            "silver" to "plateado", "gray" to "gris", "brown" to "marrón",
+            "soft" to "suave", "hard" to "duro", "rough" to "áspero",
+            "eraser" to "borrador", "restore" to "restaurar", "undo" to "deshacer",
+            "redo" to "rehacer", "compare" to "comparar", "before" to "antes",
+            "after" to "después", "free" to "libre", "automatic" to "automático",
+            "automatically" to "automáticamente", "manually" to "manualmente", "default" to "predeterminado",
+            "standard" to "estándar", "special" to "especial", "latest" to "último",
+            "large" to "grande", "small" to "pequeño", "full" to "completo",
+            "empty" to "vacío", "safe" to "seguro", "warning" to "advertencia",
+            "note" to "nota", "guide" to "guía", "using" to "usando",
+            "use" to "usar", "make" to "hacer", "created" to "creado",
+            "process" to "proceso", "reading" to "leyendo", "writing" to "escribiendo",
+            "opening" to "abriendo", "closing" to "cerrando", "picking" to "eligiendo",
+            "replacing" to "reemplazando", "deleting" to "eliminando", "adding" to "añadiendo",
+            "saving" to "guardando", "extracting" to "extrayendo", "installing" to "instalando",
+            "checking" to "comprobando", "showing" to "mostrando", "hiding" to "ocultando",
+            "dragging" to "arrastrando", "rotating" to "girando", "found" to "encontrado",
+            "skipped" to "omitido", "rejected" to "rechazado", "accepted" to "aceptado",
+            "staged" to "preparado", "overwritten" to "sobrescrito", "changed" to "cambiado",
+            "recognized" to "reconocido", "readable" to "legible", "damaged" to "dañado",
+            "missing" to "falta", "available" to "disponible", "supported" to "compatible",
+            "needs" to "necesita", "try" to "intenta", "loose" to "suelto",
+            "whole" to "completo", "female" to "femenino", "male" to "masculino",
+            "character" to "personaje", "clothing" to "ropa", "bottoms" to "pantalones",
+            "shoes" to "zapatos", "hair" to "pelo", "helmet" to "casco",
+            "jacket" to "chaqueta", "wheel" to "rueda", "paint" to "pintura",
+            "glass" to "cristal", "sound" to "sonido", "engine" to "motor",
+            "station" to "emisora", "channels" to "canales", "duration" to "duración",
+            "length" to "longitud", "width" to "ancho", "height" to "alto",
+            "space" to "espacio", "storage" to "almacenamiento", "gallery" to "galería",
+            "display" to "pantalla", "settings" to "ajustes", "version" to "versión",
+            "app" to "app", "user" to "usuario", "device" to "dispositivo",
+            "memory" to "memoria", "limit" to "límite", "exceeds" to "supera",
+            "too" to "demasiado", "enough" to "suficiente", "temporary" to "temporal",
+            "parent" to "principal", "destination" to "destino", "source" to "origen",
+            "path" to "ruta", "level" to "nivel", "time" to "tiempo",
+            "format" to "formato", "quality" to "calidad", "sharp" to "nítido",
+            "clear" to "claro", "neat" to "ordenado", "clean" to "limpio",
+            "that" to "que", "and" to "y", "for" to "para",
+            "with" to "con", "not" to "no", "already" to "ya",
+            "yet" to "aún", "from" to "desde", "this" to "este",
+            "or" to "o", "will" to "va a", "can" to "puede",
+            "only" to "solo", "all" to "todos", "back" to "atrás",
+            "into" to "en", "in" to "en", "on" to "en",
+            "to" to "a", "of" to "de", "the" to "el",
+            "a" to "un", "an" to "un", "is" to "es",
+            "are" to "son", "was" to "era", "have" to "tiene",
+            "has" to "tiene", "if" to "si", "when" to "cuando",
+            "then" to "luego", "also" to "también", "must" to "debe",
+            "need" to "necesita", "want" to "quiere", "becomes" to "se convierte",
+            "there" to "allí", "by" to "por", "about" to "sobre",
+            "like" to "como", "same" to "mismo", "other" to "otro",
+            "every" to "cada", "several" to "varios", "many" to "muchos",
+            "more" to "más", "less" to "menos", "very" to "muy",
+            "still" to "todavía", "again" to "otra vez", "always" to "siempre",
+            "maybe" to "quizás", "correct" to "correcto", "wrong" to "incorrecto",
+            "you" to "tú", "your" to "tu", "it" to "eso",
+            "its" to "su", "we" to "nosotros", "they" to "ellos",
+            "now" to "ahora", "later" to "después", "day" to "día",
+            "second" to "segundo", "current" to "actual", "currently" to "actualmente",
+            "probably" to "probablemente", "without" to "sin", "within" to "dentro de",
+            "through" to "a través de", "over" to "sobre", "under" to "bajo",
+            "between" to "entre", "each" to "cada", "one" to "uno",
+            "two" to "dos", "three" to "tres", "once" to "una vez",
+            "here" to "aquí", "where" to "donde", "which" to "cuál",
+            "who" to "quién", "what" to "qué", "why" to "por qué",
+            "how" to "cómo", "any" to "cualquier", "no" to "no",
+            "yes" to "sí", "none" to "ninguno", "nothing" to "nada",
+            "another" to "otro", "both" to "ambos", "per" to "por",
+            "via" to "vía", "game" to "juego", "spawn" to "aparición",
+            "complete" to "completo", "ready" to "listo", "containing" to "que contiene",
+            "script" to "script", "scripts" to "scripts", "run" to "funciona",
+            "works" to "funciona", "ignore" to "ignora", "own" to "propia",
+            "installation" to "instalación", "import" to "importar", "export" to "exportar",
+            "share" to "compartir", "support" to "apoyar", "development" to "desarrollo",
+            "what's" to "qué hay de",
+        ),
+        "pt" to listOf(
+            "manage" to "gerenciar",
+            "view" to "ver",
+            "edit" to "editar",
+            "open" to "abrir", "close" to "fechar", "save" to "salvar",
+            "saved" to "salvo", "delete" to "excluir", "deleted" to "excluído",
+            "add" to "adicionar", "added" to "adicionado", "replace" to "substituir",
+            "replaced" to "substituído", "extract" to "extrair", "copy" to "copiar",
+            "pick" to "escolher", "choose" to "escolher", "search" to "pesquisar",
+            "file" to "arquivo", "files" to "arquivos", "folder" to "pasta",
+            "archive" to "arquivo", "archives" to "arquivos", "texture" to "textura",
+            "textures" to "texturas", "model" to "modelo", "models" to "modelos",
+            "vehicle" to "veículo", "ped" to "ped", "song" to "música",
+            "songs" to "músicas", "radio" to "rádio", "language" to "idioma",
+            "theme" to "tema", "options" to "opções", "menu" to "menu",
+            "history" to "histórico", "recent" to "recentes", "favorite" to "favorito",
+            "favorites" to "favoritos", "preview" to "pré-visualização", "photo" to "foto",
+            "background" to "fundo", "color" to "cor", "part" to "parte",
+            "parts" to "partes", "body" to "carroceria", "rims" to "rodas",
+            "tyres" to "pneus", "livery" to "livery", "outfit" to "roupa",
+            "layer" to "camada", "layers" to "camadas", "image" to "imagem",
+            "text" to "texto", "brush" to "pincel", "move" to "mover",
+            "rotate" to "girar", "zoom" to "zoom", "fullscreen" to "tela cheia",
+            "details" to "detalhes", "change" to "mudar", "show" to "mostrar",
+            "hide" to "ocultar", "hidden" to "oculto", "cancel" to "cancelar",
+            "done" to "concluir", "apply" to "aplicar", "create" to "criar",
+            "new" to "novo", "name" to "nome", "type" to "tipo",
+            "size" to "tamanho", "total" to "total", "count" to "quantidade",
+            "first" to "primeiro", "next" to "próximo", "previous" to "anterior",
+            "last" to "último", "original" to "original", "backup" to "backup",
+            "key" to "chave", "encrypted" to "criptografado", "conversion" to "conversão",
+            "convert" to "converter", "converted" to "convertido", "install" to "instalar",
+            "installed" to "instalado", "check" to "verificar", "result" to "resultado",
+            "failed" to "falhou", "finished" to "concluído", "loading" to "carregando",
+            "wait" to "aguarde", "press" to "toque", "tap" to "toque",
+            "drag" to "arraste", "pinch" to "belisque", "finger" to "dedo",
+            "fingers" to "dedos", "screen" to "tela", "button" to "botão",
+            "list" to "lista", "contents" to "conteúdo", "inside" to "dentro",
+            "outside" to "fora", "top" to "topo", "bottom" to "baixo",
+            "left" to "esquerda", "right" to "direita", "middle" to "meio",
+            "front" to "frente", "rear" to "trás", "dark" to "escuro",
+            "light" to "claro", "night" to "noite", "black" to "preto",
+            "white" to "branco", "red" to "vermelho", "green" to "verde",
+            "blue" to "azul", "yellow" to "amarelo", "orange" to "laranja",
+            "purple" to "roxo", "gold" to "dourado", "cream" to "creme",
+            "silver" to "prata", "gray" to "cinza", "brown" to "marrom",
+            "soft" to "suave", "hard" to "duro", "rough" to "áspero",
+            "eraser" to "borracha", "restore" to "restaurar", "undo" to "desfazer",
+            "redo" to "refazer", "compare" to "comparar", "before" to "antes",
+            "after" to "depois", "free" to "livre", "automatic" to "automático",
+            "automatically" to "automaticamente", "manually" to "manualmente", "default" to "padrão",
+            "standard" to "padrão", "special" to "especial", "latest" to "mais recente",
+            "large" to "grande", "small" to "pequeno", "full" to "completo",
+            "empty" to "vazio", "safe" to "seguro", "warning" to "aviso",
+            "note" to "nota", "guide" to "guia", "using" to "usando",
+            "use" to "usar", "make" to "fazer", "created" to "criado",
+            "process" to "processo", "reading" to "lendo", "writing" to "gravando",
+            "opening" to "abrindo", "closing" to "fechando", "picking" to "escolhendo",
+            "replacing" to "substituindo", "deleting" to "excluindo", "adding" to "adicionando",
+            "saving" to "salvando", "extracting" to "extraindo", "installing" to "instalando",
+            "checking" to "verificando", "showing" to "mostrando", "hiding" to "ocultando",
+            "dragging" to "arrastando", "rotating" to "girando", "found" to "encontrado",
+            "skipped" to "ignorado", "rejected" to "rejeitado", "accepted" to "aceito",
+            "staged" to "preparado", "overwritten" to "sobrescrito", "changed" to "alterado",
+            "recognized" to "reconhecido", "readable" to "legível", "damaged" to "danificado",
+            "missing" to "faltando", "available" to "disponível", "supported" to "suportado",
+            "needs" to "precisa", "try" to "tente", "loose" to "solto",
+            "whole" to "inteiro", "female" to "feminino", "male" to "masculino",
+            "character" to "personagem", "clothing" to "roupa", "bottoms" to "calças",
+            "shoes" to "sapatos", "hair" to "cabelo", "helmet" to "capacete",
+            "jacket" to "jaqueta", "wheel" to "roda", "paint" to "pintura",
+            "glass" to "vidro", "sound" to "som", "engine" to "motor",
+            "station" to "estação", "channels" to "canais", "duration" to "duração",
+            "length" to "comprimento", "width" to "largura", "height" to "altura",
+            "space" to "espaço", "storage" to "armazenamento", "gallery" to "galeria",
+            "display" to "exibição", "settings" to "configurações", "version" to "versão",
+            "app" to "app", "user" to "usuário", "device" to "dispositivo",
+            "memory" to "memória", "limit" to "limite", "exceeds" to "excede",
+            "too" to "muito", "enough" to "suficiente", "temporary" to "temporário",
+            "parent" to "pai", "destination" to "destino", "source" to "origem",
+            "path" to "caminho", "level" to "nível", "time" to "tempo",
+            "format" to "formato", "quality" to "qualidade", "sharp" to "nítido",
+            "clear" to "claro", "neat" to "organizado", "clean" to "limpo",
+            "that" to "que", "and" to "e", "for" to "para",
+            "with" to "com", "not" to "não", "already" to "já",
+            "yet" to "ainda", "from" to "de", "this" to "este",
+            "or" to "ou", "will" to "vai", "can" to "pode",
+            "only" to "só", "all" to "todos", "back" to "voltar",
+            "into" to "em", "in" to "em", "on" to "em",
+            "to" to "para", "of" to "de", "the" to "o",
+            "a" to "um", "an" to "um", "is" to "é",
+            "are" to "são", "was" to "era", "have" to "tem",
+            "has" to "tem", "if" to "se", "when" to "quando",
+            "then" to "depois", "also" to "também", "must" to "deve",
+            "need" to "precisa", "want" to "quer", "becomes" to "torna-se",
+            "there" to "lá", "by" to "por", "about" to "sobre",
+            "like" to "como", "same" to "mesmo", "other" to "outro",
+            "every" to "cada", "several" to "vários", "many" to "muitos",
+            "more" to "mais", "less" to "menos", "very" to "muito",
+            "still" to "ainda", "again" to "novamente", "always" to "sempre",
+            "maybe" to "talvez", "correct" to "correto", "wrong" to "errado",
+            "you" to "você", "your" to "seu", "it" to "isso",
+            "its" to "seu", "we" to "nós", "they" to "eles",
+            "now" to "agora", "later" to "depois", "day" to "dia",
+            "second" to "segundo", "current" to "atual", "currently" to "atualmente",
+            "probably" to "provavelmente", "without" to "sem", "within" to "dentro de",
+            "through" to "através de", "over" to "sobre", "under" to "sob",
+            "between" to "entre", "each" to "cada", "one" to "um",
+            "two" to "dois", "three" to "três", "once" to "uma vez",
+            "here" to "aqui", "where" to "onde", "which" to "qual",
+            "who" to "quem", "what" to "o que", "why" to "por que",
+            "how" to "como", "any" to "qualquer", "no" to "não",
+            "yes" to "sim", "none" to "nenhum", "nothing" to "nada",
+            "another" to "outro", "both" to "ambos", "per" to "por",
+            "via" to "via", "game" to "jogo", "spawn" to "spawn",
+            "complete" to "completo", "ready" to "pronto", "containing" to "contendo",
+            "script" to "script", "scripts" to "scripts", "run" to "roda",
+            "works" to "funciona", "ignore" to "ignore", "own" to "própria",
+            "installation" to "instalação", "import" to "importar", "export" to "exportar",
+            "share" to "compartilhar", "support" to "apoiar", "development" to "desenvolvimento",
+            "what's" to "o que há de",
+        ),
+        "ru" to listOf(
+            "manage" to "управлять",
+            "view" to "просмотр",
+            "edit" to "править",
+            "open" to "открыть", "close" to "закрыть", "save" to "сохранить",
+            "saved" to "сохранено", "delete" to "удалить", "deleted" to "удалено",
+            "add" to "добавить", "added" to "добавлено", "replace" to "заменить",
+            "replaced" to "заменено", "extract" to "извлечь", "copy" to "копировать",
+            "pick" to "выбрать", "choose" to "выбрать", "search" to "поиск",
+            "file" to "файл", "files" to "файлы", "folder" to "папка",
+            "archive" to "архив", "archives" to "архивы", "texture" to "текстура",
+            "textures" to "текстуры", "model" to "модель", "models" to "модели",
+            "vehicle" to "транспорт", "ped" to "пед", "song" to "песня",
+            "songs" to "песни", "radio" to "радио", "language" to "язык",
+            "theme" to "тема", "options" to "параметры", "menu" to "меню",
+            "history" to "история", "recent" to "недавние", "favorite" to "избранное",
+            "favorites" to "избранное", "preview" to "предпросмотр", "photo" to "фото",
+            "background" to "фон", "color" to "цвет", "part" to "часть",
+            "parts" to "части", "body" to "кузов", "rims" to "диски",
+            "tyres" to "шины", "livery" to "ливрея", "outfit" to "одежда",
+            "layer" to "слой", "layers" to "слои", "image" to "изображение",
+            "text" to "текст", "brush" to "кисть", "move" to "переместить",
+            "rotate" to "вращать", "zoom" to "масштаб", "fullscreen" to "во весь экран",
+            "details" to "детали", "change" to "изменить", "show" to "показать",
+            "hide" to "скрыть", "hidden" to "скрыто", "cancel" to "отмена",
+            "done" to "готово", "apply" to "применить", "create" to "создать",
+            "new" to "новый", "name" to "имя", "type" to "тип",
+            "size" to "размер", "total" to "всего", "count" to "количество",
+            "first" to "первый", "next" to "следующий", "previous" to "предыдущий",
+            "last" to "последний", "original" to "исходный", "backup" to "резервная копия",
+            "key" to "ключ", "encrypted" to "зашифровано", "conversion" to "конвертация",
+            "convert" to "конвертировать", "converted" to "конвертировано", "install" to "установить",
+            "installed" to "установлено", "check" to "проверить", "result" to "результат",
+            "failed" to "не удалось", "finished" to "завершено", "loading" to "загрузка",
+            "wait" to "подождите", "press" to "нажмите", "tap" to "нажмите",
+            "drag" to "перетащите", "pinch" to "сведите пальцы", "finger" to "палец",
+            "fingers" to "пальцы", "screen" to "экран", "button" to "кнопка",
+            "list" to "список", "contents" to "содержимое", "inside" to "внутри",
+            "outside" to "снаружи", "top" to "верх", "bottom" to "низ",
+            "left" to "слева", "right" to "справа", "middle" to "середина",
+            "front" to "спереди", "rear" to "сзади", "dark" to "тёмный",
+            "light" to "светлый", "night" to "ночь", "black" to "чёрный",
+            "white" to "белый", "red" to "красный", "green" to "зелёный",
+            "blue" to "синий", "yellow" to "жёлтый", "orange" to "оранжевый",
+            "purple" to "фиолетовый", "gold" to "золотой", "cream" to "кремовый",
+            "silver" to "серебристый", "gray" to "серый", "brown" to "коричневый",
+            "soft" to "мягкий", "hard" to "твёрдый", "rough" to "грубый",
+            "eraser" to "ластик", "restore" to "восстановить", "undo" to "отменить",
+            "redo" to "повторить", "compare" to "сравнить", "before" to "до",
+            "after" to "после", "free" to "свободный", "automatic" to "автоматический",
+            "automatically" to "автоматически", "manually" to "вручную", "default" to "по умолчанию",
+            "standard" to "стандартный", "special" to "особый", "latest" to "последний",
+            "large" to "большой", "small" to "маленький", "full" to "полный",
+            "empty" to "пустой", "safe" to "безопасно", "warning" to "предупреждение",
+            "note" to "заметка", "guide" to "руководство", "using" to "используя",
+            "use" to "использовать", "make" to "сделать", "created" to "создано",
+            "process" to "процесс", "reading" to "чтение", "writing" to "запись",
+            "opening" to "открытие", "closing" to "закрытие", "picking" to "выбор",
+            "replacing" to "замена", "deleting" to "удаление", "adding" to "добавление",
+            "saving" to "сохранение", "extracting" to "извлечение", "installing" to "установка",
+            "checking" to "проверка", "showing" to "показ", "hiding" to "скрытие",
+            "dragging" to "перетаскивание", "rotating" to "вращение", "found" to "найдено",
+            "skipped" to "пропущено", "rejected" to "отклонено", "accepted" to "принято",
+            "staged" to "подготовлено", "overwritten" to "перезаписано", "changed" to "изменено",
+            "recognized" to "распознано", "readable" to "читаемый", "damaged" to "повреждено",
+            "missing" to "отсутствует", "available" to "доступно", "supported" to "поддерживается",
+            "needs" to "нужно", "try" to "попробуйте", "loose" to "отдельный",
+            "whole" to "целый", "female" to "женский", "male" to "мужской",
+            "character" to "персонаж", "clothing" to "одежда", "bottoms" to "штаны",
+            "shoes" to "обувь", "hair" to "волосы", "helmet" to "шлем",
+            "jacket" to "куртка", "wheel" to "колесо", "paint" to "краска",
+            "glass" to "стекло", "sound" to "звук", "engine" to "двигатель",
+            "station" to "станция", "channels" to "каналы", "duration" to "длительность",
+            "length" to "длина", "width" to "ширина", "height" to "высота",
+            "space" to "место", "storage" to "хранилище", "gallery" to "галерея",
+            "display" to "отображение", "settings" to "настройки", "version" to "версия",
+            "app" to "приложение", "user" to "пользователь", "device" to "устройство",
+            "memory" to "память", "limit" to "предел", "exceeds" to "превышает",
+            "too" to "слишком", "enough" to "достаточно", "temporary" to "временный",
+            "parent" to "родительский", "destination" to "назначение", "source" to "источник",
+            "path" to "путь", "level" to "уровень", "time" to "время",
+            "format" to "формат", "quality" to "качество", "sharp" to "резкий",
+            "clear" to "ясный", "neat" to "аккуратный", "clean" to "чистый",
+            "that" to "что", "and" to "и", "for" to "для",
+            "with" to "с", "not" to "не", "already" to "уже",
+            "yet" to "ещё", "from" to "из", "this" to "этот",
+            "or" to "или", "will" to "будет", "can" to "можно",
+            "only" to "только", "all" to "все", "back" to "назад",
+            "into" to "в", "in" to "в", "on" to "на",
+            "to" to "к", "of" to "из", "the" to "",
+            "a" to "", "an" to "", "is" to "",
+            "are" to "", "was" to "был", "have" to "имеет",
+            "has" to "имеет", "if" to "если", "when" to "когда",
+            "then" to "затем", "also" to "также", "must" to "должен",
+            "need" to "нужно", "want" to "хочет", "becomes" to "становится",
+            "there" to "там", "by" to "по", "about" to "о",
+            "like" to "как", "same" to "тот же", "other" to "другой",
+            "every" to "каждый", "several" to "несколько", "many" to "много",
+            "more" to "больше", "less" to "меньше", "very" to "очень",
+            "still" to "всё ещё", "again" to "снова", "always" to "всегда",
+            "maybe" to "возможно", "correct" to "правильно", "wrong" to "неправильно",
+            "you" to "вы", "your" to "ваш", "it" to "это",
+            "its" to "его", "we" to "мы", "they" to "они",
+            "now" to "сейчас", "later" to "позже", "day" to "день",
+            "second" to "второй", "current" to "текущий", "currently" to "сейчас",
+            "probably" to "вероятно", "without" to "без", "within" to "в пределах",
+            "through" to "через", "over" to "над", "under" to "под",
+            "between" to "между", "each" to "каждый", "one" to "один",
+            "two" to "два", "three" to "три", "once" to "один раз",
+            "here" to "здесь", "where" to "где", "which" to "который",
+            "who" to "кто", "what" to "что", "why" to "почему",
+            "how" to "как", "any" to "любой", "no" to "нет",
+            "yes" to "да", "none" to "нет", "nothing" to "ничего",
+            "another" to "другой", "both" to "оба", "per" to "на",
+            "via" to "через", "game" to "игра", "spawn" to "спавн",
+            "complete" to "полный", "ready" to "готово", "containing" to "содержащий",
+            "script" to "скрипт", "scripts" to "скрипты", "run" to "работает",
+            "works" to "работает", "ignore" to "пропустите", "own" to "собственный",
+            "installation" to "установка", "import" to "импортировать", "export" to "экспортировать",
+            "share" to "поделиться", "support" to "поддержать", "development" to "разработка",
+            "what's" to "что",
+        ),
+        "ar" to listOf(
+            "manage" to "إدارة",
+            "view" to "عرض",
+            "edit" to "تحرير",
+            "open" to "فتح", "close" to "إغلاق", "save" to "حفظ",
+            "saved" to "تم الحفظ", "delete" to "حذف", "deleted" to "تم الحذف",
+            "add" to "إضافة", "added" to "تمت الإضافة", "replace" to "استبدال",
+            "replaced" to "تم الاستبدال", "extract" to "استخراج", "copy" to "نسخ",
+            "pick" to "اختيار", "choose" to "اختيار", "search" to "بحث",
+            "file" to "ملف", "files" to "ملفات", "folder" to "مجلد",
+            "archive" to "أرشيف", "archives" to "أرشيفات", "texture" to "خامة",
+            "textures" to "خامات", "model" to "نموذج", "models" to "نماذج",
+            "vehicle" to "مركبة", "ped" to "شخصية", "song" to "أغنية",
+            "songs" to "أغانٍ", "radio" to "راديو", "language" to "لغة",
+            "theme" to "سمة", "options" to "خيارات", "menu" to "قائمة",
+            "history" to "سجل", "recent" to "أخيرة", "favorite" to "المفضلة",
+            "favorites" to "المفضلة", "preview" to "معاينة", "photo" to "صورة",
+            "background" to "خلفية", "color" to "لون", "part" to "جزء",
+            "parts" to "أجزاء", "body" to "هيكل", "rims" to "جنوط",
+            "tyres" to "إطارات", "livery" to "طلاء", "outfit" to "ملابس",
+            "layer" to "طبقة", "layers" to "طبقات", "image" to "صورة",
+            "text" to "نص", "brush" to "فرشاة", "move" to "نقل",
+            "rotate" to "تدوير", "zoom" to "تكبير", "fullscreen" to "ملء الشاشة",
+            "details" to "تفاصيل", "change" to "تغيير", "show" to "إظهار",
+            "hide" to "إخفاء", "hidden" to "مخفي", "cancel" to "إلغاء",
+            "done" to "تم", "apply" to "تطبيق", "create" to "إنشاء",
+            "new" to "جديد", "name" to "اسم", "type" to "نوع",
+            "size" to "حجم", "total" to "المجموع", "count" to "العدد",
+            "first" to "الأول", "next" to "التالي", "previous" to "السابق",
+            "last" to "الأخير", "original" to "الأصلي", "backup" to "نسخة احتياطية",
+            "key" to "مفتاح", "encrypted" to "مشفر", "conversion" to "تحويل",
+            "convert" to "تحويل", "converted" to "تم التحويل", "install" to "تثبيت",
+            "installed" to "مثبت", "check" to "فحص", "result" to "نتيجة",
+            "failed" to "فشل", "finished" to "انتهى", "loading" to "جارٍ التحميل",
+            "wait" to "انتظر", "press" to "اضغط", "tap" to "اضغط",
+            "drag" to "اسحب", "pinch" to "قرّب بإصبعين", "finger" to "إصبع",
+            "fingers" to "أصابع", "screen" to "شاشة", "button" to "زر",
+            "list" to "قائمة", "contents" to "محتويات", "inside" to "داخل",
+            "outside" to "خارج", "top" to "أعلى", "bottom" to "أسفل",
+            "left" to "يسار", "right" to "يمين", "middle" to "وسط",
+            "front" to "أمام", "rear" to "خلف", "dark" to "داكن",
+            "light" to "فاتح", "night" to "ليل", "black" to "أسود",
+            "white" to "أبيض", "red" to "أحمر", "green" to "أخضر",
+            "blue" to "أزرق", "yellow" to "أصفر", "orange" to "برتقالي",
+            "purple" to "بنفسجي", "gold" to "ذهبي", "cream" to "كريمي",
+            "silver" to "فضي", "gray" to "رمادي", "brown" to "بني",
+            "soft" to "ناعم", "hard" to "صلب", "rough" to "خشن",
+            "eraser" to "ممحاة", "restore" to "استعادة", "undo" to "تراجع",
+            "redo" to "إعادة", "compare" to "مقارنة", "before" to "قبل",
+            "after" to "بعد", "free" to "حر", "automatic" to "تلقائي",
+            "automatically" to "تلقائيًا", "manually" to "يدويًا", "default" to "الافتراضي",
+            "standard" to "قياسي", "special" to "خاص", "latest" to "الأحدث",
+            "large" to "كبير", "small" to "صغير", "full" to "كامل",
+            "empty" to "فارغ", "safe" to "آمن", "warning" to "تحذير",
+            "note" to "ملاحظة", "guide" to "دليل", "using" to "باستخدام",
+            "use" to "استخدام", "make" to "إنشاء", "created" to "تم الإنشاء",
+            "process" to "عملية", "reading" to "قراءة", "writing" to "كتابة",
+            "opening" to "فتح", "closing" to "إغلاق", "picking" to "اختيار",
+            "replacing" to "استبدال", "deleting" to "حذف", "adding" to "إضافة",
+            "saving" to "حفظ", "extracting" to "استخراج", "installing" to "تثبيت",
+            "checking" to "فحص", "showing" to "إظهار", "hiding" to "إخفاء",
+            "dragging" to "سحب", "rotating" to "تدوير", "found" to "تم العثور",
+            "skipped" to "تم التخطي", "rejected" to "مرفوض", "accepted" to "مقبول",
+            "staged" to "مُجهز", "overwritten" to "تمت الكتابة فوقه", "changed" to "تغيّر",
+            "recognized" to "تم التعرف", "readable" to "قابل للقراءة", "damaged" to "تالف",
+            "missing" to "مفقود", "available" to "متاح", "supported" to "مدعوم",
+            "needs" to "يحتاج", "try" to "حاول", "loose" to "منفصل",
+            "whole" to "كامل", "female" to "أنثى", "male" to "ذكر",
+            "character" to "شخصية", "clothing" to "ملابس", "bottoms" to "بنطلون",
+            "shoes" to "أحذية", "hair" to "شعر", "helmet" to "خوذة",
+            "jacket" to "سترة", "wheel" to "عجلة", "paint" to "طلاء",
+            "glass" to "زجاج", "sound" to "صوت", "engine" to "محرك",
+            "station" to "محطة", "channels" to "قنوات", "duration" to "المدة",
+            "length" to "الطول", "width" to "العرض", "height" to "الارتفاع",
+            "space" to "مساحة", "storage" to "تخزين", "gallery" to "معرض",
+            "display" to "عرض", "settings" to "إعدادات", "version" to "إصدار",
+            "app" to "تطبيق", "user" to "مستخدم", "device" to "جهاز",
+            "memory" to "ذاكرة", "limit" to "حد", "exceeds" to "يتجاوز",
+            "too" to "جدًا", "enough" to "كافٍ", "temporary" to "مؤقت",
+            "parent" to "الأصلي", "destination" to "الوجهة", "source" to "المصدر",
+            "path" to "مسار", "level" to "مستوى", "time" to "وقت",
+            "format" to "تنسيق", "quality" to "جودة", "sharp" to "حاد",
+            "clear" to "واضح", "neat" to "مرتب", "clean" to "نظيف",
+            "that" to "أن", "and" to "و", "for" to "لـ",
+            "with" to "مع", "not" to "لا", "already" to "بالفعل",
+            "yet" to "بعد", "from" to "من", "this" to "هذا",
+            "or" to "أو", "will" to "سوف", "can" to "يمكن",
+            "only" to "فقط", "all" to "كل", "back" to "رجوع",
+            "into" to "إلى", "in" to "في", "on" to "على",
+            "to" to "إلى", "of" to "من", "the" to "ال",
+            "a" to "", "an" to "", "is" to "",
+            "are" to "", "was" to "كان", "have" to "لديه",
+            "has" to "لديه", "if" to "إذا", "when" to "عندما",
+            "then" to "ثم", "also" to "أيضًا", "must" to "يجب",
+            "need" to "يحتاج", "want" to "يريد", "becomes" to "يصبح",
+            "there" to "هناك", "by" to "بواسطة", "about" to "حول",
+            "like" to "مثل", "same" to "نفس", "other" to "آخر",
+            "every" to "كل", "several" to "عدة", "many" to "كثير",
+            "more" to "أكثر", "less" to "أقل", "very" to "جدًا",
+            "still" to "ما زال", "again" to "مجددًا", "always" to "دائمًا",
+            "maybe" to "ربما", "correct" to "صحيح", "wrong" to "خطأ",
+            "you" to "أنت", "your" to "الخاص بك", "it" to "هو",
+            "its" to "الخاص به", "we" to "نحن", "they" to "هم",
+            "now" to "الآن", "later" to "لاحقًا", "day" to "يوم",
+            "second" to "الثاني", "current" to "الحالي", "currently" to "حاليًا",
+            "probably" to "ربما", "without" to "بدون", "within" to "داخل",
+            "through" to "عبر", "over" to "فوق", "under" to "تحت",
+            "between" to "بين", "each" to "كل", "one" to "واحد",
+            "two" to "اثنان", "three" to "ثلاثة", "once" to "مرة واحدة",
+            "here" to "هنا", "where" to "أين", "which" to "الذي",
+            "who" to "من", "what" to "ماذا", "why" to "لماذا",
+            "how" to "كيف", "any" to "أي", "no" to "لا",
+            "yes" to "نعم", "none" to "لا شيء", "nothing" to "لا شيء",
+            "another" to "آخر", "both" to "كلاهما", "per" to "لكل",
+            "via" to "عبر", "game" to "لعبة", "spawn" to "ظهور",
+            "complete" to "كامل", "ready" to "جاهز", "containing" to "يحتوي",
+            "script" to "سكربت", "scripts" to "سكربتات", "run" to "يعمل",
+            "works" to "يعمل", "ignore" to "تجاهل", "own" to "الخاص",
+            "installation" to "تثبيت", "import" to "استيراد", "export" to "تصدير",
+            "share" to "مشاركة", "support" to "دعم", "development" to "تطوير",
+            "what's" to "ما",
+        ),
     )
 }
 
@@ -1150,7 +2966,13 @@ internal open class TrTextView(context: Context) : TextView(context) {
 
     override fun setText(text: CharSequence?, type: BufferType) {
         rawText = text
-        super.setText(text?.let { Lang.tr(it.toString()) }, type)
+        val translated = text?.let { Lang.tr(it.toString()) }
+        // Jaga span warna judul bila teks tidak berubah.
+        if (text != null && translated == text.toString()) {
+            super.setText(text, type)
+        } else {
+            super.setText(translated, type)
+        }
     }
 
     override fun setContentDescription(contentDescription: CharSequence?) {
@@ -1161,7 +2983,14 @@ internal open class TrTextView(context: Context) : TextView(context) {
     }
 
     fun refreshLang() {
-        rawText?.let { super.setText(Lang.tr(it.toString()), BufferType.NORMAL) }
+        rawText?.let {
+            val translated = Lang.tr(it.toString())
+            if (translated == it.toString()) {
+                super.setText(it, BufferType.NORMAL)
+            } else {
+                super.setText(translated, BufferType.NORMAL)
+            }
+        }
         rawDescription?.let { super.setContentDescription(Lang.tr(it.toString())) }
     }
 }
@@ -1187,8 +3016,24 @@ internal class TrEditText(context: Context) : EditText(context) {
 internal class TrAlertBuilder(context: Context) :
     AlertDialog.Builder(context, android.R.style.Theme_Material_Dialog_Alert) {
 
-    override fun setTitle(title: CharSequence?): AlertDialog.Builder =
-        super.setTitle(title?.let { Lang.tr(it.toString()) })
+    override fun setTitle(title: CharSequence?): AlertDialog.Builder {
+        // v1.0.19: judul bawaan tema dialog gelap berwarna
+        // putih, tidak terlihat di latar krem mode terang
+        // (Pilih warna/Tulisan). Judul sendiri warnanya
+        // mengikuti tema aplikasi.
+        if (title.isNullOrBlank()) return super.setTitle(title)
+        val density = context.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val view = TextView(context).apply {
+            text = Lang.tr(title.toString())
+            textSize = 19f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.c(242, 243, 247))
+            setPadding(dp(22), dp(18), dp(22), dp(6))
+            includeFontPadding = true
+        }
+        return super.setCustomTitle(view)
+    }
 
     override fun setMessage(message: CharSequence?): AlertDialog.Builder =
         super.setMessage(message?.let { Lang.tr(it.toString()) })
@@ -1210,6 +3055,88 @@ internal class TrAlertBuilder(context: Context) :
         listener: DialogInterface.OnClickListener?
     ): AlertDialog.Builder =
         super.setNeutralButton(text?.let { Lang.tr(it.toString()) }, listener)
+
+    override fun setItems(
+        items: Array<out CharSequence>?,
+        listener: DialogInterface.OnClickListener?
+    ): AlertDialog.Builder = super.setItems(
+        items?.map { Lang.tr(it.toString()) }?.toTypedArray(),
+        listener
+    )
+
+    override fun setSingleChoiceItems(
+        items: Array<out CharSequence>?,
+        checkedItem: Int,
+        listener: DialogInterface.OnClickListener?
+    ): AlertDialog.Builder = super.setSingleChoiceItems(
+        items?.map { Lang.tr(it.toString()) }?.toTypedArray(),
+        checkedItem, listener
+    )
+
+    override fun setMultiChoiceItems(
+        items: Array<out CharSequence>?,
+        checkedItems: BooleanArray?,
+        listener: DialogInterface.OnMultiChoiceClickListener?
+    ): AlertDialog.Builder = super.setMultiChoiceItems(
+        items?.map { Lang.tr(it.toString()) }?.toTypedArray(),
+        checkedItems, listener
+    )
+}
+
+/** Ikon globe bahasa: lingkaran + garis bujur/lintang
+ *  dan badge kode bahasa, digambar langsung agar
+ *  mengikuti tema (emas di malam, teal di terang). */
+internal class GlobeIconView(context: Context) : View(context) {
+    var iconColor: Int = Color.rgb(232, 196, 92)
+        set(value) { field = value; invalidate() }
+    var badgeText: String = "ID"
+        set(value) { field = value; invalidate() }
+    var badgeBg: Int = Color.rgb(232, 196, 92)
+        set(value) { field = value; invalidate() }
+    var badgeFg: Int = Color.rgb(24, 22, 19)
+        set(value) { field = value; invalidate() }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val cx = w * 0.44f
+        val cy = h * 0.44f
+        val r = minOf(w, h) * 0.36f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = iconColor
+            style = Paint.Style.STROKE
+            strokeWidth = maxOf(1.6f, r * 0.13f)
+        }
+        canvas.drawCircle(cx, cy, r, paint)
+        canvas.drawOval(
+            RectF(cx - r * 0.48f, cy - r, cx + r * 0.48f, cy + r),
+            paint
+        )
+        canvas.drawLine(cx - r, cy, cx + r, cy, paint)
+        val lat = r * 0.55f
+        val latHalf = r * 0.83f
+        canvas.drawLine(cx - latHalf, cy - lat, cx + latHalf, cy - lat, paint)
+        canvas.drawLine(cx - latHalf, cy + lat, cx + latHalf, cy + lat, paint)
+        // Badge kode bahasa di kanan bawah globe.
+        val badgeW = w * 0.52f
+        val badgeH = h * 0.34f
+        val badge = RectF(w - badgeW - 2f, h - badgeH - 2f, w - 2f, h - 2f)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = badgeBg
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(badge, badgeH * 0.35f, badgeH * 0.35f, bgPaint)
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = badgeFg
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            textSize = badgeH * 0.72f
+        }
+        val ty = badge.centerY() -
+            (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText(badgeText, badge.centerX(), ty, textPaint)
+    }
 }
 
 // XML-HELPERS-START
@@ -1647,11 +3574,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var backgroundImage: ImageView
     private lateinit var backgroundOverlay: View
     private var backgroundBitmap: Bitmap? = null
+    private var generatedBgBitmap: Bitmap? = null
+    private var generatedBgLight: Boolean? = null
     private lateinit var themeToggleButton: TextView
     private lateinit var autoSwitch: Switch
     private lateinit var openButton: TextView
-    private lateinit var langIdChip: TrTextView
-    private lateinit var langEnChip: TrTextView
+    private val langChips = mutableListOf<Pair<String, TrTextView>>()
+    private lateinit var languagePill: LinearLayout
+    private lateinit var languageGlobe: GlobeIconView
+    private lateinit var languageCodeText: TextView
     private var activeToast: Toast? = null
     private lateinit var addButton: TextView
     private lateinit var progressOverlay: FrameLayout
@@ -1678,11 +3609,18 @@ class MainActivity : ComponentActivity() {
     private lateinit var modelTitle: TextView
     private lateinit var modelStatus: TextView
     private lateinit var modelGlView: ModelGlView
+    // v0.9.24: panel ganti per bagian di kanan preview 3D
+    // horizontal, bukan dialog yang menutupi model.
+    private lateinit var modelPartsPanel: LinearLayout
+    private var modelPartsOpen: Boolean = false
+    private val modelChromeRows = mutableListOf<View>()
     // v0.7.91 permintaan Yudha: menu Editor 3D dipisah dari
     // menu RPF Editor, masing-masing fokus sendiri.
     private lateinit var rpfModeButton: LinearLayout
     private lateinit var convertModeButton: LinearLayout
     private lateinit var editor3dModeButton: LinearLayout
+    private lateinit var radioModeButton: LinearLayout
+    private lateinit var fivemModeButton: LinearLayout
     private lateinit var fileCountChip: TextView
     private lateinit var breadcrumbScroll: HorizontalScrollView
     private lateinit var headerTitle: TextView
@@ -1691,7 +3629,19 @@ class MainActivity : ComponentActivity() {
     private lateinit var storageBar: ProgressBar
     private lateinit var headerLogo: ImageView
     private lateinit var optionsButton: TextView
-    private var mainMode: Int = 0
+    // -1 = tampilan awal fokus menu (permintaan Yudha
+    // v0.9.33): isi menu baru tampil sesudah menu diketuk.
+    private var mainMode: Int = -1
+    private lateinit var menuGrid: LinearLayout
+    private lateinit var menuCompactRow: LinearLayout
+    // v0.9.35 permintaan Yudha: sesudah menu diketuk, layar
+    // hanya fokus isi menu itu; baris menu lain disembunyikan
+    // dan diganti judul bagian + tombol Menu untuk pulang.
+    private lateinit var sectionHeader: LinearLayout
+    private lateinit var sectionTitle: TrTextView
+    private lateinit var sectionSubtitle: TrTextView
+    private lateinit var homeRecentScroll: ScrollView
+    private lateinit var homeRecentContainer: LinearLayout
     // v0.8.0 permintaan Yudha: menu Konversi ped jadi
     // dlc.rpf di antara RPF Editor dan Editor 3D, sesudah
     // dlc Misaki buatan tangan terbukti aman di game.
@@ -1704,6 +3654,14 @@ class MainActivity : ComponentActivity() {
     private var convertFemale: Boolean = true
     private val convertFiles = linkedMapOf<String, File>()
     private val convertOriginalNames = linkedMapOf<String, String>()
+    // v0.9.36: menu Konversi FiveM (kendaraan/ped zip ->
+    // add-on DLC siap pasang di dlcpacks).
+    private lateinit var fivemContainer: LinearLayout
+    private lateinit var fivemStatus: TrTextView
+    private lateinit var fivemNameInput: TrEditText
+    private var fivemPlan: FiveMConvert.Plan? = null
+    private var fivemExtractDir: File? = null
+    private var fivemZipName: String = ""
     private lateinit var editor3dContainer: LinearLayout
     private lateinit var editor3dStatus: TextView
     private lateinit var editor3dList: LinearLayout
@@ -1721,6 +3679,39 @@ class MainActivity : ComponentActivity() {
     private var modelLiveryIndex: Int = 0
     private var modelColorButton: TextView? = null
     private var modelLiveryButton: TextView? = null
+    private var modelPartButton: TextView? = null
+    // v1.0.0-176: putar otomatis + latar Editor 3D.
+    private var modelAutoRotateButton: TextView? = null
+    private var modelBackgroundButton: TextView? = null
+    // v1.0.2: tampilan Editor 3D seperti contoh pilihan
+    // Yudha (kartu preview besar, ikon lingkaran Bagian
+    // Texture, panel Livery/Warna, tombol Simpan besar).
+    private data class ModelCategory(
+        val key: String, val label: String, val icon: String
+    )
+    private var modelSelectedCategory: String = "bodi"
+    private var modelLiveryHidden: Boolean = false
+    private var modelFullscreen: Boolean = false
+    private var modelHeaderRow: LinearLayout? = null
+    private var modelPanelsScroll: ScrollView? = null
+    private var modelSaveButton: TextView? = null
+    private var modelPreviewCard: FrameLayout? = null
+    private var modelPreviewRow: LinearLayout? = null
+    private var modelPreviewHeightDp: Int = 360
+    private var modelCategoryRow: LinearLayout? = null
+    private var modelCategoryDetail: TextView? = null
+    private var modelLiveryTitle: TextView? = null
+    private var modelLiveryName: TextView? = null
+    private var modelLiveryDots: LinearLayout? = null
+    private var modelEyeButton: TextView? = null
+    private var modelColorTitle: TextView? = null
+    private var modelColorNote: TextView? = null
+    private var modelColorRow: LinearLayout? = null
+    private var modelFullscreenButton: TextView? = null
+    // v1.0.0-176: outfit yang menunggu diterapkan sesudah
+    // karakter tujuan selesai dimuat (salin antar karakter).
+    private var pendingOutfitApply: OutfitMix? = null
+    private var pendingOutfitSource: String = ""
     // v0.7.99 pilihan baju ped: tombol Warna/Livery
     // kendaraan berubah jadi tombol Baju (varian model
     // tiap komponen) dan Warna (varian warna tekstur
@@ -1730,6 +3721,11 @@ class MainActivity : ComponentActivity() {
     private var modelPedModelIndex: Int = 0
     private var modelPedTextureCount: Int = 1
     private var modelPedTextureIndex: Int = 0
+    // v0.9.20 ganti per bagian.
+    private var modelPedComponents: Map<String, Int> = emptyMap()
+    private var modelPedLabels: Map<String, List<String>> =
+        emptyMap()
+    private val modelPedSelected = mutableMapOf<String, Int>()
     private val editor3dAutoOpened = mutableSetOf<Int>()
     // v0.7.92: part kendaraan (spoiler, bumper, livery, dan
     // lain-lain) dari arsip modifikasi di arsip induk ikut
@@ -1744,6 +3740,32 @@ class MainActivity : ComponentActivity() {
     private var editor3dPartsCache: List<Editor3dPart> = emptyList()
     private var editor3dPartsScanningKey: String? = null
     private var pendingEditor3dPart: String? = null
+    // v0.9.11 tahap pertama Editor 3D seperti Rivo:
+    // pindai rekursif semua .rpf di dalam arsip yang dibuka.
+    private data class Editor3dItem(
+        val entry: Rpf7Entry,
+        val chain: List<String>,
+        val fullPath: String
+    )
+    private var editor3dScanKey: String? = null
+    private var editor3dScanningKey: String? = null
+    private var editor3dItems: List<Editor3dItem> = emptyList()
+    private var editor3dScanNote: String = ""
+    private var editor3dSearchQuery: String = ""
+    private lateinit var editor3dSearchInput: EditText
+    // v0.9.13: pencarian model ditunda sesaat sesudah mengetik/
+    // menghapus berhenti, jadi daftar 2095 model tidak dibangun
+    // ulang tiap huruf dan kata tidak kembali lagi saat dihapus.
+    private val editor3dSearchHandler = Handler(Looper.getMainLooper())
+    private var editor3dSearchPending: Runnable? = null
+    private var editor3dVisibleLimit: Int = 120
+    private var editor3dScroll: ScrollView? = null
+    private var editor3dPairCacheKey: String? = null
+    private var editor3dPairCache: Map<String, Editor3dItem> = emptyMap()
+    private var editor3dModelsCache: List<Editor3dItem> = emptyList()
+    private var pendingEditor3dChain: List<String> = emptyList()
+    private var pendingEditor3dTarget: String? = null
+    private var pendingEditor3dIsYtd: Boolean = false
     private lateinit var ytdContainer: LinearLayout
     private lateinit var ytdTitle: TextView
     private lateinit var ytdPath: TextView
@@ -1751,16 +3773,82 @@ class MainActivity : ComponentActivity() {
     private lateinit var ytdSearchInput: EditText
     private lateinit var ytdListContainer: LinearLayout
     private var ytdSearchQuery: String = ""
+    // v0.9.25: cache warna dominan tekstur untuk cari warna.
+    private val ytdColorCache = mutableMapOf<String, String?>()
     private var ytdVisibleLimit: Int = 40
     private val ytdThumbBitmaps = mutableListOf<Bitmap>()
     private var suppressYtdSearchCallback: Boolean = false
     private var ytdEntry: Rpf7Entry? = null
+    // v1.0.17: bila daftar tekstur dibuka dari tampilan
+    // model 3D, tombol kembali membuka model itu lagi,
+    // bukan daftar model.
+    private var ytdReturnToModel: Rpf7Entry? = null
     private var ytdStagedPath: String? = null
     private var ytdDoc: YtdFile? = null
     private var ytdDirty: Boolean = false
     private var ytdInPlaceIndex: Int = -1
     private var pendingYtdReplaceIndex: Int = -1
     private var pendingYtdExtractBytes: ByteArray? = null
+    // v0.9.11 editor tekstur bebas.
+    private var paintBitmap: Bitmap? = null
+    private var paintOriginal: Bitmap? = null
+    // v1.0.5: tekstur besar diedit lewat salinan kecil
+    // (proxy maks 2048) supaya hemat RAM; hasil simpan
+    // tetap ukuran asli.
+    private var paintProxy: Boolean = false
+    // v1.0.7: ukuran tekstur asli (bukan salinan kecil)
+    // dan cap gambar HD yang ditempel ulang pada ukuran
+    // asli saat simpan, supaya gambar yang di-add tidak
+    // turun kualitasnya mengikuti salinan kecil.
+    private var paintTexW: Int = 0
+    private var paintTexH: Int = 0
+    private class PaintStamp(
+        val bmp: Bitmap, val left: Float, val top: Float,
+        val w: Float, val h: Float,
+        val proxyW: Int, val proxyH: Int,
+        val rotation: Float = 0f,
+        val cx: Float = 0f, val cy: Float = 0f
+    )
+    private val paintStamps = mutableListOf<PaintStamp>()
+    private fun clearPaintStamps() {
+        paintStamps.forEach { it.bmp.recycle() }
+        paintStamps.clear()
+    }
+    private var paintFontDialog: AlertDialog? = null
+    private var paintView: View? = null
+    private val paintUndo = mutableListOf<Bitmap>()
+    private val paintRedo = mutableListOf<Bitmap>()
+    private var paintColor: Int = Color.RED
+    private var paintBrush: Float = 24f
+    // v0.9.22: palet kuas seperti CorelDraw — jenis kuas,
+    // penghapus, ketebalan, dan kepekatan.
+    private var paintBrushType: String = "lembut"
+    private var paintBrushOpacity: Int = 100
+    private var paintMode: String = "kuas"
+    private var paintText: String = ""
+    private var paintFont: Typeface = Typeface.DEFAULT_BOLD
+    // v0.9.13: alat Edit bebas terpisah Geser/Zoom, Kuas,
+    // Gambar, Tulisan. Gambar/tulisan jadi lapisan yang bisa
+    // digeser dan di-zoom dulu, baru ditempel saat ganti alat
+    // atau simpan, jadi menggesernya tidak kena kuas.
+    private var paintImageLayer: Bitmap? = null
+    private var paintLayerCx: Float = 0f
+    private var paintLayerCy: Float = 0f
+    private var paintLayerW: Float = 0f
+    // v1.0.7: lapisan gambar tetap aktif sampai ditempel
+    // sendiri (Tempel lapisan/Simpan); ganti alat tidak
+    // lagi menempelkannya, jadi gambar tetap bisa digeser,
+    // diubah ukurannya, diputar, dan disembunyikan.
+    private var paintLayerRotation: Float = 0f
+    private var paintImageVisible: Boolean = true
+    private var paintTextVisible: Boolean = true
+    private var paintUiRefresh: (() -> Unit)? = null
+    private var paintFontSkew: Float = 0f
+    private var paintFontStroke: Float = 0f
+    private var paintTextLayer: Boolean = false
+    private var paintTextX: Float = 0f
+    private var paintTextScale: Float = 1f
+    private var paintTextY: Float = 0f
     private var searchQuery: String = ""
     private var suppressSearchCallback: Boolean = false
 
@@ -1820,7 +3908,34 @@ class MainActivity : ComponentActivity() {
     private var pendingAddFolder: String = ""
     private var pendingAddRename: Boolean = false
     private var pendingBatchFolder: String = ""
+    private var pendingModArchiveFolder: String = ""
     private var pendingImportFolder: String = ""
+    // v0.9.26: ekstrak banyak file, cari semua RPF,
+    // riwayat file terakhir, favorit model, foto preview.
+    private var batchExtractMode: Boolean = false
+    private val batchExtractSelected = linkedSetOf<String>()
+    private data class RecentRpf(
+        val uriString: String, val name: String, val time: Long
+    )
+    private data class GlobalHit(
+        val archiveName: String, val uriString: String,
+        val chain: List<String>, val entryPath: String,
+        val entryName: String
+    )
+    private var pendingGlobalChain: List<String> = emptyList()
+    private var pendingGlobalTarget: String? = null
+    private var editor3dFavoritesOnly: Boolean = false
+    private var editor3dFavButton: TextView? = null
+    private var pendingModelPhoto: Bitmap? = null
+    private var pendingModelPhotoName: String = "preview-3d.png"
+    // v0.9.27: Editor 3D membuka file .ydd/.ytd lepas dan
+    // folder. Isinya dibungkus arsip sementara di cache agar
+    // penampil 3D dan editor .ytd yang ada tetap bekerja;
+    // simpan menulis kembali ke file asli lewat URI-nya.
+    private var looseMode: Boolean = false
+    private var looseTitle: String = ""
+    private var looseSourceUris: Map<String, Uri> = emptyMap()
+    private var looseCacheFiles: Map<String, File> = emptyMap()
 
     // AUTO REBUILD (v5): replace/tambah/hapus langsung me-rebuild rantai
     // arsip (nested -> induk -> ... -> file asli) dan menimpa file asli
@@ -1840,7 +3955,24 @@ class MainActivity : ComponentActivity() {
     private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             if (blockedByAutoRebuild()) return@registerForActivityResult
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            } catch (_: Throwable) {
+                try {
+                    contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (_: Throwable) { }
+            }
             selectedUri = uri
+            looseMode = false
+            looseSourceUris = emptyMap()
+            looseCacheFiles = emptyMap()
             autoConsentGiven = false
             currentArchiveFile?.delete()
             archiveStack.forEach { level ->
@@ -1958,6 +4090,44 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // v0.9.25: pasang mod langsung dari zip/rar.
+    private val chooseModArchive =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null && !blockedByAutoRebuild()) {
+                handlePickedModArchive(uri, pendingModArchiveFolder)
+            }
+        }
+
+    // v1.0.0-176: periksa mod sebelum dipasang, tanpa
+    // memasang apa pun.
+    private val chooseModCheck =
+        registerForActivityResult(
+            ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null && !blockedByAutoRebuild()) {
+                handlePickedModCheck(uri)
+            }
+        }
+
+    // v0.9.27: buka file .ydd/.ytd lepas dan folder di Editor 3D.
+    private val chooseEditor3dFiles =
+        registerForActivityResult(
+            ActivityResultContracts.OpenMultipleDocuments()
+        ) { uris ->
+            if (uris.isNotEmpty() && !blockedByAutoRebuild()) {
+                handlePickedEditor3dFiles(uris)
+            }
+        }
+
+    private val chooseEditor3dFolder =
+        registerForActivityResult(
+            ActivityResultContracts.OpenDocumentTree()
+        ) { uri ->
+            if (uri != null && !blockedByAutoRebuild()) {
+                handlePickedEditor3dFolder(uri)
+            }
+        }
+
     // Tambah folder dari penyimpanan: pilih satu folder (mis. folder mod
     // di dlcpacks), seluruh isi + subfoldernya dimasukkan ke folder RPF
     // yang sedang dibuka dengan struktur dipertahankan.
@@ -1965,6 +4135,45 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri != null && !blockedByAutoRebuild()) {
                 handlePickedFolderTree(uri, pendingImportFolder)
+            }
+        }
+
+    private val chooseBatchExtractTree =
+        registerForActivityResult(
+            ActivityResultContracts.OpenDocumentTree()
+        ) { uri ->
+            if (uri != null && !blockedByAutoRebuild()) {
+                extractBatchToTree(uri)
+            }
+        }
+
+    private val saveModelPhoto =
+        registerForActivityResult(
+            ActivityResultContracts.CreateDocument("image/png")
+        ) { uri ->
+            val bmp = pendingModelPhoto
+            pendingModelPhoto = null
+            if (uri != null && bmp != null) {
+                worker.execute {
+                    try {
+                        val out = contentResolver
+                            .openOutputStream(uri, "wt")
+                            ?: throw IllegalStateException(
+                                "File foto tidak dapat dibuat.")
+                        out.use {
+                            bmp.compress(
+                                Bitmap.CompressFormat.PNG, 100, it)
+                        }
+                        runOnUiThread {
+                            toast("Foto preview tersimpan.")
+                        }
+                    } catch (e: Throwable) {
+                        runOnUiThread {
+                            toast(describeError(
+                                "Simpan foto gagal", e))
+                        }
+                    }
+                }
             }
         }
 
@@ -2033,6 +4242,61 @@ class MainActivity : ComponentActivity() {
             if (uri != null) importBackgroundPhoto(uri)
         }
 
+    private val choosePaintImage =
+        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) stampPaintImage(uri)
+        }
+
+    // Font sendiri (TTF/OTF) diimpor ke penyimpanan aplikasi
+    // dan muncul lagi di pilihan font berikutnya.
+    private val choosePaintFont =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) importPaintFont(uri)
+            else promptPaintText()
+        }
+
+    private fun paintFontsDir(): File =
+        File(filesDir, "fonts").apply { mkdirs() }
+
+    private fun importPaintFont(uri: Uri) {
+        worker.execute {
+            try {
+                var name = "font-sendiri.ttf"
+                contentResolver.query(uri, null, null, null, null)?.use { c ->
+                    val i = c.getColumnIndex(
+                        android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (c.moveToFirst() && i >= 0) {
+                        c.getString(i)?.let { name = it }
+                    }
+                }
+                val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                require(safe.lowercase().endsWith(".ttf") ||
+                    safe.lowercase().endsWith(".otf")) {
+                    "Pilih file font .ttf atau .otf."
+                }
+                val dest = File(paintFontsDir(), safe)
+                (contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Font tidak dapat dibuka.")
+                ).use { input ->
+                    dest.outputStream().use { input.copyTo(it) }
+                }
+                val tf = Typeface.createFromFile(dest)
+                require(tf != null) { "File font tidak valid." }
+                runOnUiThread {
+                    paintFont = tf; paintFontSkew = 0f
+                    paintFontStroke = 0f
+                    toast("Font $safe ditambahkan.")
+                    promptPaintText()
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    toast(describeError("Impor font gagal", e))
+                    promptPaintText()
+                }
+            }
+        }
+    }
+
     // v0.8.0 Konversi ped -> dlc.rpf: pilih file ped,
     // simpan hasil ke folder dlcpacks atau sebagai dlc.rpf saja.
     private val chooseConvertFiles =
@@ -2054,6 +4318,28 @@ class MainActivity : ComponentActivity() {
             ActivityResultContracts.OpenDocumentTree()
         ) { uri ->
             if (uri != null) saveConvertDlcToTree(uri)
+        }
+
+    // v0.9.36 Konversi FiveM: pilih zip, simpan hasil DLC.
+    private val chooseFiveMZip =
+        registerForActivityResult(
+            ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null) handlePickedFiveMZip(uri)
+        }
+
+    private val saveFiveMDlc =
+        registerForActivityResult(
+            ActivityResultContracts.CreateDocument("application/octet-stream")
+        ) { uri ->
+            if (uri != null) saveFiveMDlcToUri(uri)
+        }
+
+    private val chooseFiveMDlcpacksTree =
+        registerForActivityResult(
+            ActivityResultContracts.OpenDocumentTree()
+        ) { uri ->
+            if (uri != null) saveFiveMDlcToTree(uri)
         }
 
     private fun aesKeyFile(): File = File(filesDir, "rpf-aes-key.bin")
@@ -2085,7 +4371,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         installCrashHandler()
+        // Tanda kepemilikan tersembunyi (bukti pembuat aplikasi).
+        try {
+            window.decorView.tag = OwnershipMark.seal()
+            getSharedPreferences("rpf_editor", MODE_PRIVATE).edit()
+                .putString("owner_mark", OwnershipMark.statement)
+                .apply()
+        } catch (_: Throwable) {
+        }
         loadAesKey()
+        loadAwcKey()
         // v0.7.24 permintaan Yudha: setiap aplikasi dibuka, saklar
         // konversi .ytd dan .ydd mati, saklar auto rebuild aktif.
         // Pengguna bisa menyalakan konversi manual selama sesi ini
@@ -2099,8 +4394,11 @@ class MainActivity : ComponentActivity() {
             .putBoolean("pc_convert", false)
             .putBoolean("ydd_convert", false)
             .apply()
-        Lang.en = getSharedPreferences("rpf_editor", MODE_PRIVATE)
-            .getBoolean("lang_en", false)
+        val langPrefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
+        Lang.lang = langPrefs.getString(
+            "lang_code",
+            if (langPrefs.getBoolean("lang_en", false)) "en" else "id"
+        )?.takeIf { it in Lang.codes } ?: "id"
         // v0.7.26: tema tersimpan (gelap bawaan / terang).
         Theme.light = getSharedPreferences("rpf_editor", MODE_PRIVATE)
             .getBoolean("theme_light", false)
@@ -2124,7 +4422,8 @@ class MainActivity : ComponentActivity() {
                 if (::modelContainer.isInitialized &&
                     modelContainer.visibility == View.VISIBLE
                 ) {
-                    closeModelViewer()
+                    if (modelPartsOpen) closePedPartsPanel()
+                    else closeModelViewer()
                     return
                 }
                 if (::ytdContainer.isInitialized &&
@@ -2136,8 +4435,9 @@ class MainActivity : ComponentActivity() {
                 }
                 if (blockedByAutoRebuild()) return
                 when {
-                    editor3dMode && archiveStack.isEmpty() &&
-                        currentFolderPath.isEmpty() -> setEditor3dMode(false)
+                    mainMode != -1 && archiveStack.isEmpty() &&
+                        currentFolderPath.isEmpty() ->
+                        setMainMode(-1)
                     currentFolderPath.isNotEmpty() -> {
                         currentFolderPath = currentFolderPath.substringBeforeLast('/', "")
                         selectedEntry = null
@@ -2166,7 +4466,7 @@ class MainActivity : ComponentActivity() {
         // terlihat di bawah. Semua view programmatic, tanpa library baru.
         val main = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(10))
+            setPadding(dp(14), dp(12), dp(14), dp(10))
             setBackgroundColor(Theme.c(17, 19, 24))
         }
         mainContainer = main
@@ -2193,7 +4493,7 @@ class MainActivity : ComponentActivity() {
             includeFontPadding = false
             maxLines = 1
             setAutoSizeTextTypeUniformWithConfiguration(
-                18, 29, 1, TypedValue.COMPLEX_UNIT_SP
+                16, 29, 1, TypedValue.COMPLEX_UNIT_SP
             )
             contentDescription = "RPF Editor Pro"
         }
@@ -2201,7 +4501,12 @@ class MainActivity : ComponentActivity() {
         val credit = TrTextView(this).apply {
             text = "Credit by : Yudha Pratama"
             textSize = 13f
-            setTextColor(Color.rgb(168, 216, 226))
+            maxLines = 1
+            ellipsize = null
+            setAutoSizeTextTypeUniformWithConfiguration(
+                9, 13, 1, TypedValue.COMPLEX_UNIT_SP
+            )
+            setTextColor(Theme.c(154, 163, 178))
             paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
             setPadding(0, dp(5), 0, dp(1))
             isClickable = true
@@ -2214,6 +4519,11 @@ class MainActivity : ComponentActivity() {
         val youtube = TrTextView(this).apply {
             text = "YouTube : RPF Editor Pro"
             textSize = 12.5f
+            maxLines = 1
+            ellipsize = null
+            setAutoSizeTextTypeUniformWithConfiguration(
+                9, 12, 1, TypedValue.COMPLEX_UNIT_SP
+            )
             setTextColor(Color.rgb(248, 130, 130))
             paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
             setPadding(0, 0, 0, dp(1))
@@ -2244,8 +4554,8 @@ class MainActivity : ComponentActivity() {
             clipToOutline = true
             contentDescription = "Logo RPF Editor Pro"
         }
-        topRow.addView(headerLogo, LinearLayout.LayoutParams(dp(76), dp(76)).apply {
-            marginEnd = dp(13)
+        topRow.addView(headerLogo, LinearLayout.LayoutParams(dp(58), dp(58)).apply {
+            marginEnd = dp(8)
         })
         val titleColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2254,30 +4564,55 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        titleColumn.addView(credit, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-        titleColumn.addView(youtube, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
         topRow.addView(titleColumn, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
+        // v1.0.14 permintaan Yudha: ikon bahasa globe
+        // ID/EN/ES/PT/RU/AR di pojok kanan atas, tepat di
+        // kiri ikon tema, berlabel Bahasa agar orang tahu
+        // itu pengaturan ganti bahasa.
         val themeColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
         }
+        val controlsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        languageGlobe = GlobeIconView(this)
+        languageCodeText = TextView(this).apply {
+            text = Lang.code
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Theme.text())
+        }
+        languagePill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = glassBg(false, 16)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Bahasa aplikasi"
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            setOnClickListener { showLanguageDialog() }
+            addView(languageGlobe, LinearLayout.LayoutParams(dp(30), dp(30)))
+            addView(languageCodeText, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(2) })
+        }
+        controlsRow.addView(languagePill,
+            LinearLayout.LayoutParams(dp(66), dp(42)))
         themeToggleButton = makeButton(
             if (Theme.light) "☀" else "☾",
             accent = false
         ) {
             setThemeLight(!Theme.light)
         }.apply {
-            textSize = 23f
-            minWidth = dp(54)
-            minimumHeight = dp(54)
+            textSize = 21f
+            minWidth = dp(42)
+            minimumHeight = dp(42)
             setPadding(0, 0, 0, 0)
             contentDescription = if (Theme.light)
                 "Mode terang aktif, ketuk untuk tema gelap"
@@ -2285,23 +4620,46 @@ class MainActivity : ComponentActivity() {
                 "Mode malam aktif, ketuk untuk tema terang"
             background = glassBg(false, 999)
         }
-        themeColumn.addView(themeToggleButton,
-            LinearLayout.LayoutParams(dp(54), dp(54)))
-        themeColumn.addView(TrTextView(this).apply {
-            text = "0.9.9"
+        controlsRow.addView(themeToggleButton,
+            LinearLayout.LayoutParams(dp(42), dp(42)).apply {
+                marginStart = dp(5)
+            })
+        themeColumn.addView(controlsRow)
+        val controlLabels = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        controlLabels.addView(TrTextView(this).apply {
+            text = "Bahasa"
+            textSize = 10f
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = null
+            setTextColor(Theme.c(154, 163, 178))
+        }, LinearLayout.LayoutParams(dp(66), ViewGroup.LayoutParams.WRAP_CONTENT))
+        controlLabels.addView(TrTextView(this).apply {
+            text = "Tema"
+            textSize = 10f
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = null
+            setTextColor(Theme.c(154, 163, 178))
+        }, LinearLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = dp(5)
+        })
+        themeColumn.addView(controlLabels)
+        refreshLanguageButton()
+        val versionText = TrTextView(this).apply {
+            text = "1.0.19"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(140, 210, 220))
+            setTextColor(Theme.accentVariant(1))
             setPadding(dp(6), dp(4), dp(6), dp(4))
             isClickable = true
             isFocusable = true
-            contentDescription = "Versi 0.9.9 — lihat apa yang baru"
+            contentDescription = "Versi 1.0.19 — lihat apa yang baru"
             setOnClickListener { showWhatsNewDialog() }
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
+        }
         optionsButton = makeButton("☰ Pilihan", accent = false) {
             showOptionsDialog()
         }.apply {
@@ -2314,7 +4672,34 @@ class MainActivity : ComponentActivity() {
             setTextColor(Theme.accentVariant(1))
             contentDescription = "☰ Menu pilihan"
         }
-        themeColumn.addView(optionsButton, LinearLayout.LayoutParams(dp(68), dp(30)))
+        val subRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val creditColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(66), 0, 0, 0)
+        }
+        creditColumn.addView(credit, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        creditColumn.addView(youtube, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        subRow.addView(creditColumn, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        val versionColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        versionColumn.addView(versionText, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        versionColumn.addView(optionsButton, LinearLayout.LayoutParams(dp(113), dp(30)))
         topRow.addView(themeColumn, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2323,6 +4708,14 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
+        subRow.addView(versionColumn, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = dp(8) })
+        header.addView(subRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(2) })
         applyTitleColors()
         main.addView(header)
 
@@ -2331,8 +4724,13 @@ class MainActivity : ComponentActivity() {
         // v0.8.0 permintaan Yudha: menu Konversi ped jadi
         // dlc.rpf di antara keduanya, ukuran baris menu
         // diperkecil sedikit supaya isi di bawahnya jelas.
-        val modeRow = LinearLayout(this).apply {
+        menuGrid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(0))
+        }
+        menuCompactRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            visibility = View.GONE
             setPadding(0, dp(8), 0, dp(0))
         }
         // v0.8.6 UI contoh 1 (modern gelap teal, pilihan Yudha):
@@ -2345,7 +4743,7 @@ class MainActivity : ComponentActivity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(5), dp(7), dp(5), dp(6))
+                setPadding(dp(3), dp(7), dp(3), dp(6))
                 isClickable = true
                 isFocusable = true
                 contentDescription = title
@@ -2354,12 +4752,17 @@ class MainActivity : ComponentActivity() {
                 setOnClickListener { setMainMode(mode) }
             }
             card.addView(ImageView(this).apply {
-                setImageBitmap(modeIconBitmap(mode))
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                setPadding(dp(6), dp(6), dp(6), dp(6))
-                background = gradientBg(iconColors, 17)
+                // v1.0.13: ikon 3D transparan tanpa kotak
+                // latar, mengikuti warna kolom kartunya di
+                // kedua tema; simbol utuh dengan ruang aman
+                // di semua sisi, tanpa klip membulat yang
+                // memotong tepi ikon. FIT_CENTER supaya
+                // simbol tidak pernah terpotong.
+                tag = mode
+                setImageResource(menuIconRes(mode))
+                scaleType = ImageView.ScaleType.FIT_CENTER
                 contentDescription = title
-            }, LinearLayout.LayoutParams(dp(38), dp(38)))
+            }, LinearLayout.LayoutParams(dp(54), dp(54)))
             card.addView(TrTextView(this).apply {
                 text = title
                 textSize = 14f
@@ -2368,14 +4771,14 @@ class MainActivity : ComponentActivity() {
                 maxLines = 1
                 ellipsize = null
                 setAutoSizeTextTypeUniformWithConfiguration(
-                    11, 14, 1, TypedValue.COMPLEX_UNIT_SP
+                    10, 13, 1, TypedValue.COMPLEX_UNIT_SP
                 )
                 setTextColor(Theme.text())
                 setPadding(0, dp(5), 0, 0)
             })
             card.addView(TrTextView(this).apply {
                 text = subtitle
-                textSize = 10.5f
+                textSize = 9.5f
                 gravity = Gravity.CENTER
                 maxLines = 2
                 ellipsize = null
@@ -2395,21 +4798,84 @@ class MainActivity : ComponentActivity() {
             intArrayOf(Color.rgb(0, 160, 165), Color.rgb(0, 120, 125)),
             "Konversi DLC", "Konversi ped jadi\ndlc.rpf", 1
         )
+        // v0.9.30 permintaan Yudha: menu Radio Konverter di
+        // tengah antara tiga menu yang ada.
+        radioModeButton = modeCard(
+            "♪",
+            intArrayOf(Color.rgb(217, 119, 6), Color.rgb(180, 83, 9)),
+            "Radio Konverter", "Edit radio &\nkonversi MP3", 3
+        )
         editor3dModeButton = modeCard(
             "⬡",
             intArrayOf(Color.rgb(99, 102, 241), Color.rgb(67, 56, 202)),
             "Editor 3D", "Lihat & edit\nmodel 3D", 2
         )
-        modeRow.addView(rpfModeButton, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ).apply { marginEnd = dp(10) })
-        modeRow.addView(convertModeButton, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ).apply { marginEnd = dp(10) })
-        modeRow.addView(editor3dModeButton, LinearLayout.LayoutParams(
+        // v0.9.36 permintaan Yudha: menu Konversi FiveM.
+        fivemModeButton = modeCard(
+            "⬢",
+            intArrayOf(Color.rgb(190, 24, 93), Color.rgb(131, 24, 67)),
+            "Konversi FiveM", "Kendaraan & ped FiveM\njadi dlc.rpf", 4
+        )
+        main.addView(menuGrid)
+        main.addView(menuCompactRow)
+        sectionHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(10), 0, dp(2))
+        }
+        sectionHeader.addView(makeButton("← Menu", accent = false) {
+            setMainMode(-1)
+        }.apply {
+            textSize = 13f
+            maxLines = 1
+            ellipsize = null
+            minimumHeight = dp(42)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = glassBg(false, 999)
+            contentDescription = "Kembali ke menu utama"
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)
+        ).apply { marginEnd = dp(12) })
+        val sectionTexts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        sectionTitle = TrTextView(this).apply {
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = null
+            setAutoSizeTextTypeUniformWithConfiguration(
+                14, 20, 1, TypedValue.COMPLEX_UNIT_SP
+            )
+            setTextColor(Theme.text())
+        }
+        sectionSubtitle = TrTextView(this).apply {
+            textSize = 12.5f
+            maxLines = 2
+            ellipsize = null
+            setLineSpacing(0f, 1.15f)
+            setTextColor(Theme.c(154, 163, 178))
+        }
+        sectionTexts.addView(sectionTitle)
+        sectionTexts.addView(sectionSubtitle)
+        sectionHeader.addView(sectionTexts, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
-        main.addView(modeRow)
+        main.addView(sectionHeader)
+        layoutMenuCards(home = true)
+        // Riwayat file terakhir tetap tampil di tampilan
+        // awal di bawah menu (permintaan Yudha v0.9.33).
+        homeRecentContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        homeRecentScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(homeRecentContainer)
+        }
+        main.addView(homeRecentScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
 
         // Status di layar utama hanya untuk pesan penting singkat
         // (mis. error). Ringkasan import tampil di dialog tengah,
@@ -2449,7 +4915,7 @@ class MainActivity : ComponentActivity() {
         // Pencarian file di folder aktif: lebar penuh seperti
         // contoh, tombol Filter kotak kecil berlabel di kanan.
         searchInput = TrEditText(this).apply {
-            hint = Lang.tr("🔍 Cari file…")
+            hint = "🔍 Cari file…"
             setSingleLine(true)
             textSize = 15f
             setTextColor(Theme.text())
@@ -2476,7 +4942,7 @@ class MainActivity : ComponentActivity() {
             maxLines = 2
             ellipsize = null
             setLineSpacing(0f, 1.05f)
-            setPadding(dp(4), dp(6), dp(4), dp(6))
+            setPadding(dp(2), dp(4), dp(2), dp(4))
             minimumHeight = dp(50)
             background = glassBg(false, 18)
             setTextColor(Theme.accentVariant(1))
@@ -2489,7 +4955,7 @@ class MainActivity : ComponentActivity() {
         }
         searchRow.addView(searchInput, LinearLayout.LayoutParams(
             0, dp(50), 1f
-        ).apply { marginEnd = dp(10) })
+        ).apply { marginEnd = dp(6) })
         searchRow.addView(filterButton, LinearLayout.LayoutParams(
             dp(62), dp(50)
         ))
@@ -2520,7 +4986,7 @@ class MainActivity : ComponentActivity() {
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(0, 200, 215))
+            setTextColor(Theme.accentVariant(1))
             background = glassBg(false, 999)
             setPadding(dp(12), dp(8), dp(12), dp(8))
             contentDescription = "Jumlah file yang tampil"
@@ -2570,7 +5036,7 @@ class MainActivity : ComponentActivity() {
             textSize = 17f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(0, 200, 215))
+            setTextColor(Theme.accentVariant(1))
             background = roundedBg(
                 Color.argb(70, 0, 170, 190), 999
             )
@@ -2632,14 +5098,14 @@ class MainActivity : ComponentActivity() {
         }.apply {
             textSize = 17f
             background = primaryGradientBg()
-            setTextColor(Color.WHITE)
+            setTextColor(Theme.onAccent())
         }
         addButton = makeButton("＋ Tambah file", accent = false) {
             launchAddFiles(rename = false)
         }.apply {
             textSize = 16f
             background = glassBg(false, 20)
-            setTextColor(Color.rgb(0, 200, 215))
+            setTextColor(Theme.accentVariant(1))
         }
         mainButtons.addView(openButton, LinearLayout.LayoutParams(
             0, dp(56), 1f
@@ -2655,37 +5121,160 @@ class MainActivity : ComponentActivity() {
         editor3dContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, dp(4), 0, 0)
         }
+        // v0.9.13 permintaan Yudha: kepala panel diperkecil
+        // supaya daftar model yang terlihat jauh lebih banyak.
         editor3dContainer.addView(TrTextView(this).apply {
-            text = "⬢ Editor 3D Kendaraan & Ped"
+            text = "⬢ Editor 3D"
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.text())
-        })
-        editor3dContainer.addView(TrTextView(this).apply {
-            text = "Menu khusus penampil dan editor 3D, terpisah dari menu RPF Editor. Buka dlc.rpf kendaraan, lalu pilih file .yft di bawah. Model tampil 3D dan bisa diputar; dari tampilan 3D bisa ekstrak dan replace file .yft serta tekstur .ytd pasangannya."
-            textSize = 13f
-            setTextColor(Theme.c(154, 163, 178))
-            setPadding(0, dp(6), 0, dp(10))
         })
         val editor3dButtons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
         // v0.7.91 permintaan Yudha: tombol Muat ulang daftar
         // dihilangkan, daftar terisi otomatis saat arsip dibuka.
-        editor3dButtons.addView(makeButton("Buka RPF kendaraan / ped", accent = true) {
+        editor3dButtons.addView(makeButton("Buka RPF apa saja", accent = true) {
             if (!blockedByAutoRebuild()) openFile.launch(arrayOf("*/*"))
         }.apply {
-            textSize = 13.5f; maxLines = 2; ellipsize = null
-            minimumHeight = dp(56); setPadding(dp(6), dp(6), dp(6), dp(6))
+            textSize = 13f; maxLines = 1; ellipsize = null
+            minimumHeight = dp(40); setPadding(dp(6), dp(4), dp(6), dp(4))
         },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        editor3dContainer.addView(editor3dButtons)
+            LinearLayout.LayoutParams(0, dp(40), 1f))
+        val favBtn = makeButton("☆ Favorit", accent = false) {
+            editor3dFavoritesOnly = !editor3dFavoritesOnly
+            editor3dVisibleLimit = 120
+            refreshEditor3dList()
+        }.apply {
+            textSize = 13f; maxLines = 1; ellipsize = null
+            minimumHeight = dp(40)
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            contentDescription = "Tampilkan model favorit saja"
+        }
+        editor3dFavButton = favBtn
+        editor3dButtons.addView(favBtn,
+            LinearLayout.LayoutParams(0, dp(40), 0.55f)
+                .apply { marginStart = dp(8) })
+        editor3dContainer.addView(editor3dButtons,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+            ).apply { topMargin = dp(4) })
+        // v0.9.27 permintaan Yudha: buka file .ydd/.ytd saja
+        // dan buka folder, isinya otomatis dibaca.
+        val editor3dLooseButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        editor3dLooseButtons.addView(
+            makeButton("Buka file .ydd/.ytd", accent = false) {
+                if (!blockedByAutoRebuild()) {
+                    chooseEditor3dFiles.launch(arrayOf("*/*"))
+                }
+            }.apply {
+                textSize = 13f; maxLines = 1; ellipsize = null
+                minimumHeight = dp(40)
+                setPadding(dp(6), dp(4), dp(6), dp(4))
+                contentDescription =
+                    "Buka file .ydd atau .ytd saja"
+            },
+            LinearLayout.LayoutParams(0, dp(40), 1f)
+        )
+        editor3dLooseButtons.addView(
+            makeButton("▣ Buka folder", accent = false) {
+                if (!blockedByAutoRebuild()) {
+                    chooseEditor3dFolder.launch(null)
+                }
+            }.apply {
+                textSize = 13f; maxLines = 1; ellipsize = null
+                minimumHeight = dp(40)
+                setPadding(dp(6), dp(4), dp(6), dp(4))
+                contentDescription =
+                    "Buka folder berisi .ydd dan .ytd"
+            },
+            LinearLayout.LayoutParams(0, dp(40), 1f)
+                .apply { marginStart = dp(8) }
+        )
+        editor3dContainer.addView(editor3dLooseButtons,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+            ).apply { topMargin = dp(6) })
+        editor3dSearchInput = TrEditText(this).apply {
+            hint = "Cari nama model 3D…"
+            setSingleLine(true)
+            // Tanpa saran/autocorrect keyboard: kata yang
+            // dihapus tidak disusun ulang keyboard (bug v0.9.11).
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            textSize = 14f
+            setTextColor(Theme.text())
+            setHintTextColor(Theme.c(120, 130, 150))
+            background = roundedBg(Theme.c(26, 30, 40), 14, Theme.c(38, 44, 58))
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            minHeight = dp(40)
+            contentDescription = "Cari nama model 3D"
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+                override fun onTextChanged(c: CharSequence?, a: Int, b: Int, d: Int) {}
+                override fun afterTextChanged(e: Editable?) {
+                    editor3dSearchQuery =
+                        e?.toString()?.trim()?.lowercase(Locale.US) ?: ""
+                    editor3dVisibleLimit = 120
+                    editor3dSearchPending?.let {
+                        editor3dSearchHandler.removeCallbacks(it)
+                    }
+                    if (editor3dSearchQuery.isBlank()) {
+                        // Kata pencarian habis dihapus: langsung
+                        // kembali ke daftar semula dari atas,
+                        // jangan menunggu tunda (v0.9.13).
+                        refreshEditor3dList()
+                        editor3dScroll?.post {
+                            editor3dScroll?.scrollTo(0, 0)
+                        }
+                    } else {
+                        // Tunda bangun ulang daftar sampai berhenti
+                        // mengetik/menghapus 300 ms.
+                        val pending = Runnable { refreshEditor3dList() }
+                        editor3dSearchPending = pending
+                        editor3dSearchHandler.postDelayed(pending, 300)
+                    }
+                }
+            })
+        }
+        val editor3dSearchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        editor3dSearchRow.addView(editor3dSearchInput,
+            LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                marginEnd = dp(8)
+            })
+        editor3dSearchRow.addView(makeButton("✕ Hapus", accent = false) {
+            editor3dSearchPending?.let {
+                editor3dSearchHandler.removeCallbacks(it)
+            }
+            editor3dSearchInput.setText("")
+            editor3dSearchQuery = ""
+            editor3dVisibleLimit = 120
+            refreshEditor3dList()
+            editor3dScroll?.post { editor3dScroll?.scrollTo(0, 0) }
+        }.apply {
+            textSize = 12.5f; maxLines = 1; ellipsize = null
+            minimumHeight = dp(40)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            contentDescription = "Hapus pencarian model 3D"
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+        ))
+        editor3dContainer.addView(editor3dSearchRow,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+            ).apply { topMargin = dp(6) })
         editor3dStatus = TrTextView(this).apply {
-            textSize = 13f
+            textSize = 12f
             setTextColor(Theme.c(196, 181, 253))
-            setPadding(0, dp(10), 0, dp(6))
+            setPadding(0, dp(5), 0, dp(4))
         }
         editor3dContainer.addView(editor3dStatus)
         editor3dList = LinearLayout(this).apply {
@@ -2693,6 +5282,7 @@ class MainActivity : ComponentActivity() {
         }
         editor3dContainer.addView(ScrollView(this).apply {
             isFillViewport = true
+            editor3dScroll = this
             addView(editor3dList)
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
@@ -2781,10 +5371,10 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(6), dp(6), dp(6), dp(6))
         }
         convertGenderRow.addView(convertFemaleChip,
-            LinearLayout.LayoutParams(0, dp(48), 1f)
+            LinearLayout.LayoutParams(0, dp(38), 1f)
                 .apply { marginEnd = dp(6) })
         convertGenderRow.addView(convertMaleChip,
-            LinearLayout.LayoutParams(0, dp(48), 1f))
+            LinearLayout.LayoutParams(0, dp(38), 1f))
         convertScrollContent.addView(convertGenderRow)
         convertScrollContent.addView(makeButton(
             "💾 Simpan ke folder dlcpacks", accent = true
@@ -2819,6 +5409,8 @@ class MainActivity : ComponentActivity() {
         main.addView(convertContainer, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
+        buildRadioPanel(main)
+        buildFiveMPanel(main)
 
 
         // Editor XML layar-penuh (v9): menggantikan daftar file
@@ -2881,7 +5473,7 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(10), 0, dp(10))
         }
         editorSearch = TrEditText(this).apply {
-            hint = Lang.tr("Cari teks di XML…")
+            hint = "Cari teks di XML…"
             setSingleLine(true)
             textSize = 14f
             setTextColor(Theme.text())
@@ -3096,7 +5688,7 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         ytdSearchInput = TrEditText(this).apply {
-            hint = Lang.tr("Cari nama tekstur…")
+            hint = "Cari nama, bagian, atau warna tekstur… mis. baju merah"
             setSingleLine(true)
             textSize = 14f
             setTextColor(Theme.text())
@@ -3104,7 +5696,7 @@ class MainActivity : ComponentActivity() {
             background = roundedBg(Theme.c(26, 30, 40), 14, Theme.c(38, 44, 58))
             setPadding(dp(14), dp(10), dp(14), dp(10))
             minHeight = dp(48)
-            contentDescription = "Cari tekstur berdasarkan nama"
+            contentDescription = "Cari tekstur berdasarkan nama, bagian, atau warna"
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -3199,7 +5791,14 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { toast("Proses berjalan, tunggu sampai selesai…") }
         }
 
-        // Penampil 3D kendaraan (v0.7.88 uji): overlay layar penuh.
+        // Penampil 3D (v1.0.2): tampilan semirip contoh
+        // pilihan Yudha — header ikon kubus + judul/kredit,
+        // tombol Menu dan Foto preview di kanan, kartu
+        // preview besar gelap teal, panel Bagian Texture
+        // ikon lingkaran, panel Livery dan Warna, baris
+        // Edit bebas/Ekstrak/Ganti .ytd, tombol Simpan
+        // besar di bawah. Semua tombol memakai fungsi yang
+        // sudah ada; panel per-part horizontal tetap ada.
         modelContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(8))
@@ -3208,167 +5807,614 @@ class MainActivity : ComponentActivity() {
             isClickable = true
             isFocusable = true
         }
+        fun viewerPill(
+            label: String, accent: Boolean = false,
+            action: () -> Unit
+        ) = makeButton(label, accent = accent) { action() }.apply {
+            textSize = 11.5f; maxLines = 1; ellipsize = null
+            minimumHeight = dp(40)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = glassBg(accent, 999)
+            if (!accent) setTextColor(Theme.text())
+        }
+        // Header seperti contoh: logo kubus, judul, kredit.
         val modelHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
         }
-        modelHeader.addView(makeButton("← Tutup 3D", accent = false) {
-            closeModelViewer()
-        }.apply {
-            textSize = 12f; minimumHeight = dp(36)
-            setPadding(dp(10), dp(2), dp(10), dp(2))
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+        modelHeaderRow = modelHeader
+        modelHeader.addView(ImageView(this).apply {
+            setImageResource(R.drawable.logo_header)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(
+                    view: View, outline: Outline
+                ) {
+                    outline.setRoundRect(
+                        0, 0, view.width, view.height,
+                        dp(14).toFloat()
+                    )
+                }
+            }
+            clipToOutline = true
+            contentDescription = "Logo RPF Editor Pro"
+        }, LinearLayout.LayoutParams(dp(42), dp(42)).apply {
             marginEnd = dp(8)
         })
+        val modelTitleColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        modelTitleColumn.addView(TrTextView(this).apply {
+            textSize = 19f
+            typeface = Typeface.DEFAULT_BOLD
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = null
+            setAutoSizeTextTypeUniformWithConfiguration(
+                13, 19, 1, TypedValue.COMPLEX_UNIT_SP
+            )
+            setTextColor(Theme.text())
+            contentDescription = "RPF Editor Pro"
+            val span = SpannableString("RPF Editor Pro")
+            val cyan = Theme.accentVariant(1)
+            span.setSpan(
+                ForegroundColorSpan(cyan), 0, 3,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            span.setSpan(
+                ForegroundColorSpan(Theme.text()), 3, 10,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            span.setSpan(
+                ForegroundColorSpan(cyan), 10, 14,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            text = span
+        })
+        modelTitleColumn.addView(TrTextView(this).apply {
+            text = "Credit by : Yudha Pratama"
+            textSize = 11f
+            maxLines = 1
+            ellipsize = null
+            setAutoSizeTextTypeUniformWithConfiguration(
+                8, 11, 1, TypedValue.COMPLEX_UNIT_SP
+            )
+            setTextColor(Theme.c(154, 163, 178))
+            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
+            isClickable = true
+            isFocusable = true
+            contentDescription =
+                "Credit by : Yudha Pratama — buka Facebook"
+            setOnClickListener {
+                openLink(
+                    "https://www.facebook.com/share/1AN6QG2Gcv/"
+                )
+            }
+        })
+        modelHeader.addView(modelTitleColumn,
+            LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ))
+        modelHeader.addView(viewerPill("← Menu") {
+            closeModelViewer()
+        }.apply {
+            textSize = 11f
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            contentDescription = "Kembali ke menu Editor 3D"
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+        ).apply { marginStart = dp(6) })
+        modelHeader.addView(viewerPill("📷 Foto preview") {
+            captureModelPhoto()
+        }.apply {
+            textSize = 10.5f
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            contentDescription =
+                "Simpan foto preview 3D ke galeri"
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+        ).apply { marginStart = dp(6) })
+        modelContainer.addView(modelHeader)
+        modelChromeRows.add(modelHeader)
+
+        // Kartu preview besar: model di tengah, bar atas
+        // Putar otomatis/Latar/Zoom, kartu nama file kiri
+        // bawah, tombol layar penuh dan 360° kanan bawah.
+        modelGlView = ModelGlView(this)
+        modelGlView.setBackgroundPreset(
+            getSharedPreferences("rpf_editor", MODE_PRIVATE)
+                .getInt("model3d_bg_preset", 0)
+        )
+        modelGlView.onAutoRotateStopped = {
+            updateModelViewButtons()
+        }
+        val previewCard = FrameLayout(this).apply {
+            background = glassBg(false, 24)
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(
+                    view: View, outline: Outline
+                ) {
+                    outline.setRoundRect(
+                        0, 0, view.width, view.height,
+                        dp(24).toFloat()
+                    )
+                }
+            }
+            clipToOutline = true
+        }
+        modelPreviewCard = previewCard
+        previewCard.addView(modelGlView, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        val previewTopBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(10), dp(10), 0)
+        }
+        val autoRotateBtn = viewerPill("⟳ Putar otomatis OFF") {
+            val turnOn = !modelGlView.autoRotate
+            modelGlView.setAutoRotate(turnOn)
+            updateModelViewButtons()
+            toast(
+                if (turnOn) {
+                    "Putar otomatis menyala. Sentuh model " +
+                        "untuk berhenti."
+                } else {
+                    "Putar otomatis berhenti."
+                }
+            )
+        }.apply {
+            contentDescription = "Putar otomatis model 3D"
+        }
+        modelAutoRotateButton = autoRotateBtn
+        previewTopBar.addView(autoRotateBtn,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+            ))
+        previewTopBar.addView(View(this),
+            LinearLayout.LayoutParams(0, dp(1), 1f))
+        val backgroundBtn = viewerPill("🖼 Latar") {
+            showModelBackgroundDialog()
+        }.apply {
+            contentDescription = "Pilih latar Editor 3D"
+        }
+        modelBackgroundButton = backgroundBtn
+        previewTopBar.addView(backgroundBtn,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+            ).apply { marginEnd = dp(8) })
+        previewTopBar.addView(viewerPill("🔍 Zoom") {
+            val percent = modelGlView.zoomStep()
+            toast("Zoom model: $percent%")
+        }.apply {
+            contentDescription =
+                "Zoom model: dekat, lebih dekat, jauh, normal"
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+        ))
+        previewCard.addView(previewTopBar, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP
+        ))
+        // Kartu nama file kiri bawah seperti contoh.
+        val fileCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = glassBg(false, 16)
+        }
         modelTitle = TrTextView(this).apply {
             text = "Lihat 3D"
-            textSize = 15f
+            textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.text())
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        modelHeader.addView(modelTitle, LinearLayout.LayoutParams(
+        fileCard.addView(modelTitle)
+        modelStatus = TrTextView(this).apply {
+            text = "● 0 tekstur .ytd terbaca"
+            textSize = 11.5f
+            maxLines = 2
+            setTextColor(Theme.c(168, 196, 205))
+        }
+        fileCard.addView(modelStatus)
+        previewCard.addView(fileCard, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.START
+        ).apply {
+            leftMargin = dp(10); bottomMargin = dp(10)
+            rightMargin = dp(120)
+        })
+        // Kanan bawah: layar penuh + 360° (putar otomatis).
+        val previewBottomRight = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM
+        }
+        fun roundPreviewButton(
+            label: String, desc: String, action: () -> Unit
+        ) = makeButton(label, accent = false) { action() }
+            .apply {
+                textSize = 10f; maxLines = 2; ellipsize = null
+                gravity = Gravity.CENTER
+                minimumHeight = dp(52)
+                setPadding(dp(2), dp(2), dp(2), dp(2))
+                background = glassBg(false, 999)
+                setTextColor(Theme.text())
+                contentDescription = desc
+            }
+        val fullscreenBtn = roundPreviewButton(
+            "⛶\nLayar penuh", "Perbesar preview layar penuh"
+        ) { toggleModelFullscreen() }
+        modelFullscreenButton = fullscreenBtn
+        previewBottomRight.addView(fullscreenBtn,
+            LinearLayout.LayoutParams(dp(58), dp(58)).apply {
+                marginEnd = dp(8)
+            })
+        previewBottomRight.addView(roundPreviewButton(
+            "360°\nPutar", "Putar otomatis 360 derajat"
+        ) {
+            val turnOn = !modelGlView.autoRotate
+            modelGlView.setAutoRotate(turnOn)
+            updateModelViewButtons()
+            toast(
+                if (turnOn) {
+                    "Putar otomatis menyala. Sentuh model " +
+                        "untuk berhenti."
+                } else {
+                    "Putar otomatis berhenti."
+                }
+            )
+        }, LinearLayout.LayoutParams(dp(58), dp(58)))
+        previewCard.addView(previewBottomRight,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.END
+            ).apply {
+                rightMargin = dp(10); bottomMargin = dp(10)
+            })
+        // Panel per-part horizontal tetap di kanan preview.
+        modelPartsPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(Theme.c(10, 42, 52))
+            }
+        }
+        val screenHeightDp = (
+            resources.displayMetrics.heightPixels /
+                resources.displayMetrics.density
+            ).toInt()
+        val previewHeightDp = (screenHeightDp * 0.30f)
+            .toInt().coerceIn(215, 325)
+        modelPreviewHeightDp = previewHeightDp
+        val modelPreviewRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(previewCard, LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
+            ))
+            addView(modelPartsPanel, LinearLayout.LayoutParams(
+                dp(320), ViewGroup.LayoutParams.MATCH_PARENT
+            ).apply { marginStart = dp(10) })
+        }
+        this.modelPreviewRow = modelPreviewRow
+        modelContainer.addView(modelPreviewRow,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(previewHeightDp)
+            ))
+
+        // Panel-panel di bawah preview bisa digulir.
+        val panelsColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(6), 0, dp(2))
+        }
+        fun viewerPanel(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(10))
+            background = glassBg(false, 20)
+        }
+        fun panelParams() = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(6) }
+        // Panel Bagian Texture: ikon lingkaran berlabel.
+        val partsPanel = viewerPanel()
+        val partsHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        partsHeader.addView(TrTextView(this).apply {
+            text = "▦ Bagian Texture"
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+            maxLines = 1; ellipsize = null
+        }, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
-        modelContainer.addView(modelHeader)
-        modelStatus = TrTextView(this).apply {
-            text = "Geser satu jari untuk memutar, cubit dua jari untuk zoom"
-            textSize = 11f
-            maxLines = 2
+        partsHeader.addView(TrTextView(this).apply {
+            text = "Ketuk untuk ganti bagian"
+            textSize = 11.5f
             setTextColor(Theme.c(139, 148, 167))
-            setPadding(0, dp(2), 0, dp(2))
-        }
-        modelContainer.addView(modelStatus)
-        // v0.7.91 permintaan Yudha: ekstrak dan replace langsung
-        // dari tampilan 3D, dua baris agar label terbaca penuh.
-        fun modelActionRow(
-            first: String, second: String,
-            firstAction: () -> Unit, secondAction: () -> Unit
-        ) = LinearLayout(this).apply {
+            maxLines = 1; ellipsize = null
+        })
+        partsPanel.addView(partsHeader)
+        val categoryRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 0, 0, dp(5))
-            addView(makeButton(first, accent = false) { firstAction() }
-                .apply {
-                    textSize = 12f; maxLines = 1; ellipsize = null
-                    minimumHeight = dp(38)
-                    setPadding(dp(6), dp(4), dp(6), dp(4))
-                },
-                LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                ).apply { marginEnd = dp(8) })
-            addView(makeButton(second, accent = false) { secondAction() }
-                .apply {
-                    textSize = 12f; maxLines = 1; ellipsize = null
-                    minimumHeight = dp(38)
-                    setPadding(dp(6), dp(4), dp(6), dp(4))
-                },
-                LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                ))
+            setPadding(0, dp(8), 0, dp(2))
         }
-        val modelRow = modelActionRow(
-            "⇩ Ekstrak .yft", "⇄ Replace .yft",
-            { extractModelEntry(modelEntry) },
-            { replaceModelEntry(modelEntry) }
-        )
-        modelExtractButton = modelRow.getChildAt(0) as? TextView
-        modelReplaceButton = modelRow.getChildAt(1) as? TextView
-        modelContainer.addView(modelRow)
-        modelContainer.addView(modelActionRow(
-            "⇩ Ekstrak tekstur .ytd", "⇄ Replace tekstur .ytd",
-            { extractModelEntry(modelPairEntry) },
-            { replaceModelEntry(modelPairEntry) }
+        modelCategoryRow = categoryRow
+        partsPanel.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(categoryRow)
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        // Edit isi .ytd + ganti warna cat + ganti livery,
-        // satu baris kecil supaya model dapat ruang lebih
-        // (permintaan Yudha menu diperkecil).
-        val modelEditRow = LinearLayout(this).apply {
+        val detailRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 0, 0, dp(5))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, 0)
         }
-        fun modelSmallButton(
+        modelCategoryDetail = TrTextView(this).apply {
+            textSize = 12.5f
+            setTextColor(Theme.c(203, 213, 225))
+            maxLines = 2
+        }
+        detailRow.addView(modelCategoryDetail,
+            LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginEnd = dp(8) })
+        detailRow.addView(viewerPill("Ganti ›", accent = true) {
+            val cat = modelCategories().firstOrNull {
+                it.key == modelSelectedCategory
+            }
+            if (cat != null) modelCategoryAction(cat)
+        }.apply {
+            contentDescription = "Ganti bagian yang dipilih"
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+        ).apply { marginEnd = dp(8) })
+        detailRow.addView(viewerPill("Detail bagian") {
+            if (modelPedComponents.isEmpty() && !modelIsPed) {
+                toast("Part modifikasi lain tidak ditemukan " +
+                    "di dlc ini.")
+            } else {
+                showPedPartsDialog()
+            }
+        }.apply {
+            contentDescription =
+                "Buka panel detail per bagian"
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+        ))
+        partsPanel.addView(detailRow)
+        panelsColumn.addView(partsPanel, panelParams())
+
+        // Panel Livery: nama, tombol < >, titik, ikon mata.
+        val liveryPanel = viewerPanel()
+        val liveryRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val liveryTexts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        modelLiveryTitle = TrTextView(this).apply {
+            text = "⚑ Livery 1/1"
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+            maxLines = 1; ellipsize = null
+        }
+        liveryTexts.addView(modelLiveryTitle)
+        modelLiveryName = TrTextView(this).apply {
+            textSize = 12f
+            setTextColor(Theme.c(139, 148, 167))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        liveryTexts.addView(modelLiveryName)
+        liveryRow.addView(liveryTexts, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { marginEnd = dp(8) })
+        liveryRow.addView(viewerPill("‹") {
+            cycleModelLiveryBy(-1)
+        }.apply {
+            textSize = 18f
+            contentDescription = "Livery sebelumnya"
+        }, LinearLayout.LayoutParams(dp(46), dp(40)).apply {
+            marginEnd = dp(6)
+        })
+        modelLiveryDots = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        liveryRow.addView(modelLiveryDots,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(6) })
+        liveryRow.addView(viewerPill("›") {
+            cycleModelLiveryBy(1)
+        }.apply {
+            textSize = 18f
+            contentDescription = "Livery berikutnya"
+        }, LinearLayout.LayoutParams(dp(46), dp(40)).apply {
+            marginEnd = dp(6)
+        })
+        val eyeBtn = viewerPill("👁 Tampil") {
+            toggleModelLiveryHidden()
+        }.apply {
+            contentDescription =
+                "Tampil atau sembunyi livery"
+        }
+        modelEyeButton = eyeBtn
+        liveryRow.addView(eyeBtn, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+        ))
+        liveryPanel.addView(liveryRow)
+        // Panel Warna di kartu yang sama seperti contoh.
+        val colorHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(6))
+        }
+        modelColorTitle = TrTextView(this).apply {
+            text = "Warna Kendaraan"
+            textSize = 14f
+            setTextColor(Theme.c(203, 213, 225))
+            maxLines = 1; ellipsize = null
+        }
+        colorHeader.addView(modelColorTitle,
+            LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ))
+        modelColorNote = TrTextView(this).apply {
+            text = "● Metalik"
+            textSize = 12f
+            setTextColor(Theme.c(139, 148, 167))
+            maxLines = 1; ellipsize = null
+        }
+        colorHeader.addView(modelColorNote)
+        liveryPanel.addView(colorHeader)
+        val colorRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        modelColorRow = colorRow
+        liveryPanel.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(colorRow)
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        panelsColumn.addView(liveryPanel, panelParams())
+
+        // Baris aksi seperti contoh + baris kedua untuk
+        // fungsi lama (ekstrak/ganti model, edit isi .ytd).
+        fun actionButton(
             label: String, accent: Boolean, action: () -> Unit
         ) = makeButton(label, accent = accent) { action() }.apply {
-            textSize = 11.5f; maxLines = 1; ellipsize = null
-            minimumHeight = dp(38)
-            setPadding(dp(4), dp(2), dp(4), dp(2))
+            textSize = 12.5f; maxLines = 1; ellipsize = null
+            gravity = Gravity.CENTER
+            setAutoSizeTextTypeUniformWithConfiguration(
+                9, 13, 1, TypedValue.COMPLEX_UNIT_SP
+            )
+            minimumHeight = dp(48)
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            background = if (accent) {
+                primaryGradientBg()
+            } else {
+                glassBg(false, 16)
+            }
+            if (!accent) setTextColor(Theme.text())
         }
-        modelEditRow.addView(modelSmallButton(
-            "✏️ Edit isi .ytd", true
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        actionRow.addView(actionButton("✏️ Edit bebas", true) {
+            val pair = modelPairEntry
+            if (pair == null) {
+                toast("Tekstur pasangan .ytd tidak ditemukan " +
+                    "di folder ini.")
+            } else {
+                closeModelViewer()
+                openYtdEditor(pair, null, modelEntry)
+                toast("Pilih tekstur, lalu tekan Edit bebas.")
+            }
+        }.apply {
+            contentDescription =
+                "Edit bebas tekstur .ytd: kuas, gambar, tulisan"
+        }, LinearLayout.LayoutParams(
+            0, dp(48), 1f
+        ).apply { marginEnd = dp(8) })
+        actionRow.addView(actionButton("⇩ Ekstrak .ytd", false) {
+            extractModelEntry(modelPairEntry)
+        }, LinearLayout.LayoutParams(
+            0, dp(48), 1f
+        ).apply { marginEnd = dp(8) })
+        actionRow.addView(actionButton("⇄ Ganti .ytd", false) {
+            replaceModelEntry(modelPairEntry)
+        }.apply {
+            contentDescription = "Replace tekstur .ytd"
+        }, LinearLayout.LayoutParams(
+            0, dp(48), 1f
+        ))
+        panelsColumn.addView(actionRow, panelParams())
+        val actionRow2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val extractModelBtn = actionButton(
+            "⇩ Ekstrak .yft", false
+        ) { extractModelEntry(modelEntry) }
+        modelExtractButton = extractModelBtn
+        actionRow2.addView(extractModelBtn,
+            LinearLayout.LayoutParams(
+                0, dp(48), 1f
+            ).apply { marginEnd = dp(8) })
+        val replaceModelBtn = actionButton(
+            "⇄ Ganti .yft", false
+        ) { replaceModelEntry(modelEntry) }
+        modelReplaceButton = replaceModelBtn
+        actionRow2.addView(replaceModelBtn,
+            LinearLayout.LayoutParams(
+                0, dp(48), 1f
+            ).apply { marginEnd = dp(8) })
+        actionRow2.addView(actionButton(
+            "✏️ Edit isi .ytd", false
         ) {
             val pair = modelPairEntry
             if (pair == null) {
-                toast("Tekstur pasangan .ytd tidak ditemukan di folder ini.")
+                toast("Tekstur pasangan .ytd tidak ditemukan " +
+                    "di folder ini.")
             } else {
                 closeModelViewer()
-                openYtdEditor(pair, null)
+                openYtdEditor(pair, null, modelEntry)
             }
         }, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f
-        ).apply { marginEnd = dp(6) })
-        val colorBtn = modelSmallButton("🎨 Warna 1/1", false) {
-            if (modelIsPed) {
-                if (modelPedModelCount > 1) {
-                    modelPedModelIndex =
-                        (modelPedModelIndex + 1) %
-                            modelPedModelCount
-                    modelGlView.setPedOutfit(
-                        modelPedModelIndex,
-                        modelPedTextureIndex
-                    )
-                    updateModelColorLiveryButtons()
-                } else {
-                    toast("Pilihan baju/model lain tidak ada di ped ini.")
-                }
-            } else if (modelPaintCombos.size > 1) {
-                modelPaintIndex =
-                    (modelPaintIndex + 1) % modelPaintCombos.size
-                val combo = modelPaintCombos[modelPaintIndex]
-                modelGlView.setPaintOverride(combo[0], combo[1])
-                updateModelColorLiveryButtons()
-            } else {
-                toast("Kombinasi warna lain tidak ada di dlc ini.")
-            }
-        }
-        modelColorButton = colorBtn
-        modelEditRow.addView(colorBtn, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ).apply { marginEnd = dp(6) })
-        val liveryBtn = modelSmallButton("🖼 Livery 1/1", false) {
-            if (modelIsPed) {
-                if (modelPedTextureCount > 1) {
-                    modelPedTextureIndex =
-                        (modelPedTextureIndex + 1) %
-                            modelPedTextureCount
-                    modelGlView.setPedOutfit(
-                        modelPedModelIndex,
-                        modelPedTextureIndex
-                    )
-                    updateModelColorLiveryButtons()
-                } else {
-                    toast("Pilihan warna baju lain tidak ada di .ytd ini.")
-                }
-            } else if (modelLiveryTextures.size > 1) {
-                modelLiveryIndex =
-                    (modelLiveryIndex + 1) % modelLiveryTextures.size
-                modelGlView.setLiveryOverride(
-                    modelLiveryTextures[modelLiveryIndex]
-                )
-                updateModelColorLiveryButtons()
-            } else {
-                toast("Varian livery lain tidak ada di .ytd ini.")
-            }
-        }
-        modelLiveryButton = liveryBtn
-        modelEditRow.addView(liveryBtn, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            0, dp(48), 1f
         ))
-        modelContainer.addView(modelEditRow)
-        modelGlView = ModelGlView(this)
-        modelContainer.addView(modelGlView, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
+        panelsColumn.addView(actionRow2, panelParams())
+
+        val panelsScroll = ScrollView(this).apply {
+            isFillViewport = false
+            addView(panelsColumn)
+        }
+        modelPanelsScroll = panelsScroll
+        modelContainer.addView(panelsScroll,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+        modelChromeRows.add(panelsScroll)
+        // Tombol Simpan besar cyan full-width paling bawah.
+        val saveBtn = makeButton("💾 Simpan", accent = true) {
+            if (!hasStagedChanges()) {
+                toast("Belum ada perubahan untuk disimpan. " +
+                    "Ganti atau edit .ytd dulu, lalu Simpan.")
+            } else {
+                confirmSaveChanges()
+            }
+        }.apply {
+            textSize = 17f; maxLines = 1; ellipsize = null
+            minimumHeight = dp(56)
+            background = primaryGradientBg()
+            contentDescription = "Simpan perubahan"
+        }
+        modelSaveButton = saveBtn
+        modelContainer.addView(saveBtn, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
+        ).apply { topMargin = dp(6) })
+        modelChromeRows.add(saveBtn)
+        updateModelViewButtons()
+        refreshModelPanels()
 
         // v0.7.62: foto background galeri di lapisan paling
         // belakang + lapisan tema tembus pandang di atasnya
@@ -3427,11 +6473,14 @@ class MainActivity : ComponentActivity() {
             insets
         }
         setContentView(root)
+        Lang.refreshAll()
+        refreshLanguageButton()
         applyBackgroundTheme()
         applyAccentTints(window.decorView)
         root.requestApplyInsets()
         renderEntries()
         renderActions()
+        setMainMode(-1)
         // Pop up apa yang baru hanya sekali per versi; bila dialog
         // crash diagnostik sedang tampil, tunda ke pembukaan
         // berikutnya agar tidak bertumpuk dan tidak terlewat.
@@ -3447,13 +6496,43 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** v1.0.17: saat RAM HP menipis, lepaskan cache yang
+     *  bisa dibuat lagi supaya aplikasi tidak crash OOM.
+     *  Model yang sedang tampil dan edit yang belum
+     *  disimpan tidak disentuh. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            recycleYtdThumbs()
+            ytdColorCache.clear()
+            editor3dPartsCache = emptyList()
+            editor3dPartsCacheKey = null
+            // v1.0.18: bitmap latar TIDAK di-recycle di sini.
+            // Ia masih tampil di backgroundImage; me-recycle-nya
+            // membuat crash "Canvas: trying to use a recycled
+            // bitmap" saat ImageView menggambar (v1.0.17).
+            // Ukurannya kecil (0,46 MB / foto maks 1080px),
+            // jadi cache-nya dipertahankan.
+        }
+        if (level >= TRIM_MEMORY_COMPLETE) {
+            paintRedo.forEach { it.recycle() }
+            paintRedo.clear()
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        onTrimMemory(TRIM_MEMORY_COMPLETE)
+    }
+
     private fun hasStagedChanges(): Boolean =
         stagedReplacements.isNotEmpty() || stagedAdditions.isNotEmpty() ||
             stagedDeletions.isNotEmpty() || stagedNewFolders.isNotEmpty() ||
             stagedRenames.isNotEmpty()
 
     private fun saveLabel(): String =
-        if (currentArchiveFile != null) "SIMPAN KE ARSIP INDUK"
+        if (looseMode) "SIMPAN KE FILE ASLI"
+        else if (currentArchiveFile != null) "SIMPAN KE ARSIP INDUK"
         else "SIMPAN PERUBAHAN (TIMPA RPF INI)"
 
     private fun crashLogFile(): File {
@@ -3510,8 +6589,12 @@ class MainActivity : ComponentActivity() {
      */
     private fun maybeShowWhatsNew() {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
-        if (prefs.getString("whats_new_seen_version", null) == "0.9.9") return
-        prefs.edit().putString("whats_new_seen_version", "0.9.9").apply()
+        if (prefs.getString("whats_new_seen_version", null) ==
+            "1.0.19"
+        ) return
+        prefs.edit()
+            .putString("whats_new_seen_version", "1.0.19")
+            .apply()
         showWhatsNewDialog()
     }
 
@@ -3530,7 +6613,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(bodyText(
-                "• File .ytd dan .ydd yang model atau formatnya belum dikenal aplikasi kini tidak lagi dilewati walau konversi ON: file dipasang apa adanya dan ditandai jelas di hasil import sebagai model belum dikenal. File yang sudah dikenal tetap dikonversi seperti biasa."
+                "• Judul dialog kini terbaca di mode terang, palet warna bulat tampil utuh tidak terpotong, dialog Tulisan dan font rapi satu kolom, dan label jenis kuas tampil utuh."
             ))
             addView(bodyText("⚠️ Selalu backup file RPF", bold = true))
             addView(bodyText(
@@ -3564,7 +6647,7 @@ class MainActivity : ComponentActivity() {
         }
         val scroll = ScrollView(this).apply { addView(content) }
         darkAlertBuilder()
-            .setTitle("✨ Apa yang baru di v0.9.9")
+            .setTitle("✨ Apa yang baru di v1.0.19")
             .setView(scroll)
             .setPositiveButton("TUTUP", null)
             .create().showDark()
@@ -3845,6 +6928,40 @@ class MainActivity : ComponentActivity() {
                 canvas.drawPath(a1, paint)
                 canvas.drawPath(a2, paint)
             }
+            3 -> {
+                // Radio: titik pemancar + gelombang.
+                paint.color = Color.WHITE
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(96f, 118f, 13f, paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 11f
+                paint.color = Color.rgb(251, 191, 36)
+                canvas.drawArc(
+                    RectF(58f, 80f, 134f, 156f), -150f, 120f,
+                    false, paint
+                )
+                canvas.drawArc(
+                    RectF(34f, 56f, 158f, 180f), -150f, 120f,
+                    false, paint
+                )
+                paint.color = Color.WHITE
+                paint.strokeWidth = 10f
+                canvas.drawLine(96f, 131f, 96f, 168f, paint)
+                canvas.drawLine(66f, 168f, 126f, 168f, paint)
+            }
+            4 -> {
+                // FiveM: huruf F besar dengan panah konversi.
+                paint.color = Color.WHITE
+                paint.strokeWidth = 14f
+                canvas.drawLine(62f, 158f, 62f, 38f, paint)
+                canvas.drawLine(62f, 38f, 138f, 38f, paint)
+                canvas.drawLine(62f, 96f, 122f, 96f, paint)
+                paint.color = Color.rgb(251, 191, 36)
+                paint.strokeWidth = 10f
+                canvas.drawLine(104f, 142f, 156f, 142f, paint)
+                canvas.drawLine(138f, 124f, 156f, 142f, paint)
+                canvas.drawLine(138f, 160f, 156f, 142f, paint)
+            }
             else -> {
                 paint.color = Color.WHITE
                 paint.strokeWidth = 10f
@@ -3869,67 +6986,85 @@ class MainActivity : ComponentActivity() {
         return bitmap
     }
 
-    /** Kartu kaca teal tembus pandang seperti contoh UI 1;
+    /** Ikon menu utama 3D satu paket tema (v1.0.10). */
+    private fun menuIconRes(mode: Int): Int = if (Theme.light) {
+        when (mode) {
+            0 -> R.drawable.menu_rpf_light
+            1 -> R.drawable.menu_dlc_light
+            3 -> R.drawable.menu_radio_light
+            4 -> R.drawable.menu_fivem_light
+            else -> R.drawable.menu_editor3d_light
+        }
+    } else {
+        when (mode) {
+            0 -> R.drawable.menu_rpf_dark
+            1 -> R.drawable.menu_dlc_dark
+            3 -> R.drawable.menu_radio_dark
+            4 -> R.drawable.menu_fivem_dark
+            else -> R.drawable.menu_editor3d_dark
+        }
+    }
+
+    /** Kartu kaca mengikuti paket tema;
      *  tema terang memakai kaca putih. */
     private fun glassBg(selected: Boolean, radiusDp: Int): GradientDrawable {
+        // v1.0.10 satu paket: malam kartu carbon berbingkai
+        // emas, terang kartu putih krem berbingkai krem.
         return if (Theme.light) {
             gradientBg(
                 if (selected) intArrayOf(
-                    Color.argb(245, 224, 242, 247),
-                    Color.argb(235, 204, 231, 240)
+                    Color.argb(250, 255, 248, 238),
+                    Color.argb(245, 255, 240, 220)
                 ) else intArrayOf(
-                    Color.argb(238, 255, 255, 255),
-                    Color.argb(228, 240, 248, 250)
+                    Color.argb(248, 255, 252, 246),
+                    Color.argb(240, 253, 246, 236)
                 ),
                 radiusDp,
-                if (selected) Theme.accent
-                else Color.rgb(190, 215, 222)
+                if (selected) Theme.accentVariant(0)
+                else Color.rgb(232, 213, 190)
             )
         } else {
             gradientBg(
                 if (selected) intArrayOf(
-                    Color.argb(225, 10, 62, 78),
-                    Color.argb(205, 6, 42, 56)
+                    Color.argb(242, 36, 30, 20),
+                    Color.argb(235, 24, 22, 19)
                 ) else intArrayOf(
-                    Color.argb(205, 8, 47, 60),
-                    Color.argb(185, 4, 31, 42)
+                    Color.argb(238, 26, 25, 23),
+                    Color.argb(230, 16, 16, 17)
                 ),
                 radiusDp,
-                if (selected) Theme.accentVariant(1)
-                else Color.argb(
-                    130, Color.red(Theme.accent),
-                    Color.green(Theme.accent), Color.blue(Theme.accent)
-                )
+                if (selected) Theme.accentVariant(0)
+                else Color.argb(170, 150, 122, 70)
             )
         }
     }
 
     /** Tombol utama gradien aksen ke cyan seperti contoh. */
     private fun primaryGradientBg(): GradientDrawable {
-        fun blend(color: Int, other: Int, amount: Float): Int {
-            fun ch(a: Int, b: Int) =
-                (a + (b - a) * amount).toInt().coerceIn(0, 255)
-            return Color.rgb(
-                ch(Color.red(color), Color.red(other)),
-                ch(Color.green(color), Color.green(other)),
-                ch(Color.blue(color), Color.blue(other))
+        // Tombol utama mengikuti paket tema (emas di malam,
+        // teal-oranye di terang); aksen bebas tetap dipakai.
+        return if (Theme.accent == Theme.defaultAccent) {
+            if (Theme.light) gradientBg(
+                intArrayOf(
+                    Color.rgb(0, 160, 168), Color.rgb(0, 128, 140)
+                ), 20
+            ) else gradientBg(
+                intArrayOf(
+                    Color.rgb(232, 196, 92), Color.rgb(184, 142, 32)
+                ), 20
+            )
+        } else {
+            gradientBg(
+                intArrayOf(Theme.accentVariant(1), Theme.accent), 20
             )
         }
-        val cyan = Color.rgb(0, 205, 220)
-        return gradientBg(
-            intArrayOf(
-                blend(Theme.accent, cyan, 0.18f),
-                Theme.accent
-            ), 20
-        )
     }
 
     /** Judul cyan-putih-cyan seperti contoh UI 1. */
     private fun applyTitleColors() {
         if (!::headerTitle.isInitialized) return
         val cyan = Theme.accentVariant(1)
-        val middle = if (Theme.light) Color.rgb(8, 47, 60)
-            else Color.WHITE
+        val middle = Theme.text()
         val text = SpannableString("RPF Editor Pro")
         text.setSpan(
             ForegroundColorSpan(cyan), 0, 3,
@@ -3950,6 +7085,29 @@ class MainActivity : ComponentActivity() {
      *  tema / warna aksen agar tetap seperti contoh. */
     private fun refreshMainChrome() {
         applyTitleColors()
+        // Ikon menu 3D berganti mengikuti mode tema.
+        fun refreshMenuIcon(card: LinearLayout) {
+            val icon = card.getChildAt(0) as? ImageView
+            val mode = icon?.tag as? Int
+            if (icon != null && mode != null) {
+                icon.setImageResource(menuIconRes(mode))
+            }
+        }
+        if (::rpfModeButton.isInitialized) {
+            refreshMenuIcon(rpfModeButton)
+        }
+        if (::convertModeButton.isInitialized) {
+            refreshMenuIcon(convertModeButton)
+        }
+        if (::radioModeButton.isInitialized) {
+            refreshMenuIcon(radioModeButton)
+        }
+        if (::editor3dModeButton.isInitialized) {
+            refreshMenuIcon(editor3dModeButton)
+        }
+        if (::fivemModeButton.isInitialized) {
+            refreshMenuIcon(fivemModeButton)
+        }
         if (::rpfModeButton.isInitialized) {
             rpfModeButton.background = glassBg(mainMode == 0, 22)
             if (::convertModeButton.isInitialized) {
@@ -3960,13 +7118,20 @@ class MainActivity : ComponentActivity() {
                 editor3dModeButton.background =
                     glassBg(mainMode == 2, 22)
             }
+            if (::radioModeButton.isInitialized) {
+                radioModeButton.background =
+                    glassBg(mainMode == 3, 22)
+            }
+            if (::fivemModeButton.isInitialized) {
+                fivemModeButton.background =
+                    glassBg(mainMode == 4, 22)
+            }
         }
         if (::themeToggleButton.isInitialized) {
             themeToggleButton.background = glassBg(false, 999)
-            themeToggleButton.setTextColor(
-                if (Theme.light) Color.rgb(8, 47, 60) else Color.WHITE
-            )
+            themeToggleButton.setTextColor(Theme.text())
         }
+        refreshLanguageButton()
         if (::searchInput.isInitialized) {
             searchInput.background = glassBg(false, 18)
         }
@@ -3983,7 +7148,7 @@ class MainActivity : ComponentActivity() {
         }
         if (::openButton.isInitialized) {
             openButton.background = primaryGradientBg()
-            openButton.setTextColor(Color.WHITE)
+            openButton.setTextColor(Theme.onAccent())
         }
         if (::optionsButton.isInitialized) {
             optionsButton.background = glassBg(false, 999)
@@ -3998,6 +7163,22 @@ class MainActivity : ComponentActivity() {
         if (::addButton.isInitialized) {
             addButton.background = glassBg(false, 20)
             addButton.setTextColor(Theme.accentVariant(1))
+        }
+        // Tombol ← Menu dan judul bagian mengikuti tema
+        // (sebelumnya tetap hitam di mode terang).
+        if (::sectionHeader.isInitialized) {
+            (sectionHeader.getChildAt(0) as? TextView)?.apply {
+                background = glassBg(false, 999)
+                setTextColor(Theme.text())
+            }
+            if (::sectionTitle.isInitialized) {
+                sectionTitle.setTextColor(Theme.text())
+            }
+            if (::sectionSubtitle.isInitialized) {
+                sectionSubtitle.setTextColor(
+                    Theme.c(154, 163, 178)
+                )
+            }
         }
     }
 
@@ -4034,42 +7215,130 @@ class MainActivity : ComponentActivity() {
         setOnClickListener { action() }
     }
 
+    /** Perbarui ikon globe + kode bahasa di header. */
+    private fun refreshLanguageButton() {
+        if (!::languagePill.isInitialized) return
+        languagePill.background = glassBg(false, 16)
+        languageCodeText.text = Lang.code
+        languageCodeText.setTextColor(Theme.text())
+        languageGlobe.badgeText = Lang.code
+        if (Theme.light) {
+            languageGlobe.iconColor = Color.rgb(0, 140, 150)
+            languageGlobe.badgeBg = Color.rgb(0, 140, 150)
+            languageGlobe.badgeFg = Color.WHITE
+        } else {
+            languageGlobe.iconColor = Color.rgb(232, 196, 92)
+            languageGlobe.badgeBg = Color.rgb(232, 196, 92)
+            languageGlobe.badgeFg = Color.rgb(24, 22, 19)
+        }
+    }
+
     private fun refreshLangChips() {
-        if (!::langIdChip.isInitialized || !::langEnChip.isInitialized) return
-        langIdChip.background = roundedBg(
-            if (!Lang.en) Theme.c(124, 58, 237) else Theme.c(35, 39, 51), 999
-        )
-        langIdChip.setTextColor(
-            if (!Lang.en) Theme.onAccent() else Theme.c(203, 213, 225)
-        )
-        langEnChip.background = roundedBg(
-            if (Lang.en) Theme.c(124, 58, 237) else Theme.c(35, 39, 51), 999
-        )
-        langEnChip.setTextColor(
-            if (Lang.en) Theme.onAccent() else Theme.c(203, 213, 225)
-        )
+        for ((code, chip) in langChips) {
+            val selected = Lang.lang == code
+            chip.background = roundedBg(
+                if (selected) Theme.c(124, 58, 237)
+                else Theme.c(35, 39, 51), 999
+            )
+            chip.setTextColor(
+                if (selected) Theme.onAccent()
+                else Theme.c(203, 213, 225)
+            )
+        }
+        refreshLanguageButton()
+    }
+
+    /** Pilihan bahasa dari ikon globe di header. */
+    private fun showLanguageDialog() {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        lateinit var dialog: AlertDialog
+        Lang.codes.forEachIndexed { index, code ->
+            val selected = Lang.lang == code
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = if (selected) {
+                    primaryGradientBg()
+                } else {
+                    glassBg(false, 16)
+                }
+                isClickable = true
+                isFocusable = true
+                contentDescription = Lang.names[index]
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                addView(GlobeIconView(this@MainActivity).apply {
+                    badgeText = code.uppercase()
+                    if (Theme.light) {
+                        iconColor = Color.rgb(0, 140, 150)
+                        badgeBg = Color.rgb(0, 140, 150)
+                        badgeFg = Color.WHITE
+                    } else {
+                        iconColor = Color.rgb(232, 196, 92)
+                        badgeBg = Color.rgb(232, 196, 92)
+                        badgeFg = Color.rgb(24, 22, 19)
+                    }
+                }, LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                    marginEnd = dp(10)
+                })
+                // Nama bahasa tampil apa adanya, tidak
+                // diterjemahkan lagi.
+                addView(TextView(this@MainActivity).apply {
+                    text = (if (selected) "✓ " else "") +
+                        Lang.names[index]
+                    textSize = 16f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(
+                        if (selected) Theme.onAccent()
+                        else Theme.text()
+                    )
+                })
+                setOnClickListener {
+                    dialog.dismiss()
+                    setLanguage(code)
+                }
+            }
+            container.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
+        }
+        dialog = darkAlertBuilder()
+            .setTitle("Bahasa / Language")
+            .setView(ScrollView(this).apply { addView(container) })
+            .setNegativeButton("BATAL", null)
+            .create().showDark()
     }
 
     /** Ganti bahasa UI langsung tanpa restart; pilihan tersimpan. */
-    private fun setLanguage(english: Boolean) {
-        if (Lang.en == english) return
-        Lang.en = english
+    private fun setLanguage(code: String) {
+        if (Lang.lang == code || code !in Lang.codes) return
+        Lang.lang = code
         getSharedPreferences("rpf_editor", MODE_PRIVATE).edit()
-            .putBoolean("lang_en", english).apply()
+            .putString("lang_code", code)
+            .putBoolean("lang_en", code == "en").apply()
         refreshLangChips()
         Lang.refreshAll()
         refreshFilterButton()
-        // Render ulang daftar/aksi agar contentDescription kartu ikut ganti.
+        // Render ulang daftar/aksi agar isi kartu ikut ganti.
         if (::entriesContainer.isInitialized) renderEntries()
         if (::actionContainer.isInitialized) renderActions()
         if (::ytdContainer.isInitialized &&
             ytdContainer.visibility == View.VISIBLE
         ) renderYtdTextures()
-        // Toast dalam bahasa tujuan, tanpa diterjemahkan ulang dan
-        // tanpa antre di belakang toast bahasa sebelumnya.
+        if (mainMode == 2) refreshEditor3dList()
+        // Toast dalam bahasa tujuan.
         showToastRaw(
-            if (english) "Language changed to English."
-            else "Bahasa diganti ke Indonesia."
+            when (code) {
+                "en" -> "Language changed to English."
+                "es" -> "Idioma cambiado a español."
+                "pt" -> "Idioma alterado para português."
+                "ru" -> "Язык изменён на русский."
+                "ar" -> "تم تغيير اللغة إلى العربية."
+                else -> "Bahasa diganti ke Indonesia."
+            }
         )
     }
 
@@ -4086,7 +7355,8 @@ class MainActivity : ComponentActivity() {
         window?.setBackgroundDrawable(
             roundedBg(Theme.c(26, 30, 40), 20, Theme.c(38, 44, 58))
         )
-        findViewById<TextView>(android.R.id.title)?.setTextColor(Theme.text())
+        findViewById<TextView>(android.R.id.title)
+            ?.setTextColor(Theme.c(242, 243, 247))
         findViewById<TextView>(android.R.id.message)
             ?.setTextColor(Theme.c(203, 213, 225))
         for (which in intArrayOf(
@@ -4097,6 +7367,21 @@ class MainActivity : ComponentActivity() {
             getButton(which)?.setTextColor(Theme.c(167, 139, 250))
         }
         return this
+    }
+
+    /** Baris yang harus ditambahkan ke dlclist.xml. */
+    private fun dlclistLine(name: String): String =
+        "<Item>dlcpacks:/$name/</Item>"
+
+    private fun copyDlclistLine(name: String) {
+        val line = dlclistLine(name)
+        val clipboard = getSystemService(
+            Context.CLIPBOARD_SERVICE
+        ) as ClipboardManager
+        clipboard.setPrimaryClip(
+            ClipData.newPlainText("dlclist.xml", line)
+        )
+        toast("Baris dlclist.xml tersalin: $line")
     }
 
     private fun makeButton(label: String, accent: Boolean = true, action: () -> Unit) = TrTextView(this).apply {
@@ -4288,6 +7573,35 @@ class MainActivity : ComponentActivity() {
         // Aksi sekunder sebagai chip; hanya yang relevan yang tampil.
         // v0.8.7 permintaan Yudha: empat tombol aksi dipisahkan
         // menjadi satu menu agar tidak makan tempat daftar file.
+        if (batchExtractMode) {
+            addAction(
+                "⇩ Ekstrak terpilih (${batchExtractSelected.size})",
+                accent = true
+            ) {
+                if (batchExtractSelected.isEmpty()) {
+                    toast("Ketuk file atau folder dulu untuk memilih.")
+                } else {
+                    chooseBatchExtractTree.launch(null)
+                }
+            }
+            addAction("Pilih semua di folder ini") {
+                archive?.let { parsed ->
+                    currentFolderRows(parsed).forEach { row ->
+                        batchExtractSelected.add(
+                            row.entry?.displayPath
+                                ?: row.stagedPath!!)
+                    }
+                }
+                renderEntries()
+                renderActions()
+            }
+            addAction("Batal pilih banyak") {
+                batchExtractMode = false
+                batchExtractSelected.clear()
+                renderEntries()
+                renderActions()
+            }
+        }
         addAction("☰ Menu aksi file", accent = true) { showFileActionsMenu() }
         if (archiveStack.isNotEmpty()) {
             addAction("← Arsip induk") { navigateToParent() }
@@ -4304,21 +7618,968 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // ---------- v0.9.26: RIWAYAT, EKSTRAK BANYAK,
+    // CARI SEMUA RPF, FAVORIT, FOTO PREVIEW ----------
+
+    private fun loadRecentRpf(): List<RecentRpf> {
+        val raw = getSharedPreferences("rpf_editor", MODE_PRIVATE)
+            .getString("recent_rpf", "") ?: ""
+        return raw.lineSequence().mapNotNull { line ->
+            val parts = line.split('\t')
+            if (parts.size < 3) null else RecentRpf(
+                Uri.decode(parts[0]), parts[1],
+                parts[2].toLongOrNull() ?: 0L
+            )
+        }.toList()
+    }
+
+    private fun recordRecentRpf(uri: Uri, name: String) {
+        try {
+            val uriString = uri.toString()
+            val list = (listOf(
+                RecentRpf(uriString, name, System.currentTimeMillis())
+            ) + loadRecentRpf().filter {
+                it.uriString != uriString
+            }).take(12)
+            val raw = list.joinToString("\n") {
+                Uri.encode(it.uriString) + "\t" +
+                    it.name.replace('\t', ' ')
+                        .replace('\n', ' ') + "\t" + it.time
+            }
+            getSharedPreferences("rpf_editor", MODE_PRIVATE)
+                .edit().putString("recent_rpf", raw).apply()
+        } catch (_: Throwable) { }
+    }
+
+    private fun openTopUri(uri: Uri) {
+        if (blockedByAutoRebuild()) return
+        setMainMode(0)
+        selectedUri = uri
+        autoConsentGiven = false
+        currentArchiveFile?.delete()
+        archiveStack.forEach { level ->
+            level.sourceFile?.delete()
+            (level.stagedReplacements.values +
+                level.stagedAdditions.values)
+                .forEach { it.delete() }
+        }
+        (stagedReplacements.values + stagedAdditions.values)
+            .forEach { it.delete() }
+        currentArchiveFile = null
+        currentParentEntryPath = null
+        archiveStack.clear()
+        currentFolderPath = ""
+        selectedEntry = null
+        stagedReplacements.clear()
+        stagedAdditions.clear()
+        stagedDeletions.clear()
+        stagedNewFolders.clear()
+        stagedRenames.clear()
+        batchExtractMode = false
+        batchExtractSelected.clear()
+        inspect(uri)
+    }
+
+    private fun showRecentDialog() {
+        val recent = loadRecentRpf()
+        if (recent.isEmpty()) {
+            toast("Belum ada riwayat file. Buka RPF dulu, " +
+                "nanti file-nya tercatat di sini.")
+            return
+        }
+        val fmt = SimpleDateFormat("dd MMM HH:mm", Locale("id"))
+        val labels = recent.map {
+            it.name + "\n" + fmt.format(Date(it.time))
+        }.toTypedArray()
+        darkAlertBuilder()
+            .setTitle("🕘 Riwayat file terakhir")
+            .setItems(labels) { _, which ->
+                val item = recent[which]
+                if (hasStagedChanges()) {
+                    toast("Simpan dulu perubahan di arsip ini " +
+                        "sebelum membuka file lain.")
+                } else {
+                    openTopUri(Uri.parse(item.uriString))
+                }
+            }
+            .setNeutralButton("HAPUS RIWAYAT") { _, _ ->
+                getSharedPreferences("rpf_editor", MODE_PRIVATE)
+                    .edit().remove("recent_rpf").apply()
+                toast("Riwayat file dihapus.")
+                renderEntries()
+                renderHomeRecent()
+            }
+            .setNegativeButton("BATAL", null)
+            .create().showDark()
+    }
+
+    private fun renderHomeRecent() {
+        if (!::homeRecentContainer.isInitialized) return
+        homeRecentContainer.removeAllViews()
+        renderRecentSection(
+            homeRecentContainer, includeSearch = false
+        )
+    }
+
+    private fun renderRecentSection(
+        target: LinearLayout = entriesContainer,
+        includeSearch: Boolean = true
+    ) {
+        val recent = loadRecentRpf()
+        if (includeSearch) target.addView(makeButton(
+            "🔍 Cari di semua RPF", accent = false
+        ) { showGlobalSearchDialog() }.apply {
+            textSize = 14f; minimumHeight = dp(48)
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
+        ).apply { topMargin = dp(10) })
+        if (recent.isEmpty()) return
+        // v1.0.9: menu Hapus riwayat di samping tulisan
+        // Riwayat file terakhir (permintaan Yudha).
+        val recentHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(6))
+        }
+        recentHeader.addView(TrTextView(this).apply {
+            text = "🕘 Riwayat file terakhir"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+            maxLines = 1; ellipsize = null
+            setPadding(dp(2), 0, dp(2), 0)
+        }, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        recentHeader.addView(makeButton(
+            "🗑 Hapus riwayat", accent = false
+        ) {
+            darkAlertBuilder()
+                .setTitle("Hapus riwayat?")
+                .setMessage(
+                    "Semua riwayat file terakhir dihapus. " +
+                        "File RPF-nya sendiri tidak dihapus."
+                )
+                .setPositiveButton("HAPUS RIWAYAT") { _, _ ->
+                    getSharedPreferences(
+                        "rpf_editor", MODE_PRIVATE
+                    ).edit().remove("recent_rpf").apply()
+                    toast("Riwayat file dihapus.")
+                    renderEntries()
+                    renderHomeRecent()
+                }
+                .setNegativeButton("BATAL", null)
+                .create().showDark()
+        }.apply {
+            textSize = 11.5f; maxLines = 1; ellipsize = null
+            minimumHeight = dp(38)
+            setPadding(dp(10), dp(2), dp(10), dp(2))
+            background = glassBg(false, 999)
+            setTextColor(Color.rgb(255, 110, 110))
+            contentDescription = "Hapus riwayat file terakhir"
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)
+        ))
+        target.addView(recentHeader)
+        val fmt = SimpleDateFormat("dd MMM HH:mm", Locale("id"))
+        recent.take(8).forEach { item ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = glassBg(false, 16)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                minimumHeight = dp(56)
+                isClickable = true
+                isFocusable = true
+                contentDescription =
+                    "Buka lagi " + item.name
+                setOnClickListener {
+                    openTopUri(Uri.parse(item.uriString))
+                }
+            }
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            texts.addView(TrTextView(this).apply {
+                text = item.name
+                textSize = 14.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Theme.text())
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            texts.addView(TrTextView(this).apply {
+                text = "Terakhir dibuka " +
+                    fmt.format(Date(item.time)) +
+                    " · ketuk untuk membuka lagi"
+                textSize = 11.5f
+                setTextColor(Theme.c(139, 148, 167))
+            })
+            card.addView(texts, LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ))
+            card.addView(TextView(this).apply {
+                text = "›"; textSize = 20f
+                setTextColor(Theme.c(100, 116, 139))
+                gravity = Gravity.CENTER
+                contentDescription = "Buka lagi"
+            })
+            target.addView(card,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(7) })
+        }
+    }
+
+    private fun startBatchExtractMode() {
+        if (archive == null) {
+            toast("Buka arsip terlebih dahulu.")
+            return
+        }
+        batchExtractMode = true
+        batchExtractSelected.clear()
+        toast("Ketuk file atau folder untuk memilih, " +
+            "lalu tekan Ekstrak terpilih.")
+        renderEntries()
+        renderActions()
+    }
+
+    private fun toggleBatchExtract(path: String) {
+        if (!batchExtractSelected.remove(path)) {
+            batchExtractSelected.add(path)
+        }
+        renderEntries()
+        renderActions()
+    }
+
+    private fun extractBatchToTree(treeUri: Uri) {
+        val parsed = archive ?: return
+        val selected = batchExtractSelected.toList()
+        if (selected.isEmpty()) {
+            toast("Belum ada file dipilih.")
+            return
+        }
+        val folderSnap = currentFolderPath
+        val nestedSnap = currentArchiveFile
+        val topUriSnap = selectedUri
+        val stagedSnap = LinkedHashMap(stagedAdditions)
+        // Kembangkan pilihan: folder = semua file di dalamnya.
+        val entryPaths = linkedSetOf<String>()
+        val stagedPaths = linkedSetOf<String>()
+        for (path in selected) {
+            val entry = parsed.entries.firstOrNull {
+                it.displayPath == path
+            }
+            when {
+                entry != null &&
+                    entry.kind == RpfEntryKind.DIRECTORY -> {
+                    parsed.entries.filter {
+                        it.kind != RpfEntryKind.DIRECTORY &&
+                            it.displayPath.startsWith(path + "/")
+                    }.forEach { entryPaths.add(it.displayPath) }
+                    stagedSnap.keys.filter {
+                        it.startsWith(path + "/")
+                    }.forEach { stagedPaths.add(it) }
+                }
+                entry != null -> entryPaths.add(path)
+                stagedSnap.containsKey(path) ->
+                    stagedPaths.add(path)
+                else -> stagedSnap.keys.filter {
+                    it.startsWith(path + "/")
+                }.forEach { stagedPaths.add(it) }
+            }
+        }
+        val entries = entryPaths.mapNotNull { path ->
+            parsed.entries.firstOrNull {
+                it.displayPath == path
+            }
+        }
+        val total = entries.size + stagedPaths.size
+        if (total == 0) {
+            toast("Pilihan itu tidak berisi file.")
+            return
+        }
+        showPrepareProgress(
+            "Mengekstrak banyak file…", 0, total)
+        worker.execute {
+            var done = 0
+            val skipped = mutableListOf<String>()
+            try {
+                val rootDocId =
+                    DocumentsContract.getTreeDocumentId(treeUri)
+                val folderCache = mutableMapOf(
+                    "" to rootDocId)
+                fun findChild(
+                    parentDocId: String, childName: String
+                ): Pair<String, String>? {
+                    val childrenUri = DocumentsContract
+                        .buildChildDocumentsUriUsingTree(
+                            treeUri, parentDocId)
+                    contentResolver.query(
+                        childrenUri,
+                        arrayOf(
+                            DocumentsContract.Document
+                                .COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document
+                                .COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document
+                                .COLUMN_MIME_TYPE
+                        ), null, null, null
+                    )?.use { cursor ->
+                        while (cursor.moveToNext()) {
+                            if ((cursor.getString(1) ?: "")
+                                    .equals(
+                                        childName,
+                                        ignoreCase = true)
+                            ) {
+                                return (cursor.getString(0)
+                                    ?: "") to
+                                    (cursor.getString(2) ?: "")
+                            }
+                        }
+                    }
+                    return null
+                }
+                fun ensureFolder(relDir: String): String {
+                    folderCache[relDir]?.let { return it }
+                    val parentRel =
+                        relDir.substringBeforeLast('/', "")
+                    val parentId = ensureFolder(parentRel)
+                    val name = relDir.substringAfterLast('/')
+                    val existing = findChild(parentId, name)
+                    val id = if (existing != null &&
+                        existing.second == DocumentsContract
+                            .Document.MIME_TYPE_DIR
+                    ) {
+                        existing.first
+                    } else {
+                        val created = DocumentsContract
+                            .createDocument(
+                                contentResolver,
+                                DocumentsContract
+                                    .buildDocumentUriUsingTree(
+                                        treeUri, parentId),
+                                DocumentsContract.Document
+                                    .MIME_TYPE_DIR, name
+                            ) ?: throw IllegalStateException(
+                                "Folder $name tidak dapat dibuat.")
+                        DocumentsContract.getDocumentId(created)
+                    }
+                    folderCache[relDir] = id
+                    return id
+                }
+                fun destUriFor(relPath: String): Uri {
+                    val dir = relPath
+                        .substringBeforeLast('/', "")
+                    val name = relPath.substringAfterLast('/')
+                    val parentId = ensureFolder(dir)
+                    val existing = findChild(parentId, name)
+                    if (existing != null &&
+                        existing.second != DocumentsContract
+                            .Document.MIME_TYPE_DIR
+                    ) {
+                        return DocumentsContract
+                            .buildDocumentUriUsingTree(
+                                treeUri, existing.first)
+                    }
+                    return DocumentsContract.createDocument(
+                        contentResolver,
+                        DocumentsContract
+                            .buildDocumentUriUsingTree(
+                                treeUri, parentId),
+                        "application/octet-stream", name
+                    ) ?: throw IllegalStateException(
+                        "File $name tidak dapat dibuat.")
+                }
+                fun relPath(path: String): String =
+                    if (folderSnap.isNotEmpty() &&
+                        path.startsWith(folderSnap + "/")
+                    ) path.removePrefix(folderSnap + "/")
+                    else path
+                var index = 0
+                val srcPfd = nestedSnap?.let {
+                    ParcelFileDescriptor.open(
+                        it, ParcelFileDescriptor.MODE_READ_ONLY)
+                } ?: topUriSnap?.let {
+                    contentResolver.openFileDescriptor(it, "r")
+                }
+                try {
+                    for (entry in entries) {
+                        index++
+                        showPrepareProgress(
+                            "Mengekstrak banyak file…",
+                            index, total, entry.name)
+                        if (entry.encrypted &&
+                            entry.kind == RpfEntryKind.RESOURCE
+                        ) {
+                            skipped.add(entry.displayPath +
+                                " (resource terenkripsi)")
+                            continue
+                        }
+                        try {
+                            if (srcPfd == null) throw
+                                IllegalStateException(
+                                    "Sumber arsip tidak tersedia.")
+                            val dest = destUriFor(
+                                relPath(entry.displayPath))
+                            val out = contentResolver
+                                .openOutputStream(dest, "wt")
+                                ?: throw IllegalStateException(
+                                    "File tujuan tidak dapat " +
+                                        "dibuat.")
+                            out.use {
+                                Rpf7Archive.extractEntry(
+                                    srcPfd, entry, it,
+                                    nestedSnap?.length() ?: -1L)
+                            }
+                            done++
+                        } catch (e: Throwable) {
+                            skipped.add(entry.displayPath +
+                                " (" + (e.message
+                                    ?: e.javaClass.simpleName) +
+                                ")")
+                        }
+                    }
+                } finally {
+                    try { srcPfd?.close() }
+                    catch (_: Throwable) { }
+                }
+                for (path in stagedPaths) {
+                    index++
+                    val name = path.substringAfterLast('/')
+                    showPrepareProgress(
+                        "Mengekstrak banyak file…",
+                        index, total, name)
+                    try {
+                        val file = stagedSnap[path]
+                            ?: throw IllegalStateException(
+                                "File baru tidak ditemukan.")
+                        val dest = destUriFor(relPath(path))
+                        val out = contentResolver
+                            .openOutputStream(dest, "wt")
+                            ?: throw IllegalStateException(
+                                "File tujuan tidak dapat dibuat.")
+                        out.use { output ->
+                            file.inputStream()
+                                .buffered(1024 * 1024).use {
+                                    it.copyTo(output, 1024 * 1024)
+                                }
+                        }
+                        done++
+                    } catch (e: Throwable) {
+                        skipped.add(path + " (" +
+                            (e.message
+                                ?: e.javaClass.simpleName) + ")")
+                    }
+                }
+                runOnUiThread {
+                    hideProgress()
+                    batchExtractMode = false
+                    batchExtractSelected.clear()
+                    renderEntries()
+                    renderActions()
+                    val msg = buildString {
+                        append("$done dari $total file " +
+                            "terekstrak ke folder yang " +
+                            "kamu pilih, struktur folder " +
+                            "dipertahankan.")
+                        if (skipped.isNotEmpty()) {
+                            append("\n\nDilewati " +
+                                "${skipped.size} file:\n")
+                            append(skipped.take(20)
+                                .joinToString("\n") { "• $it" })
+                            if (skipped.size > 20) {
+                                append("\n• …dan " +
+                                    "${skipped.size - 20} lagi")
+                            }
+                        }
+                    }
+                    darkAlertBuilder()
+                        .setTitle("⇩ Ekstrak banyak file selesai")
+                        .setMessage(msg)
+                        .setPositiveButton("TUTUP", null)
+                        .create().showDark()
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    toast(describeError(
+                        "Ekstrak banyak file gagal", e))
+                }
+            }
+        }
+    }
+
+    private fun showGlobalSearchDialog() {
+        val input = TrEditText(this).apply {
+            hint = "Nama file, mis. player_one atau lowr_023"
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            textSize = 15f
+            setTextColor(Theme.text())
+            setHintTextColor(Theme.c(139, 148, 167))
+            background = roundedBg(
+                Theme.c(17, 19, 24), 12, Theme.c(38, 44, 58))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            minHeight = dp(50)
+            contentDescription = "Nama file yang dicari"
+        }
+        val recentCount = loadRecentRpf().size
+        darkAlertBuilder()
+            .setTitle("🔍 Cari di semua RPF")
+            .setMessage(
+                "Mencari di RPF yang sedang dibuka, semua " +
+                    ".rpf di dalamnya, dan $recentCount file " +
+                    "di riwayat terakhir. Hasilnya menunjukkan " +
+                    "file itu ada di RPF mana; ketuk hasil " +
+                    "untuk membuka lokasinya.")
+            .setView(input)
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("CARI") { _, _ ->
+                val q = input.text.toString().trim()
+                if (q.isEmpty()) {
+                    toast("Ketik nama file dulu.")
+                } else {
+                    runGlobalSearch(q)
+                }
+            }
+            .create().showDark()
+    }
+
+    private fun runGlobalSearch(query: String) {
+        val q = query.lowercase(Locale.US)
+        val sources = linkedMapOf<String, String>()
+        selectedUri?.let { uri ->
+            val name = loadRecentRpf().firstOrNull {
+                it.uriString == uri.toString()
+            }?.name ?: queryName(uri)
+            sources[uri.toString()] = name
+        }
+        loadRecentRpf().forEach {
+            if (!sources.containsKey(it.uriString)) {
+                sources[it.uriString] = it.name
+            }
+        }
+        if (sources.isEmpty()) {
+            toast("Belum ada RPF dibuka atau di riwayat. " +
+                "Buka RPF dulu.")
+            return
+        }
+        showPrepareProgress(
+            "Mencari \"$query\" di semua RPF…",
+            0, sources.size)
+        worker.execute {
+            val hits = mutableListOf<GlobalHit>()
+            var archivesScanned = 0
+            var nestedScanned = 0
+            var skipped = 0
+            fun scanArch(
+                arch: Rpf7Archive, parentFile: File?,
+                archiveName: String, uriString: String,
+                chain: List<String>, depth: Int
+            ) {
+                for (e in arch.entries) {
+                    if (hits.size >= 300) return
+                    if (e.index == 0) continue
+                    if (e.name.lowercase(Locale.US)
+                            .contains(q) ||
+                        e.displayPath.lowercase(Locale.US)
+                            .contains(q)
+                    ) {
+                        hits.add(GlobalHit(
+                            archiveName, uriString, chain,
+                            e.displayPath, e.name))
+                    }
+                }
+                if (depth >= 6) return
+                for (e in arch.entries) {
+                    if (hits.size >= 300 ||
+                        nestedScanned >= 300) return
+                    if (e.kind == RpfEntryKind.DIRECTORY ||
+                        !e.name.lowercase(Locale.US)
+                            .endsWith(".rpf")) continue
+                    nestedScanned++
+                    var temp: File? = null
+                    try {
+                        temp = File(cacheDir,
+                            "global_search_" +
+                                System.nanoTime() + ".rpf")
+                        val src = parentFile?.let {
+                            ParcelFileDescriptor.open(it,
+                                ParcelFileDescriptor
+                                    .MODE_READ_ONLY)
+                        } ?: contentResolver
+                            .openFileDescriptor(
+                                Uri.parse(uriString), "r")
+                            ?: throw IllegalStateException(
+                                "Sumber tidak tersedia.")
+                        src.use { pfd ->
+                            temp.outputStream()
+                                .buffered(1024 * 1024).use { out ->
+                                    Rpf7Archive.extractEntry(
+                                        pfd, e, out,
+                                        parentFile?.length()
+                                            ?: -1L)
+                                }
+                        }
+                        val child = ParcelFileDescriptor.open(
+                            temp,
+                            ParcelFileDescriptor.MODE_READ_ONLY
+                        ).use { pfd ->
+                            Rpf7Archive.parse(
+                                pfd, temp.length())
+                        }
+                        scanArch(child, temp, archiveName,
+                            uriString,
+                            chain + e.displayPath, depth + 1)
+                    } catch (_: Throwable) {
+                        skipped++
+                    } finally {
+                        temp?.delete()
+                    }
+                }
+            }
+            var index = 0
+            for ((uriString, name) in sources) {
+                index++
+                showPrepareProgress(
+                    "Mencari \"$query\" di semua RPF…",
+                    index, sources.size, name)
+                try {
+                    val uri = Uri.parse(uriString)
+                    val pfd = contentResolver
+                        .openFileDescriptor(uri, "r")
+                        ?: throw IllegalStateException(
+                            "File tidak dapat dibuka.")
+                    val length = try {
+                        Os.fstat(pfd.fileDescriptor).st_size
+                    } catch (_: Throwable) { -1L }
+                    val parsed = pfd.use {
+                        Rpf7Archive.parse(
+                            it,
+                            if (length > 0) length
+                            else querySize(uri))
+                    }
+                    archivesScanned++
+                    scanArch(parsed, null, name, uriString,
+                        emptyList(), 0)
+                } catch (_: Throwable) {
+                    skipped++
+                }
+                if (hits.size >= 300) break
+            }
+            runOnUiThread {
+                hideProgress()
+                showGlobalResults(
+                    query, hits, archivesScanned,
+                    nestedScanned, skipped)
+            }
+        }
+    }
+
+    private fun showGlobalResults(
+        query: String, hits: List<GlobalHit>,
+        archivesScanned: Int, nestedScanned: Int,
+        skipped: Int
+    ) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        container.addView(TrTextView(this).apply {
+            text = "${hits.size} hasil untuk \"$query\" · " +
+                "$archivesScanned RPF dan $nestedScanned " +
+                "arsip di dalamnya dipindai" +
+                (if (skipped > 0) " · $skipped dilewati " +
+                    "(terenkripsi/rusak/tidak terbaca)"
+                else "") +
+                (if (hits.size >= 300) " · hasil dibatasi 300"
+                else "")
+            textSize = 13f
+            setTextColor(Theme.c(203, 213, 225))
+            setPadding(0, 0, 0, dp(8))
+        })
+        lateinit var dialog: AlertDialog
+        if (hits.isEmpty()) {
+            container.addView(TrTextView(this).apply {
+                text = "Tidak ketemu. Coba kata yang lebih " +
+                    "pendek, atau buka RPF lain dulu supaya " +
+                    "masuk riwayat dan ikut dicari."
+                textSize = 14f
+                setTextColor(Theme.c(203, 213, 225))
+            })
+        }
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        hits.forEach { hit ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = roundedBg(
+                    Theme.c(35, 39, 51), 12)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Buka " + hit.entryName +
+                    " di " + hit.archiveName
+                setOnClickListener {
+                    dialog.dismiss()
+                    openGlobalHit(hit)
+                }
+            }
+            row.addView(TrTextView(this).apply {
+                text = hit.entryName
+                textSize = 14.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Theme.text())
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            row.addView(TrTextView(this).apply {
+                text = hit.archiveName +
+                    (if (hit.chain.isNotEmpty()) " > " +
+                        hit.chain.joinToString(" > ")
+                    else "") + " › " + hit.entryPath
+                textSize = 11.5f
+                setTextColor(Theme.c(160, 170, 190))
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.MIDDLE
+            })
+            list.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) })
+        }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = true
+            addView(list)
+        }
+        container.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            minOf(dp(480),
+                (resources.displayMetrics.heightPixels *
+                    0.6f).toInt())
+        ))
+        dialog = darkAlertBuilder()
+            .setTitle("🔍 Hasil cari di semua RPF")
+            .setView(container)
+            .setNegativeButton("TUTUP", null)
+            .create()
+        dialog.showDark()
+    }
+
+    private fun openGlobalHit(hit: GlobalHit) {
+        if (blockedByAutoRebuild()) return
+        if (hasStagedChanges()) {
+            toast("Simpan dulu perubahan di arsip ini " +
+                "sebelum membuka hasil pencarian.")
+            return
+        }
+        pendingGlobalChain = hit.chain
+        pendingGlobalTarget = hit.entryPath
+        val sameTop = selectedUri?.toString() ==
+            hit.uriString && archiveStack.isEmpty() &&
+            archive != null
+        if (sameTop) {
+            consumePendingGlobal()
+        } else {
+            openTopUri(Uri.parse(hit.uriString))
+        }
+    }
+
+    /** Lanjutkan membuka hasil cari semua RPF. */
+    private fun consumePendingGlobal(): Boolean {
+        val targetPath = pendingGlobalTarget ?: return false
+        val parsed = archive ?: return false
+        if (pendingGlobalChain.isNotEmpty()) {
+            val nextPath = pendingGlobalChain.first()
+            pendingGlobalChain = pendingGlobalChain.drop(1)
+            val next = parsed.entries.firstOrNull {
+                it.displayPath == nextPath
+            }
+            if (next == null) {
+                pendingGlobalTarget = null
+                pendingGlobalChain = emptyList()
+                toast("Arsip hasil pencarian tidak " +
+                    "ditemukan lagi.")
+                return false
+            }
+            openNestedArchive(next)
+            return true
+        }
+        pendingGlobalTarget = null
+        val target = parsed.entries.firstOrNull {
+            it.displayPath == targetPath
+        }
+        if (target == null) {
+            toast("File hasil pencarian tidak ditemukan lagi.")
+            return false
+        }
+        currentFolderPath = if (
+            target.kind == RpfEntryKind.DIRECTORY
+        ) target.displayPath.trim('/')
+        else target.displayPath
+            .substringBeforeLast('/', "")
+        visibleEntryLimit = 200
+        selectedEntry = target
+        clearSearch()
+        info.text = "Ketemu: " + target.displayPath
+        renderEntries()
+        renderActions()
+        refreshStatus()
+        toast("Ketemu: " + target.displayPath)
+        return true
+    }
+
+    private fun favoriteModelKeys(): MutableSet<String> =
+        getSharedPreferences("rpf_editor", MODE_PRIVATE)
+            .getStringSet("favorite_models", emptySet())
+            ?.toMutableSet() ?: mutableSetOf()
+
+    private fun toggleFavoriteModel(key: String) {
+        val set = favoriteModelKeys()
+        val added = if (set.contains(key)) {
+            set.remove(key); false
+        } else {
+            set.add(key); true
+        }
+        getSharedPreferences("rpf_editor", MODE_PRIVATE)
+            .edit().putStringSet("favorite_models", set)
+            .apply()
+        toast(if (added) "Model ditandai favorit."
+        else "Model dihapus dari favorit.")
+        refreshEditor3dList()
+    }
+
+    private fun captureModelPhoto() {
+        if (!::modelGlView.isInitialized ||
+            modelGlView.width <= 0 ||
+            modelGlView.height <= 0
+        ) {
+            toast("Preview 3D belum tampil.")
+            return
+        }
+        val bmp = Bitmap.createBitmap(
+            modelGlView.width, modelGlView.height,
+            Bitmap.Config.ARGB_8888)
+        val base = modelTitle.text.toString()
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .ifBlank { "preview-3d" }
+        val stamp = SimpleDateFormat(
+            "yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val name = base + "-" + stamp + ".png"
+        PixelCopy.request(
+            modelGlView, bmp,
+            { result ->
+                if (result == PixelCopy.SUCCESS) {
+                    saveModelPhotoToGallery(bmp, name)
+                } else {
+                    toast("Foto preview gagal diambil. " +
+                        "Coba lagi sesudah model tampil.")
+                }
+            },
+            Handler(Looper.getMainLooper())
+        )
+    }
+
+    private fun saveModelPhotoToGallery(
+        bmp: Bitmap, name: String
+    ) {
+        if (Build.VERSION.SDK_INT < 29) {
+            pendingModelPhoto = bmp
+            pendingModelPhotoName = name
+            saveModelPhoto.launch(name)
+            return
+        }
+        worker.execute {
+            try {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME,
+                        name)
+                    put(MediaStore.Images.Media.MIME_TYPE,
+                        "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH,
+                        "Pictures/RPF Editor Pro")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(
+                    MediaStore.Images.Media
+                        .EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException(
+                        "Galeri tidak dapat dibuat.")
+                val out = contentResolver
+                    .openOutputStream(uri)
+                    ?: throw IllegalStateException(
+                        "File foto tidak dapat dibuat.")
+                out.use {
+                    bmp.compress(
+                        Bitmap.CompressFormat.PNG, 100, it)
+                }
+                values.clear()
+                values.put(
+                    MediaStore.Images.Media.IS_PENDING, 0)
+                contentResolver.update(uri, values, null, null)
+                runOnUiThread {
+                    darkAlertBuilder()
+                        .setTitle("📷 Foto preview tersimpan")
+                        .setMessage(
+                            "Foto tersimpan di galeri, album " +
+                                "RPF Editor Pro: $name")
+                        .setNegativeButton("TUTUP", null)
+                        .setPositiveButton("BAGIKAN") { _, _ ->
+                            val share = Intent(
+                                Intent.ACTION_SEND).apply {
+                                type = "image/png"
+                                putExtra(
+                                    Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent
+                                    .FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            startActivity(Intent.createChooser(
+                                share, "Bagikan foto preview"))
+                        }
+                        .create().showDark()
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    toast(describeError(
+                        "Simpan foto gagal", e))
+                }
+            }
+        }
+    }
+
     private fun showFileActionsMenu() {
         val labels = arrayOf(
-            Lang.tr("⇄ Replace / tambah banyak file"),
-            Lang.tr("Tambah dengan nama lain"),
-            Lang.tr("▣ Tambah folder dari penyimpanan"),
-            Lang.tr("＋ Buat folder baru")
+            "⇩ Ekstrak banyak file",
+            "🔍 Cari di semua RPF",
+            "🕘 Riwayat file terakhir",
+            "▦ Pasang mod dari zip/rar",
+            "🔎 Periksa mod sebelum dipasang",
+            "⇄ Replace / tambah banyak file",
+            "Tambah dengan nama lain",
+            "▣ Tambah folder dari penyimpanan",
+            "＋ Buat folder baru",
+            "☰ Daftar mod terpasang",
+            "↩ Hapus mod kembali asli"
         )
         darkAlertBuilder()
             .setTitle("Menu aksi file")
             .setItems(labels) { _, which ->
                 when (which) {
-                    0 -> launchBatchFiles()
-                    1 -> launchAddFiles(rename = true)
-                    2 -> launchImportFolder()
-                    3 -> showAddFolderDialog()
+                    0 -> startBatchExtractMode()
+                    1 -> showGlobalSearchDialog()
+                    2 -> showRecentDialog()
+                    3 -> launchInstallModArchive()
+                    4 -> launchModCheck()
+                    5 -> launchBatchFiles()
+                    6 -> launchAddFiles(rename = true)
+                    7 -> launchImportFolder()
+                    8 -> showAddFolderDialog()
+                    9 -> showInstalledModsDialog(restoreMode = false)
+                    10 -> showInstalledModsDialog(restoreMode = true)
                 }
             }
             .setNegativeButton("BATAL", null)
@@ -4328,6 +8589,22 @@ class MainActivity : ComponentActivity() {
     private fun confirmSaveChanges() {
         if (blockedByAutoRebuild()) return
         val parsed = archive ?: return toast("Buka arsip terlebih dahulu.")
+        if (looseMode) {
+            darkAlertBuilder()
+                .setTitle("Simpan ke file asli?")
+                .setMessage(
+                    "Perubahan akan ditulis menimpa file " +
+                        ".ydd/.ytd asli yang dibuka. " +
+                        "Sebaiknya buat salinan cadangan " +
+                        "terlebih dahulu. Lanjutkan?"
+                )
+                .setNegativeButton("BATAL", null)
+                .setPositiveButton("SIMPAN KE FILE ASLI") { _, _ ->
+                    saveLooseChanges()
+                }
+                .create().showDark()
+            return
+        }
         val encryptedNote = if (parsed.entries.any { it.encrypted }) {
             "\n\nArsip ini berisi payload terenkripsi AES/NG. Payload itu " +
                 "dipertahankan apa adanya (tidak didekripsi), hanya file yang " +
@@ -4535,7 +8812,7 @@ class MainActivity : ComponentActivity() {
             val conclusion = when (verdict) {
                 PreviewVerdict.CANNOT_CONVERT ->
                     "Model atau format belum dikenal aplikasi — " +
-                        "dipasang apa adanya, tidak dilewati"
+                        "nanti ditanya Lewati (aman) atau Tetap pasang apa adanya"
                 PreviewVerdict.MUST_CONVERT,
                 PreviewVerdict.MUST_CONVERT_SWITCH_OFF ->
                     if (switchOn) "HARUS dikonversi PC→Android"
@@ -4719,6 +8996,9 @@ class MainActivity : ComponentActivity() {
         optionsDialog?.window?.decorView?.let { recolorTree(it, light) }
         applyBackgroundTheme()
         refreshMainChrome()
+        // Kartu riwayat di tampilan awal digambar ulang
+        // agar mengikuti tema baru, tidak tetap hitam.
+        renderHomeRecent()
         if (::entriesContainer.isInitialized) renderEntries()
         if (::actionContainer.isInitialized) renderActions()
         refreshLangChips()
@@ -4729,7 +9009,7 @@ class MainActivity : ComponentActivity() {
             else
                 "Mode malam aktif, ketuk untuk tema terang"
         }
-        toast(if (light) "Tema terang aktif" else "Tema gelap aktif")
+        toast(if (light) "Tema Terang Krem aktif" else "Tema Carbon Emas aktif")
     }
 
     private fun recolorTree(view: View, toLight: Boolean) {
@@ -4741,13 +9021,30 @@ class MainActivity : ComponentActivity() {
                 if (mapped != bg.color) view.setBackgroundColor(mapped)
             }
             is GradientDrawable -> {
-                val current = try {
-                    bg.color?.defaultColor
+                // v1.0.13: latar gradien (kartu kaca, tombol
+                // Menu, riwayat) warnanya di daftar colors,
+                // bukan color tunggal — petakan semuanya
+                // agar tidak tetap hitam di mode terang.
+                val cols = try {
+                    bg.colors
                 } catch (_: Throwable) { null }
-                if (current != null) {
-                    onAccent = current == accent
-                    val mapped = Theme.remap(current, toLight)
-                    if (mapped != current) bg.setColor(mapped)
+                if (cols != null && cols.isNotEmpty()) {
+                    onAccent = cols.any { it == accent }
+                    val mapped = cols.map {
+                        Theme.remap(it, toLight)
+                    }.toIntArray()
+                    if (!mapped.contentEquals(cols)) {
+                        bg.setColors(mapped)
+                    }
+                } else {
+                    val current = try {
+                        bg.color?.defaultColor
+                    } catch (_: Throwable) { null }
+                    if (current != null) {
+                        onAccent = current == accent
+                        val mapped = Theme.remap(current, toLight)
+                        if (mapped != current) bg.setColor(mapped)
+                    }
                 }
             }
         }
@@ -4783,62 +9080,91 @@ class MainActivity : ComponentActivity() {
     /** Latar teal bergelombang seperti contoh UI 1,
      *  digambar langsung tanpa file gambar tambahan. */
     private fun generatedBackground(): Bitmap {
-        val w = 720
-        val h = 1280
+        // v1.0.10 latar satu paket: malam carbon hitam
+        // bertekstur diagonal halus + cahaya emas; terang
+        // krem lembut + cahaya oranye/teal seperti contoh.
+        // v1.0.17 hemat RAM: latar cukup 360x640 RGB_565
+        // (0,46 MB, dulu 720x1280 ARGB 3,7 MB) dan di-cache
+        // per tema, tidak dibuat ulang tiap ganti tema.
+        generatedBgBitmap?.let {
+            if (!it.isRecycled && generatedBgLight == Theme.light) {
+                return it
+            }
+        }
+        val w = 360
+        val h = 640
         val bitmap = Bitmap.createBitmap(
-            w, h, Bitmap.Config.ARGB_8888
+            w, h, Bitmap.Config.RGB_565
         )
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.shader = LinearGradient(
             0f, 0f, w.toFloat(), h.toFloat(),
             if (Theme.light) intArrayOf(
-                Color.rgb(232, 247, 250), Color.rgb(205, 235, 242),
-                Color.rgb(190, 226, 238)
+                Color.rgb(255, 250, 240), Color.rgb(250, 243, 232),
+                Color.rgb(246, 234, 216)
             ) else intArrayOf(
-                Color.rgb(3, 34, 46), Color.rgb(2, 24, 34),
-                Color.rgb(1, 16, 24)
+                Color.rgb(22, 21, 20), Color.rgb(10, 10, 11),
+                Color.rgb(5, 5, 6)
             ),
             null, Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        // Cahaya aksen di kanan atas.
         paint.shader = RadialGradient(
             w * 0.92f, h * 0.04f, w * 0.75f,
-            if (Theme.light) Color.argb(70, 0, 180, 200)
-            else Color.argb(95, 0, 170, 195),
+            if (Theme.light) Color.argb(64, 240, 150, 70)
+            else Color.argb(72, 212, 175, 55),
+            Color.TRANSPARENT, Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        // Cahaya kedua di kiri bawah (teal di terang).
+        paint.shader = RadialGradient(
+            w * 0.05f, h * 0.96f, w * 0.7f,
+            if (Theme.light) Color.argb(52, 0, 160, 168)
+            else Color.argb(40, 150, 122, 70),
             Color.TRANSPARENT, Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         paint.shader = null
-        // Garis diagonal cahaya di kanan atas.
-        paint.style = Paint.Style.STROKE
-        for (i in 0..4) {
-            paint.strokeWidth = 2f + i
-            paint.color = if (Theme.light)
-                Color.argb(36, 0, 150, 175)
-            else Color.argb(52, 0, 190, 210)
-            val off = i * 46f
-            canvas.drawLine(
-                w * 0.55f + off, 0f, w.toFloat(),
-                h * 0.30f - off * 0.4f, paint
-            )
+        if (!Theme.light) {
+            // Serat carbon: garis diagonal sangat halus.
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.4f
+            paint.color = Color.argb(26, 255, 235, 190)
+            var x = -h.toFloat()
+            while (x < w) {
+                canvas.drawLine(x, h.toFloat(), x + h, 0f, paint)
+                x += 7f
+            }
+            paint.color = Color.argb(20, 0, 0, 0)
+            x = -h.toFloat() + 3.5f
+            while (x < w) {
+                canvas.drawLine(x, h.toFloat(), x + h, 0f, paint)
+                x += 7f
+            }
+        } else {
+            // Gelombang krem-oranye halus di bagian bawah.
+            paint.style = Paint.Style.STROKE
+            for (i in 0..5) {
+                paint.strokeWidth = 1.6f
+                paint.color = Color.argb(40, 217, 150, 80)
+                val baseY = h * (0.80f + i * 0.035f)
+                val path = Path()
+                path.moveTo(0f, baseY)
+                path.cubicTo(
+                    w * 0.30f, baseY - 35f - i * 4f,
+                    w * 0.62f, baseY + 28f,
+                    w.toFloat(), baseY - 18f
+                )
+                canvas.drawPath(path, paint)
+            }
         }
-        // Gelombang halus di bagian bawah.
-        for (i in 0..6) {
-            paint.strokeWidth = 1.6f
-            paint.color = if (Theme.light)
-                Color.argb(42, 0, 150, 175)
-            else Color.argb(58, 0, 185, 205)
-            val baseY = h * (0.78f + i * 0.035f)
-            val path = Path()
-            path.moveTo(0f, baseY)
-            path.cubicTo(
-                w * 0.30f, baseY - 70f - i * 8f,
-                w * 0.62f, baseY + 55f,
-                w.toFloat(), baseY - 35f
-            )
-            canvas.drawPath(path, paint)
-        }
+        // v1.0.18: latar lama tidak di-recycle; ia masih
+        // tampil di backgroundImage sampai diganti pemanggil.
+        // Referensinya dilepas saja, GC yang membebaskan.
+        generatedBgBitmap = bitmap
+        generatedBgLight = Theme.light
         return bitmap
     }
 
@@ -4847,7 +9173,25 @@ class MainActivity : ComponentActivity() {
         val active = hasBackgroundPhoto()
         if (active && backgroundBitmap == null) {
             backgroundBitmap = try {
-                BitmapFactory.decodeFile(backgroundPhotoFile().absolutePath)
+                // v1.0.17: foto latar di-decode maks 1080px,
+                // bukan ukuran asli kamera yang bisa 100 MB+.
+                val path = backgroundPhotoFile().absolutePath
+                val bounds = BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
+                }
+                BitmapFactory.decodeFile(path, bounds)
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) /
+                    sample > 1080
+                ) sample *= 2
+                BitmapFactory.decodeFile(
+                    path,
+                    BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig =
+                            Bitmap.Config.RGB_565
+                    }
+                )
             } catch (_: Throwable) { null }
         }
         if (active && backgroundBitmap != null) {
@@ -4857,8 +9201,8 @@ class MainActivity : ComponentActivity() {
             // Lapisan teal lebih pekat agar foto tetap ada
             // tetapi tampilan dekat contoh dan terbaca.
             backgroundOverlay.setBackgroundColor(
-                if (Theme.light) Color.argb(205, 232, 247, 250)
-                else Color.argb(232, 2, 24, 33)
+                if (Theme.light) Color.argb(205, 250, 243, 232)
+                else Color.argb(232, 10, 10, 11)
             )
             mainContainer.setBackgroundColor(Color.TRANSPARENT)
             if (::editorContainer.isInitialized) {
@@ -5088,24 +9432,30 @@ class MainActivity : ComponentActivity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.text())
         })
-        val langRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6), 0, dp(12))
+        langChips.clear()
+        Lang.codes.chunked(3).forEachIndexed { rowIndex, rowCodes ->
+            val langRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(
+                    0, if (rowIndex == 0) dp(6) else dp(4),
+                    0, if (rowIndex == 1) dp(12) else dp(2)
+                )
+            }
+            rowCodes.forEachIndexed { index, code ->
+                val chip = makeLangChip(
+                    code.uppercase(),
+                    Lang.names[Lang.codes.indexOf(code)]
+                ) { setLanguage(code) }
+                langChips.add(code to chip)
+                langRow.addView(chip, LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply {
+                    if (index < rowCodes.size - 1) marginEnd = dp(8)
+                })
+            }
+            container.addView(langRow)
         }
-        langIdChip = makeLangChip("ID", "Bahasa Indonesia") {
-            setLanguage(false)
-        }
-        langEnChip = makeLangChip("EN", "English") {
-            setLanguage(true)
-        }
-        langRow.addView(langIdChip, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ).apply { marginEnd = dp(8) })
-        langRow.addView(langEnChip, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ))
-        container.addView(langRow)
         refreshLangChips()
         container.addView(makeButton(
             "✨ Lihat apa yang baru", accent = false
@@ -5374,7 +9724,7 @@ class MainActivity : ComponentActivity() {
         autoSwitch = Switch(this).apply {
             isChecked = autoRebuildEnabled
             isEnabled = !autoRebuildRunning
-            contentDescription = Lang.tr("Auto rebuild")
+            contentDescription = "Auto rebuild"
             minHeight = dp(48)
             setOnCheckedChangeListener { _, checked ->
                 if (checked != autoRebuildEnabled) toggleAutoRebuild(checked)
@@ -5399,7 +9749,7 @@ class MainActivity : ComponentActivity() {
         }
         pcConvertSwitch = Switch(this).apply {
             isChecked = pcConvertEnabled
-            contentDescription = Lang.tr("Konversi .ytd PC ke Android")
+            contentDescription = "Konversi .ytd PC ke Android"
             minHeight = dp(48)
             setOnCheckedChangeListener { _, checked ->
                 if (checked != pcConvertEnabled) {
@@ -5424,7 +9774,7 @@ class MainActivity : ComponentActivity() {
         }
         yddConvertSwitch = Switch(this).apply {
             isChecked = yddConvertEnabled
-            contentDescription = Lang.tr("Konversi .ydd PC ke Android")
+            contentDescription = "Konversi .ydd PC ke Android"
             minHeight = dp(48)
             setOnCheckedChangeListener { _, checked ->
                 if (checked != yddConvertEnabled) {
@@ -5802,6 +10152,7 @@ class MainActivity : ComponentActivity() {
     private fun proceedSingleReplace(file: File, entry: Rpf7Entry) {
             showPrepareProgress("Mengonversi file PC ke Android…", 1, 1, entry.name)
         worker.execute {
+            val originalBackup = captureOriginalBackup(entry)
             val converted = try {
                 convertYtdIfNeeded(file, entry)
             } catch (e: Throwable) {
@@ -5819,28 +10170,68 @@ class MainActivity : ComponentActivity() {
                     toast("Rebuild berjalan, tunggu sampai selesai…")
                     return@runOnUiThread
                 }
-                val stagedFile = converted.file
-                val oldStaged = stagedReplacements.put(entry.displayPath, stagedFile)
-                if (oldStaged != null && oldStaged != stagedFile) oldStaged.delete()
-                stagedDeletions.remove(entry.displayPath)
-                val result = ImportResult(
-                    converted = if (converted.converted) listOf(entry.name)
-                        else emptyList(),
-                    replaced = listOf(entry.name),
-                    added = emptyList(),
-                    skipped = emptyList(),
-                    fullPedAsIs = if (converted.fullPedAsIs)
-                        listOf(entry.name) else emptyList(),
-                    nativePropAsIs = if (converted.nativePropAsIs)
-                        listOf(entry.name) else emptyList(),
-                    unknownAsIs = if (converted.unknownAsIs)
-                        listOf(entry.name) else emptyList()
-                )
-                val needAutoSave = presentImportResult(result)
-                refreshStatus()
-                renderEntries()
-                renderActions()
-                if (needAutoSave) maybeAutoSave()
+                fun applySingle() {
+                    val stagedFile = converted.file
+                    recordInstalledMod(
+                        entry.displayPath, entry.name, true,
+                        originalBackup
+                    )
+                    val oldStaged = stagedReplacements.put(
+                        entry.displayPath, stagedFile
+                    )
+                    if (oldStaged != null &&
+                        oldStaged != stagedFile
+                    ) oldStaged.delete()
+                    stagedDeletions.remove(entry.displayPath)
+                    val result = ImportResult(
+                        converted = if (converted.converted)
+                            listOf(entry.name) else emptyList(),
+                        replaced = listOf(entry.name),
+                        added = emptyList(),
+                        skipped = emptyList(),
+                        fullPedAsIs = if (converted.fullPedAsIs)
+                            listOf(entry.name) else emptyList(),
+                        nativePropAsIs =
+                            if (converted.nativePropAsIs)
+                                listOf(entry.name)
+                            else emptyList(),
+                        unknownAsIs = if (converted.unknownAsIs)
+                            listOf(entry.name) else emptyList()
+                    )
+                    val needAutoSave = presentImportResult(result)
+                    refreshStatus()
+                    renderEntries()
+                    renderActions()
+                    if (needAutoSave) maybeAutoSave()
+                }
+                // v1.0.16: model belum dikenal/gagal konversi
+                // ditanya dulu, tidak langsung dipasang.
+                if (converted.unknownAsIs) {
+                    showUnknownModelChoiceDialog(
+                        listOf(entry.name),
+                        onSkip = {
+                            converted.file.delete()
+                            presentImportResult(
+                                ImportResult(
+                                    converted = emptyList(),
+                                    replaced = emptyList(),
+                                    added = emptyList(),
+                                    skipped = listOf(
+                                        unknownSkippedReason(
+                                            entry.name
+                                        )
+                                    )
+                                )
+                            )
+                            refreshStatus()
+                            renderEntries()
+                            renderActions()
+                        },
+                        onInstallAsIs = { applySingle() }
+                    )
+                } else {
+                    applySingle()
+                }
             }
         }
     }
@@ -6073,6 +10464,135 @@ class MainActivity : ComponentActivity() {
         converted.writeBytes(result.bytes)
         file.delete()
         return ConvertOutcome(converted, true)
+    }
+
+
+    /** Alasan hasil import untuk file belum dikenal yang
+     *  dilewati pilihan aman pengguna (v1.0.16). */
+    private fun unknownSkippedReason(name: String): String =
+        "$name dilewati: model belum dikenal, pilihan aman " +
+            "Lewati; file asli tetap utuh."
+
+    /**
+     * v1.0.16 permintaan Yudha: konversi ON tetapi file
+     * .ytd/.ydd modelnya belum dikenal atau gagal
+     * dikonversi tidak lagi langsung dipasang apa adanya.
+     * Dialog muncul SEKALI untuk semua file seperti itu
+     * dalam satu import: Lewati (aman, besar, seperti
+     * v0.7.87 — file asli tetap utuh) atau Tetap pasang
+     * apa adanya. Menutup dialog dengan tombol kembali
+     * sama dengan Lewati, pilihan aman.
+     */
+    private fun showUnknownModelChoiceDialog(
+        names: List<String>,
+        onSkip: () -> Unit,
+        onInstallAsIs: () -> Unit
+    ) {
+        // Kedua konversi OFF: tidak ada dialog, file
+        // dipasang apa adanya seperti biasa. (unknownAsIs
+        // sendiri hanya muncul bila konversi jenis file
+        // itu ON; ini pengaman eksplisitnya.)
+        if (!pcConvertEnabled && !yddConvertEnabled) {
+            onInstallAsIs()
+            return
+        }
+        var decided = false
+        lateinit var dialog: AlertDialog
+        fun decide(installAsIs: Boolean) {
+            if (decided) return
+            decided = true
+            dialog.dismiss()
+            if (installAsIs) onInstallAsIs() else onSkip()
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(12))
+        }
+        content.addView(TrTextView(this).apply {
+            text = if (names.size == 1) {
+                "File ini model atau formatnya belum dikenal " +
+                    "aplikasi, atau gagal dikonversi walau " +
+                    "konversi ON. Memasangnya apa adanya bisa " +
+                    "membuat game crash atau mod tidak tampil."
+            } else {
+                "Beberapa file model atau formatnya belum " +
+                    "dikenal aplikasi, atau gagal dikonversi " +
+                    "walau konversi ON. Memasangnya apa adanya " +
+                    "bisa membuat game crash atau mod tidak tampil."
+            }
+            textSize = 14f
+            setTextColor(Theme.c(203, 213, 225))
+        })
+        content.addView(TrTextView(this).apply {
+            text = "File belum dikenal:"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+            setPadding(0, dp(12), 0, dp(6))
+        })
+        // Nama file apa adanya, tidak diterjemahkan.
+        content.addView(TextView(this).apply {
+            text = names.take(12).joinToString("\n") { "• $it" }
+            textSize = 13f
+            setTextColor(Theme.c(242, 243, 247))
+            background = roundedBg(
+                Theme.c(17, 19, 24), 12, Theme.c(38, 44, 58)
+            )
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        })
+        if (names.size > 12) {
+            content.addView(TrTextView(this).apply {
+                text = "…dan file lainnya"
+                textSize = 13f
+                setTextColor(Theme.c(154, 163, 178))
+                setPadding(0, dp(6), 0, 0)
+            })
+        }
+        content.addView(TrTextView(this).apply {
+            text = "Lewati adalah pilihan aman: file asli di " +
+                "RPF tetap utuh, seperti versi lama. File " +
+                "lain yang dikenal tetap dipasang."
+            textSize = 13.5f
+            setTextColor(Theme.c(203, 213, 225))
+            setPadding(0, dp(12), 0, dp(12))
+        })
+        content.addView(makeButton("🛡 Lewati (aman)") {
+            decide(installAsIs = false)
+        }.apply {
+            textSize = 17f
+            minimumHeight = dp(60)
+            maxLines = 2
+            ellipsize = null
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        content.addView(makeButton(
+            "Tetap pasang apa adanya", accent = false
+        ) {
+            decide(installAsIs = true)
+        }.apply {
+            minimumHeight = dp(52)
+            maxLines = 2
+            ellipsize = null
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
+        content.addView(TrTextView(this).apply {
+            text = "Tetap pasang berisiko crash bila modelnya " +
+                "tidak cocok di Android."
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            setTextColor(Theme.c(154, 163, 178))
+            setPadding(0, dp(8), 0, 0)
+        })
+        dialog = darkAlertBuilder()
+            .setTitle("⚠ Model belum dikenal")
+            .setView(ScrollView(this).apply { addView(content) })
+            .setOnCancelListener { decide(installAsIs = false) }
+            .create()
+        dialog.showDark()
     }
 
     /** Dialog ringkasan hasil import di tengah layar (v0.7.31). */
@@ -6407,10 +10927,51 @@ class MainActivity : ComponentActivity() {
                             kept.forEach { it.file.delete() }
                             toast("Arsip berubah saat file disiapkan. Batch dibatalkan.")
                         } else {
-                            applyAddCandidates(
-                                kept, priorRejected + conversionRejected,
-                                conversionChecked = true
-                            )
+                            // v1.0.16: file belum dikenal
+                            // ditanya sekali untuk semuanya.
+                            val unknown = kept.filter {
+                                it.unknownAsIs
+                            }
+                            if (unknown.isEmpty()) {
+                                applyAddCandidates(
+                                    kept,
+                                    priorRejected +
+                                        conversionRejected,
+                                    conversionChecked = true
+                                )
+                            } else {
+                                showUnknownModelChoiceDialog(
+                                    unknown.map {
+                                        it.originalName
+                                    },
+                                    onSkip = {
+                                        unknown.forEach {
+                                            it.file.delete()
+                                        }
+                                        applyAddCandidates(
+                                            kept.filterNot {
+                                                it.unknownAsIs
+                                            },
+                                            priorRejected +
+                                                conversionRejected +
+                                                unknown.map {
+                                                    unknownSkippedReason(
+                                                        it.originalName
+                                                    )
+                                                },
+                                            conversionChecked = true
+                                        )
+                                    },
+                                    onInstallAsIs = {
+                                        applyAddCandidates(
+                                            kept,
+                                            priorRejected +
+                                                conversionRejected,
+                                            conversionChecked = true
+                                        )
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -6477,9 +11038,26 @@ class MainActivity : ComponentActivity() {
             if (oldReplacementKey != null) stagedReplacements.remove(oldReplacementKey)?.delete()
 
             if (applied.isReplace) {
+                val existingEntry = parsed.entries.firstOrNull {
+                    it.index != 0 && it.displayPath.equals(
+                        applied.canonicalPath, ignoreCase = true
+                    )
+                }
+                recordInstalledMod(
+                    applied.canonicalPath,
+                    applied.candidate.originalName,
+                    true,
+                    captureOriginalBackup(existingEntry)
+                )
                 stagedReplacements[applied.canonicalPath] = applied.candidate.file
                 replaced++
             } else {
+                recordInstalledMod(
+                    applied.canonicalPath,
+                    applied.candidate.originalName,
+                    false,
+                    null
+                )
                 stagedAdditions[applied.canonicalPath] = applied.candidate.file
                 // Mengganti staged addition lama tetap dihitung add.
                 added++
@@ -6523,6 +11101,7 @@ class MainActivity : ComponentActivity() {
 
     private data class BatchPlanItem(
         var file: File,
+        var originalBackups: Map<String, ByteArray?> = emptyMap(),
         val originalName: String,
         val targetPath: String,
         val isReplace: Boolean,
@@ -6536,6 +11115,606 @@ class MainActivity : ComponentActivity() {
         val extraTargetPaths: List<String> = emptyList(),
         var extraFiles: MutableList<File> = mutableListOf()
     )
+
+
+    // ---------- v0.9.25: PASANG MOD ZIP/RAR + DAFTAR MOD ----------
+
+    private fun launchInstallModArchive() {
+        if (blockedByAutoRebuild()) return
+        if (archive == null) return toast("Buka arsip terlebih dahulu.")
+        pendingModArchiveFolder = currentFolderPath
+        chooseModArchive.launch(arrayOf("*/*"))
+    }
+
+    private fun handlePickedModArchive(uri: Uri, folder: String) {
+        val parsed = archive ?: return toast("Buka arsip terlebih dahulu.")
+        val archiveName = cleanFileName(queryName(uri))
+        info.text = ""
+        showProgress("Membuka $archiveName…")
+        worker.execute {
+            var copy: File? = null
+            try {
+                copy = copyUriToCache(uri, archiveName)
+                val result = ModArchive.extract(copy, cacheDir)
+                runOnUiThread {
+                    hideProgress()
+                    if (archive !== parsed) {
+                        result.files.forEach { it.file.delete() }
+                        toast("Arsip berubah saat file disiapkan. Batch dibatalkan.")
+                        return@runOnUiThread
+                    }
+                    if (result.files.isEmpty()) {
+                        darkAlertBuilder()
+                            .setTitle("Tidak ada file mod di $archiveName")
+                            .setMessage(
+                                if (result.skipped.isEmpty()) {
+                                    "Isi ${result.kind} ini tidak ada file " +
+                                        "mod-nya (.ydd, .ytd, .ymt, .yft, " +
+                                        ".rpf, .xml, .meta)."
+                                } else {
+                                    result.skipped.joinToString("\n") { "• $it" }
+                                }
+                            )
+                            .setPositiveButton("TUTUP", null)
+                            .create().showDark()
+                        return@runOnUiThread
+                    }
+                    toast(
+                        "${result.files.size} file mod ditemukan di " +
+                            "$archiveName, periksa pratinjaunya."
+                    )
+                    handlePickedBatchSources(
+                        result.files.map { extracted ->
+                            ({ extracted.file } to extracted.name)
+                        },
+                        folder,
+                        result.skipped
+                    )
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    val message = describeError(
+                        "Pasang mod dari zip/rar gagal", e
+                    )
+                    info.text = message
+                    toast(message)
+                }
+            } finally {
+                copy?.delete()
+            }
+        }
+    }
+
+
+    // ---------- v1.0.0-176: PERIKSA MOD SEBELUM DIPASANG ----------
+    // Membaca zip/rar/file mod dan memberi laporan per file
+    // + kesimpulan, TANPA memasang atau mengubah apa pun.
+
+    private fun launchModCheck() {
+        if (blockedByAutoRebuild()) return
+        chooseModCheck.launch(arrayOf("*/*"))
+    }
+
+    /** Catatan isi satu .rpf (jumlah isi + terenkripsi),
+     *  atau alasan arsipnya tidak bisa dibuka. */
+    private fun rpfCheckNote(file: File, name: String): String =
+        try {
+            val parsed = ParcelFileDescriptor.open(
+                file, ParcelFileDescriptor.MODE_READ_ONLY
+            ).use { pfd ->
+                Rpf7Archive.parse(pfd, file.length())
+            }
+            val files = parsed.entries.count {
+                it.kind != RpfEntryKind.DIRECTORY
+            }
+            val encrypted = parsed.entries.count { it.encrypted }
+            val models = parsed.entries.count {
+                val lower = it.name.lowercase(Locale.US)
+                lower.endsWith(".ydd") || lower.endsWith(".yft")
+            }
+            val textures = parsed.entries.count {
+                it.name.lowercase(Locale.US).endsWith(".ytd")
+            }
+            "$name: arsip RPF terbaca, $files file " +
+                "($models model, $textures tekstur)" +
+                if (encrypted > 0) {
+                    ", $encrypted file terenkripsi di " +
+                        "dalamnya (replace file itu belum " +
+                        "didukung tanpa kunci AES dari " +
+                        "instalasimu sendiri)."
+                } else {
+                    ", tidak ada file terenkripsi."
+                }
+        } catch (e: Throwable) {
+            "$name: arsip RPF tidak bisa dibuka untuk " +
+                "diperiksa (${e.message ?: e.javaClass.simpleName}). " +
+                "Bila terenkripsi, pakai RPF versi OPEN " +
+                "atau impor kunci AES dari instalasimu " +
+                "sendiri lewat Menu pilihan."
+        }
+
+    private fun handlePickedModCheck(uri: Uri) {
+        val pickedName = cleanFileName(queryName(uri))
+        val archiveSnap = archive
+        val folderSnap = currentFolderPath
+        val ytdOn = pcConvertEnabled
+        val yddOn = yddConvertEnabled
+        info.text = ""
+        showProgress("Memeriksa mod, tidak memasang apa pun…")
+        worker.execute {
+            var copy: File? = null
+            val extractedFiles = mutableListOf<File>()
+            var fiveMDir: File? = null
+            try {
+                copy = copyUriToCache(uri, pickedName)
+                val magic = ByteArray(8)
+                val magicRead = FileInputStream(copy).use {
+                    var total = 0
+                    while (total < magic.size) {
+                        val n = it.read(
+                            magic, total, magic.size - total
+                        )
+                        if (n < 0) break
+                        total += n
+                    }
+                    total
+                }
+                val isZip = magicRead >= 2 &&
+                    magic[0] == 'P'.code.toByte() &&
+                    magic[1] == 'K'.code.toByte()
+                val isRar = magicRead >= 4 &&
+                    magic[0] == 0x52.toByte() &&
+                    magic[1] == 0x61.toByte() &&
+                    magic[2] == 0x72.toByte() &&
+                    magic[3] == 0x21.toByte()
+                val extraNotes = mutableListOf<String>()
+                val files: List<Pair<File, String>>
+                val skipped: List<String>
+                val entryNames: List<String>
+                if (isZip || isRar) {
+                    val result = ModArchive.extract(
+                        copy, cacheDir
+                    )
+                    extractedFiles.addAll(
+                        result.files.map { it.file }
+                    )
+                    files = result.files.map {
+                        it.file to it.name
+                    }
+                    skipped = result.skipped
+                    entryNames = if (isZip) {
+                        ModCheck.listZipEntryNames(copy)
+                    } else {
+                        emptyList()
+                    }
+                    // FiveM: kenali kendaraan/ped + nama
+                    // spawn, atau alasan ditolak (mis. isi
+                    // hanya suara). Hanya membaca, tidak
+                    // memasang/mengonversi apa pun.
+                    val looksFiveM = isZip && entryNames.any {
+                        val lower = it.lowercase(Locale.US)
+                        lower.endsWith("fxmanifest.lua") ||
+                            lower.endsWith("vehicles.meta") ||
+                            lower.endsWith("peds.meta") ||
+                            "/stream/" in "/$lower"
+                    }
+                    if (looksFiveM) {
+                        try {
+                            fiveMDir = File(
+                                cacheDir,
+                                "modcheck_fivem_" +
+                                    System.nanoTime()
+                            ).apply { mkdirs() }
+                            val fiveMFiles =
+                                FiveMConvert.extractZip(
+                                    copy, fiveMDir
+                                )
+                            val plan =
+                                FiveMConvert.analyze(fiveMFiles)
+                            extraNotes.add(
+                                "FiveM terdeteksi: " +
+                                    if (plan.kind ==
+                                        FiveMConvert.Kind.VEHICLE
+                                    ) {
+                                        "kendaraan"
+                                    } else {
+                                        "ped"
+                                    } +
+                                    ", nama spawn " +
+                                    plan.spawnName +
+                                    ". Pasang lewat menu " +
+                                    "Konversi FiveM supaya " +
+                                    "menjadi add-on DLC; " +
+                                    "pasang mod biasa tidak " +
+                                    "membuatnya muncul di game."
+                            )
+                            extraNotes.addAll(plan.notes)
+                        } catch (e: Throwable) {
+                            extraNotes.add(
+                                "FiveM: " +
+                                    (e.message
+                                        ?: "tidak dikenal")
+                            )
+                        }
+                    }
+                } else {
+                    files = listOf(copy to pickedName)
+                    skipped = emptyList()
+                    entryNames = listOf(pickedName)
+                }
+                // Isi .rpf di dalam paket / file .rpf tunggal.
+                for ((file, name) in files) {
+                    if (name.lowercase(Locale.US)
+                            .endsWith(".rpf")
+                    ) {
+                        extraNotes.add(
+                            rpfCheckNote(file, name)
+                        )
+                    }
+                }
+                val report = ModCheck.check(
+                    title = pickedName,
+                    files = files,
+                    skipped = skipped,
+                    entryNames = entryNames,
+                    ytdConvertOn = ytdOn,
+                    yddConvertOn = yddOn
+                ) { fileName ->
+                    archiveSnap?.let { arch ->
+                        val matches = arch.entries.filter {
+                            it.kind != RpfEntryKind.DIRECTORY &&
+                                it.name.equals(
+                                    fileName, ignoreCase = true
+                                )
+                        }
+                        ModCheck.TargetInfo(
+                            matchCount = matches.size,
+                            inCurrentFolder = matches.any {
+                                batchParentPath(
+                                    it.displayPath
+                                ).equals(
+                                    folderSnap,
+                                    ignoreCase = true
+                                )
+                            },
+                            encrypted = matches.isNotEmpty() &&
+                                matches.all { it.encrypted },
+                            paths = matches.map {
+                                it.displayPath
+                            }
+                        )
+                    }
+                }
+                val fullReport = ModCheck.Report(
+                    report.title, report.files,
+                    extraNotes + report.notes,
+                    report.finalVerdict
+                )
+                val reportText = fullReport.render()
+                runOnUiThread {
+                    hideProgress()
+                    val body = TrTextView(this@MainActivity)
+                        .apply {
+                            text = reportText
+                            textSize = 14f
+                            setTextColor(
+                                Theme.c(242, 243, 247)
+                            )
+                            setPadding(
+                                dp(20), dp(8), dp(20), dp(8)
+                            )
+                        }
+                    darkAlertBuilder()
+                        .setTitle(
+                            "🔎 Hasil periksa mod: " +
+                                pickedName
+                        )
+                        .setView(
+                            ScrollView(this@MainActivity)
+                                .apply { addView(body) }
+                        )
+                        .setNegativeButton("TUTUP", null)
+                        .setNeutralButton(
+                            "📋 Salin laporan"
+                        ) { _, _ ->
+                            val clipboard = getSystemService(
+                                Context.CLIPBOARD_SERVICE
+                            ) as ClipboardManager
+                            clipboard.setPrimaryClip(
+                                ClipData.newPlainText(
+                                    "Hasil periksa mod",
+                                    reportText
+                                )
+                            )
+                            toast("Laporan periksa mod tersalin.")
+                        }
+                        .create().showDark()
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    val message = describeError(
+                        "Periksa mod gagal", e
+                    )
+                    info.text = message
+                    darkAlertBuilder()
+                        .setTitle("🔎 Periksa mod sebelum dipasang")
+                        .setMessage(
+                            message + "\n\nTidak ada yang " +
+                                "dipasang. Pilih zip/rar " +
+                                "mod atau file mod " +
+                                "(.ydd, .ytd, .yft, .ymt, " +
+                                ".rpf, .xml, .meta)."
+                        )
+                        .setPositiveButton("TUTUP", null)
+                        .create().showDark()
+                }
+            } finally {
+                extractedFiles.forEach { it.delete() }
+                fiveMDir?.deleteRecursively()
+                copy?.delete()
+            }
+        }
+    }
+
+    /** Nama arsip yang sedang dibuka, termasuk rantai arsip
+     *  di dalam arsip, untuk catatan mod terpasang. */
+    private fun currentArchiveDisplayName(): String {
+        val root = selectedUri?.let { cleanFileName(queryName(it)) }
+            ?: "arsip.rpf"
+        val chain = archiveStack.mapNotNull { it.parentEntryPath } +
+            listOfNotNull(currentParentEntryPath)
+        return if (chain.isEmpty()) root
+        else root + " > " + chain.joinToString(" > ")
+    }
+
+    /** Bytes file asli sebelum di-replace, untuk cadangan
+     *  hapus mod kembali asli. Null bila terlalu besar,
+     *  terenkripsi, atau sudah ada cadangan pertamanya. */
+    private fun captureOriginalBackup(entry: Rpf7Entry?): ByteArray? {
+        if (entry == null || entry.encrypted) return null
+        if (entry.storedSize > 64L * 1024 * 1024) return null
+        val archiveName = currentArchiveDisplayName()
+        val existing = ModRegistry.load(filesDir).firstOrNull {
+            it.archiveName.equals(archiveName, ignoreCase = true) &&
+                it.entryPath.equals(entry.displayPath, ignoreCase = true)
+        }
+        if (existing != null && existing.backupName.isNotEmpty()) {
+            return null
+        }
+        return try {
+            extractEntryBytes(entry)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun recordInstalledMod(
+        entryPath: String,
+        fileName: String,
+        isReplace: Boolean,
+        originalBytes: ByteArray?
+    ) {
+        try {
+            ModRegistry.record(
+                filesDir,
+                currentArchiveDisplayName(),
+                entryPath,
+                fileName,
+                if (isReplace) "replace" else "tambah",
+                originalBytes
+            )
+        } catch (_: Throwable) { }
+    }
+
+    private fun showInstalledModsDialog(restoreMode: Boolean) {
+        val records = ModRegistry.load(filesDir)
+            .sortedByDescending { it.timeMillis }
+        if (records.isEmpty()) {
+            darkAlertBuilder()
+                .setTitle(
+                    if (restoreMode) "Hapus mod kembali asli"
+                    else "Daftar mod terpasang"
+                )
+                .setMessage(
+                    "Belum ada mod tercatat. Mod yang dipasang " +
+                        "mulai versi ini akan tercatat di sini " +
+                        "beserta cadangan file aslinya."
+                )
+                .setPositiveButton("TUTUP", null)
+                .create().showDark()
+            return
+        }
+        val dateFormat = SimpleDateFormat(
+            "dd MMM yyyy HH:mm", Locale("in", "ID")
+        )
+        val labels = records.map { record ->
+            val backupNote = when {
+                record.action == "tambah" -> "file baru"
+                record.backupName.isNotEmpty() -> "cadangan asli ada"
+                else -> "tanpa cadangan asli"
+            }
+            "${record.fileName}\n${record.archiveName} · " +
+                "${record.entryPath}\n" +
+                "${if (record.action == "replace") "Replace" else "Tambah baru"} · " +
+                "$backupNote · ${dateFormat.format(Date(record.timeMillis))}"
+        }.toTypedArray()
+        val builder = darkAlertBuilder()
+            .setTitle(
+                if (restoreMode) "Hapus mod kembali asli"
+                else "Daftar mod terpasang"
+            )
+            .setItems(labels) { _, which ->
+                val record = records[which]
+                if (restoreMode) {
+                    confirmRestoreMod(record)
+                } else {
+                    darkAlertBuilder()
+                        .setTitle(record.fileName)
+                        .setMessage(
+                            "Arsip: ${record.archiveName}\n" +
+                                "Path: ${record.entryPath}\n" +
+                                "Jenis: " +
+                                (if (record.action == "replace") {
+                                    "Replace file asli"
+                                } else {
+                                    "Tambah file baru"
+                                }) + "\n" +
+                                "Waktu: " +
+                                dateFormat.format(Date(record.timeMillis)) +
+                                "\nCadangan file asli: " +
+                                (if (record.backupName.isNotEmpty()) {
+                                    "ada, bisa dikembalikan lewat " +
+                                        "Hapus mod kembali asli."
+                                } else if (record.action == "tambah") {
+                                    "tidak perlu, file baru bisa dihapus."
+                                } else {
+                                    "tidak ada (file terlalu besar " +
+                                        "atau terenkripsi)."
+                                })
+                        )
+                        .setNegativeButton("TUTUP", null)
+                        .setPositiveButton("HAPUS MOD KEMBALI ASLI") { _, _ ->
+                            confirmRestoreMod(record)
+                        }
+                        .create().showDark()
+                }
+            }
+            .setNegativeButton("TUTUP", null)
+        if (!restoreMode) {
+            builder.setNeutralButton("HAPUS SEMUA CATATAN") { _, _ ->
+                darkAlertBuilder()
+                    .setTitle("Hapus semua catatan mod?")
+                    .setMessage(
+                        "Daftar mod terpasang dan cadangan file " +
+                            "aslinya akan dihapus. Mod yang sudah " +
+                            "terpasang di RPF tidak berubah, tetapi " +
+                            "tidak bisa lagi dikembalikan otomatis."
+                    )
+                    .setNegativeButton("BATAL", null)
+                    .setPositiveButton("HAPUS SEMUA") { _, _ ->
+                        ModRegistry.clearAll(filesDir)
+                        toast("Catatan mod terpasang dihapus.")
+                    }
+                    .create().showDark()
+            }
+        }
+        builder.create().showDark()
+    }
+
+    private fun confirmRestoreMod(record: ModRecord) {
+        if (blockedByAutoRebuild()) return
+        val parsed = archive
+        if (parsed == null) {
+            return toast("Buka arsip terlebih dahulu.")
+        }
+        if (!record.archiveName.equals(
+                currentArchiveDisplayName(), ignoreCase = true
+            )
+        ) {
+            return toast(
+                "Mod ini terpasang di ${record.archiveName}. " +
+                    "Buka arsip itu dulu, lalu ulangi."
+            )
+        }
+        val entry = parsed.entries.firstOrNull {
+            it.index != 0 && it.displayPath.equals(
+                record.entryPath, ignoreCase = true
+            )
+        }
+        val isAddition = record.action == "tambah" && entry == null
+        if (entry == null && !isAddition &&
+            stagedAdditions.keys.none {
+                it.equals(record.entryPath, ignoreCase = true)
+            }
+        ) {
+            return toast(
+                "File ${record.entryPath} tidak ditemukan di arsip ini."
+            )
+        }
+        val backupFile = if (record.backupName.isNotEmpty()) {
+            File(ModRegistry.backupDir(filesDir), record.backupName)
+        } else null
+        if (!isAddition && (backupFile == null || !backupFile.isFile)) {
+            return toast(
+                "Cadangan file asli ${record.fileName} tidak ada, " +
+                    "jadi tidak bisa dikembalikan otomatis. " +
+                    "Kembalikan dari backup RPF aslimu."
+            )
+        }
+        darkAlertBuilder()
+            .setTitle("Hapus mod kembali asli?")
+            .setMessage(
+                if (isAddition) {
+                    "File mod baru ${record.entryPath} akan dihapus " +
+                        "dari ${record.archiveName}. Backup RPF " +
+                        "asli dulu. Lanjutkan?"
+                } else {
+                    "File asli ${record.entryPath} akan dipasang " +
+                        "kembali menggantikan mod-nya di " +
+                        "${record.archiveName}. Backup RPF asli " +
+                        "dulu. Lanjutkan?"
+                }
+            )
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("KEMBALIKAN ASLI") { _, _ ->
+                restoreMod(record, entry, backupFile, isAddition)
+            }
+            .create().showDark()
+    }
+
+    private fun restoreMod(
+        record: ModRecord,
+        entry: Rpf7Entry?,
+        backupFile: File?,
+        isAddition: Boolean
+    ) {
+        if (blockedByAutoRebuild()) return
+        val path = entry?.displayPath ?: record.entryPath
+        if (isAddition) {
+            stagedAdditions.keys.firstOrNull {
+                it.equals(path, ignoreCase = true)
+            }?.let { stagedAdditions.remove(it)?.delete() }
+            stagedReplacements.keys.firstOrNull {
+                it.equals(path, ignoreCase = true)
+            }?.let { stagedReplacements.remove(it)?.delete() }
+            if (entry != null) stagedDeletions.add(path)
+        } else {
+            val staged = File(
+                cacheDir,
+                "restore_${System.nanoTime()}_" +
+                    path.substringAfterLast('/')
+                        .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            )
+            try {
+                backupFile!!.copyTo(staged, overwrite = true)
+            } catch (e: Throwable) {
+                staged.delete()
+                return toast(
+                    describeError("Kembalikan file asli gagal", e)
+                )
+            }
+            stagedAdditions.keys.firstOrNull {
+                it.equals(path, ignoreCase = true)
+            }?.let { stagedAdditions.remove(it)?.delete() }
+            stagedReplacements.keys.firstOrNull {
+                it.equals(path, ignoreCase = true)
+            }?.let { stagedReplacements.remove(it)?.delete() }
+            stagedDeletions.removeAll {
+                it.equals(path, ignoreCase = true)
+            }
+            stagedReplacements[path] = staged
+        }
+        ModRegistry.remove(filesDir, record)
+        toast(
+            "Mod ${record.fileName} dihapus, file asli dikembalikan."
+        )
+        renderEntries()
+        renderActions()
+        refreshStatus()
+        maybeAutoSave()
+    }
 
     private fun launchBatchFiles() {
         if (blockedByAutoRebuild()) return
@@ -6551,6 +11730,21 @@ class MainActivity : ComponentActivity() {
      * konfirmasi ringkasan sebelum apa pun diterapkan.
      */
     private fun handlePickedBatch(uris: List<Uri>, folder: String) {
+        handlePickedBatchSources(
+            uris.map { uri ->
+                val name = cleanFileName(queryName(uri))
+                ({ copyUriToCache(uri, name) } to name)
+            },
+            folder,
+            emptyList()
+        )
+    }
+
+    private fun handlePickedBatchSources(
+        picked: List<Pair<() -> File, String>>,
+        folder: String,
+        initialSkipped: List<String>
+    ) {
         val parsed = archive ?: return toast("Buka arsip terlebih dahulu.")
         val entryInfos = parsed.entries.filter { it.index != 0 }.map { entry ->
             BatchEntryInfo(
@@ -6564,18 +11758,17 @@ class MainActivity : ComponentActivity() {
             )
         }
         val stagedAdditionPaths = stagedAdditions.keys.toList()
-        val picked = uris.map { uri -> uri to cleanFileName(queryName(uri)) }
         info.text = ""
         showPrepareProgress("Menyiapkan file…", 0, picked.size)
         worker.execute {
             val plan = mutableListOf<BatchPlanItem>()
-            val skipped = mutableListOf<String>()
+            val skipped = initialSkipped.toMutableList()
             // Duplikat nama di antara file terpilih: yang terakhir menang.
             val lastIndexByName = mutableMapOf<String, Int>()
             picked.forEachIndexed { index, (_, name) ->
                 lastIndexByName[name.lowercase(Locale.US)] = index
             }
-            picked.forEachIndexed { index, (uri, originalName) ->
+            picked.forEachIndexed { index, (supplier, originalName) ->
                 showPrepareProgress(
                     "Menyiapkan file…", index + 1, picked.size, originalName
                 )
@@ -6595,7 +11788,7 @@ class MainActivity : ComponentActivity() {
                         )
                         return@forEachIndexed
                     }
-                    staged = copyUriToCache(uri, originalName)
+                    staged = supplier()
                     val decision = planBatchMatch(
                         originalName, folder, entryInfos, stagedAdditionPaths,
                         forceAsIs = forceAsIsFor(originalName)
@@ -6762,6 +11955,23 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     } else null
+                    // v0.9.25: cadangan file asli sebelum replace,
+                    // untuk hapus mod kembali asli.
+                    if (item.isReplace) {
+                        val backups = mutableMapOf<String, ByteArray?>()
+                        backups[item.targetPath] =
+                            captureOriginalBackup(targetEntry)
+                        for (extraPath in item.extraTargetPaths) {
+                            val extraEntry = parsed.entries.firstOrNull {
+                                it.index != 0 && it.displayPath.equals(
+                                    extraPath, ignoreCase = true
+                                )
+                            }
+                            backups[extraPath] =
+                                captureOriginalBackup(extraEntry)
+                        }
+                        item.originalBackups = backups
+                    }
                     val converted = convertYtdIfNeeded(item.file, targetEntry)
                     item.file = converted.file
                     item.convertedYtd = converted.converted
@@ -6813,7 +12023,40 @@ class MainActivity : ComponentActivity() {
                     toast("Batch dibatalkan.")
                     return@runOnUiThread
                 }
-                applyBatchPlan(finalPlan, finalSkipped)
+                // v1.0.16: file belum dikenal ditanya
+                // sekali untuk semuanya sebelum diterapkan.
+                val unknown = finalPlan.filter { it.unknownAsIs }
+                if (unknown.isEmpty()) {
+                    applyBatchPlan(finalPlan, finalSkipped)
+                } else {
+                    showUnknownModelChoiceDialog(
+                        unknown.map { it.originalName },
+                        onSkip = {
+                            unknown.forEach { item ->
+                                item.file.delete()
+                                item.extraFiles.forEach {
+                                    it.delete()
+                                }
+                                finalSkipped.add(
+                                    unknownSkippedReason(
+                                        item.originalName
+                                    )
+                                )
+                            }
+                            applyBatchPlan(
+                                finalPlan.filterNot {
+                                    it.unknownAsIs
+                                },
+                                finalSkipped
+                            )
+                        },
+                        onInstallAsIs = {
+                            applyBatchPlan(
+                                finalPlan, finalSkipped
+                            )
+                        }
+                    )
+                }
             }
         }
     }
@@ -6867,6 +12110,10 @@ class MainActivity : ComponentActivity() {
                 } else {
                     stagedAdditions[targetPath] = targetFile
                 }
+                recordInstalledMod(
+                    targetPath, item.originalName, item.isReplace,
+                    item.originalBackups[targetPath]
+                )
                 appliedCount++
             }
             if (appliedCount > 0) {
@@ -7229,6 +12476,14 @@ class MainActivity : ComponentActivity() {
                 append("\n\nDilewati ${plan.skipped.size} file:\n")
                 append(lines(plan.skipped))
             }
+            val unknownCount = plan.items.count { it.unknownAsIs }
+            if (unknownCount > 0) {
+                append(
+                    "\n$unknownCount file model belum dikenal: " +
+                        "nanti ditanya Lewati (aman) atau Tetap " +
+                        "pasang apa adanya."
+                )
+            }
             append(
                 if (autoRebuildEnabled) {
                     "\n\nTekan TERAPKAN: seluruh folder disimpan dengan " +
@@ -7266,7 +12521,57 @@ class MainActivity : ComponentActivity() {
                     plan.items.forEach { it.file.delete() }
                     toast("Tambah folder dibatalkan.")
                 } else {
-                    applyFolderImportPlan(plan)
+                    // v1.0.16: file belum dikenal ditanya
+                    // sekali untuk semuanya.
+                    val unknown = plan.items.filter {
+                        it.unknownAsIs
+                    }
+                    if (unknown.isEmpty()) {
+                        applyFolderImportPlan(plan)
+                    } else {
+                        showUnknownModelChoiceDialog(
+                            unknown.map { it.targetPath },
+                            onSkip = {
+                                unknown.forEach {
+                                    it.file.delete()
+                                }
+                                val rest = plan.items.filterNot {
+                                    it.unknownAsIs
+                                }
+                                val reasons = unknown.map {
+                                    unknownSkippedReason(
+                                        it.targetPath
+                                    )
+                                }
+                                if (rest.isEmpty()) {
+                                    presentImportResult(
+                                        ImportResult(
+                                            converted =
+                                                emptyList(),
+                                            replaced = emptyList(),
+                                            added = emptyList(),
+                                            skipped = plan.skipped +
+                                                reasons
+                                        )
+                                    )
+                                    renderEntries()
+                                    renderActions()
+                                    refreshStatus()
+                                } else {
+                                    applyFolderImportPlan(
+                                        plan.copy(
+                                            items = rest,
+                                            skipped = plan.skipped +
+                                                reasons
+                                        )
+                                    )
+                                }
+                            },
+                            onInstallAsIs = {
+                                applyFolderImportPlan(plan)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -7324,9 +12629,26 @@ class MainActivity : ComponentActivity() {
                 stagedReplacements.remove(oldReplacementKey)?.delete()
             }
             if (item.isReplace) {
+                val existingEntry = archive?.entries?.firstOrNull {
+                    it.index != 0 && it.displayPath.equals(
+                        item.targetPath, ignoreCase = true
+                    )
+                }
+                recordInstalledMod(
+                    item.targetPath,
+                    item.targetPath.substringAfterLast('/'),
+                    true,
+                    captureOriginalBackup(existingEntry)
+                )
                 stagedReplacements[item.targetPath] = item.file
                 replacedNames.add(item.targetPath)
             } else {
+                recordInstalledMod(
+                    item.targetPath,
+                    item.targetPath.substringAfterLast('/'),
+                    false,
+                    null
+                )
                 stagedAdditions[item.targetPath] = item.file
                 addedNames.add(item.targetPath)
             }
@@ -7358,6 +12680,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun inspect(uri: Uri) {
+        looseMode = false
+        looseSourceUris = emptyMap()
+        looseCacheFiles = emptyMap()
         autoConsentGiven = false
         clearSearch()
         entriesContainer.removeAllViews()
@@ -7370,6 +12695,9 @@ class MainActivity : ComponentActivity() {
         val name = queryName(uri)
         fileName.text = name
         visibleEntryLimit = 200
+        // v0.9.24 permintaan Yudha: popup loading saat
+        // membuka RPF besar seperti androidv.rpf.
+        showProgress("Memuat $name…")
         val reportedLength = querySize(uri)
         worker.execute {
             try {
@@ -7394,12 +12722,20 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread {
                     archive = parsed
                     info.text = ""
+                    recordRecentRpf(uri, name)
                     renderEntries()
                     renderActions()
                     refreshStatus()
+                    // Bila Editor 3D langsung memindai model,
+                    // popup loading diteruskan oleh pemindaian.
+                    if (!editor3dMode) hideProgress()
+                    consumePendingGlobal()
                 }
             } catch (e: Throwable) {
-                runOnUiThread { info.text = describeError("Tidak dapat membuka arsip", e) }
+                runOnUiThread {
+                    hideProgress()
+                    info.text = describeError("Tidak dapat membuka arsip", e)
+                }
             }
         }
     }
@@ -7459,7 +12795,7 @@ class MainActivity : ComponentActivity() {
         }
         card.addView(TextView(this).apply {
             text = icon; textSize = 24f; gravity = Gravity.CENTER
-            setTextColor(Color.rgb(0, 200, 215))
+            setTextColor(Theme.accentVariant(1))
         })
         card.addView(TrTextView(this).apply {
             text = title; textSize = 16f
@@ -7483,7 +12819,7 @@ class MainActivity : ComponentActivity() {
         val label = clothingFilter.label(Lang.en)
         filterButton.text = "⧉\nFilter"
         filterButton.contentDescription =
-            Lang.tr("Filter jenis file") + ": " + label
+            "Filter jenis file" + ": " + label
     }
 
     /** Baris file di folder yang sedang dibuka (tanpa filter/cari). */
@@ -7583,7 +12919,7 @@ class MainActivity : ComponentActivity() {
                 textSize = 15f
                 if (selected) typeface = Typeface.DEFAULT_BOLD
                 setTextColor(
-                    if (selected) Color.WHITE else Theme.text()
+                    Color.WHITE
                 )
                 maxLines = 2
             }, LinearLayout.LayoutParams(
@@ -7631,6 +12967,7 @@ class MainActivity : ComponentActivity() {
                 "Tekan Buka RPF di bawah untuk memilih file .rpf.\n" +
                     "RPF7 Legacy NONE/OPEN, tanpa batas ukuran file."
             )
+            renderRecentSection()
             return
         }
         // Tanpa batas ukuran file: metadata di-parse penuh secara
@@ -7802,7 +13139,7 @@ class MainActivity : ComponentActivity() {
         })
         card.addView(iconTile, LinearLayout.LayoutParams(
             dp(42), dp(42)
-        ).apply { marginEnd = dp(10) })
+        ).apply { marginEnd = dp(6) })
 
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(TrTextView(this).apply {
@@ -7863,18 +13200,29 @@ class MainActivity : ComponentActivity() {
                     setPadding(dp(8), 0, dp(2), 0)
                     contentDescription = "Menu file"
                 })
+                val picked = batchExtractMode &&
+                    displayPath in batchExtractSelected
                 card.addView(TextView(this).apply {
-                    text = "○"; textSize = 18f
-                    setTextColor(Theme.c(100, 130, 145))
+                    text = if (picked) "●" else "○"
+                    textSize = 18f
+                    setTextColor(
+                        if (picked) Theme.c(0, 200, 215)
+                        else Theme.c(100, 130, 145))
                     gravity = Gravity.CENTER
                     setPadding(dp(4), 0, 0, 0)
-                    contentDescription = "Pilih file"
+                    contentDescription =
+                        if (picked) "Terpilih untuk ekstrak"
+                        else "Pilih file"
                 })
             }
         }
 
         card.setOnClickListener {
             if (blockedByAutoRebuild()) return@setOnClickListener
+            if (batchExtractMode) {
+                toggleBatchExtract(displayPath)
+                return@setOnClickListener
+            }
             when {
                 isNew && isXml -> openXmlEditor(null, displayPath)
                 isNew && isYtd -> openYtdEditor(null, displayPath)
@@ -7916,6 +13264,10 @@ class MainActivity : ComponentActivity() {
         }
         card.setOnLongClickListener {
             if (blockedByAutoRebuild()) return@setOnLongClickListener true
+            if (batchExtractMode) {
+                toggleBatchExtract(displayPath)
+                return@setOnLongClickListener true
+            }
             if (isStagedFolder) {
                 showStagedFolderOperations(displayPath)
             } else if (entry != null) {
@@ -9009,11 +14361,16 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(20), dp(8), dp(20), dp(8))
             setTextIsSelectable(true)
         }
-        darkAlertBuilder()
+        val dialog = darkAlertBuilder()
             .setTitle("✅ dlc.rpf selesai dibuat")
             .setView(ScrollView(this).apply { addView(body) })
+            .setNeutralButton("SALIN BARIS DLCLIST", null)
             .setPositiveButton("TUTUP", null)
             .create().showDark()
+        // Tombol salin tidak menutup popup, supaya barisnya
+        // tetap terlihat sesudah disalin.
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+            ?.setOnClickListener { copyDlclistLine(name) }
     }
 
     private fun saveConvertDlcToUri(uri: Uri) {
@@ -9157,15 +14514,1799 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+
+    // ---------- MENU KONVERSI FIVEM (v0.9.36) ----------
+    // Permintaan Yudha: pilih zip FiveM kendaraan/ped,
+    // konversi jadi add-on DLC siap pasang di dlcpacks.
+    // Pola DLC sama seperti paket Tourbillon/Vito yang
+    // disiapkan dari contohnya; belum terbukti di game
+    // sampai Yudha mengujinya di perangkat.
+
+    private fun buildFiveMPanel(main: LinearLayout) {
+        fivemContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(8), 0, 0)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        content.addView(TrTextView(this).apply {
+            text = "🚗 Konversi FiveM jadi dlc.rpf"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+        })
+        content.addView(TrTextView(this).apply {
+            text = "Pilih zip mod FiveM kendaraan atau ped " +
+                "yang lengkap (ada folder stream berisi " +
+                ".yft/.ytd atau .ydd/.ytd). Aplikasi " +
+                "mengenalinya dan mengubahnya jadi add-on " +
+                "DLC siap pasang di folder dlcpacks, tanpa " +
+                "mengganti kendaraan/karakter asli. Script " +
+                "FiveM tidak jalan di port Android, dan zip " +
+                "yang isinya hanya suara mesin tidak bisa " +
+                "dikonversi karena modelnya tidak ada."
+            textSize = 13f
+            setTextColor(Theme.c(154, 163, 178))
+            setPadding(0, dp(6), 0, dp(10))
+        })
+        content.addView(makeButton(
+            "📂 Pilih zip FiveM kendaraan / ped", accent = true
+        ) {
+            chooseFiveMZip.launch(arrayOf("*/*"))
+        }.apply {
+            textSize = 13.5f; maxLines = 2; ellipsize = null
+            minimumHeight = dp(52)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        fivemStatus = TrTextView(this).apply {
+            text = "Belum ada zip dipilih. Ketuk tombol " +
+                "Pilih zip FiveM, lalu pilih zip kendaraan " +
+                "atau ped FiveM-nya."
+            textSize = 13f
+            setTextColor(Theme.c(196, 181, 253))
+            setPadding(0, dp(10), 0, dp(6))
+        }
+        content.addView(fivemStatus)
+        content.addView(TrTextView(this).apply {
+            text = "Nama folder dlcpacks:"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+            setPadding(0, dp(6), 0, dp(4))
+        })
+        fivemNameInput = TrEditText(this).apply {
+            hint = "btourbillon24"
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(Theme.text())
+            setHintTextColor(Theme.c(139, 148, 167))
+            background = roundedBg(
+                Theme.c(26, 30, 40), 14, Theme.c(38, 44, 58)
+            )
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            minHeight = dp(48)
+            contentDescription = "Nama folder dlcpacks"
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(
+                    s: CharSequence?, start: Int, count: Int,
+                    after: Int
+                ) {}
+                override fun onTextChanged(
+                    s: CharSequence?, start: Int, before: Int,
+                    count: Int
+                ) {}
+                override fun afterTextChanged(s: Editable?) {
+                    if (fivemPlan != null) refreshFiveMStatus()
+                }
+            })
+        }
+        content.addView(fivemNameInput)
+        content.addView(TrTextView(this).apply {
+            text = "Nama spawn di game mengikuti model " +
+                "aslinya dan ditampilkan sesudah zip dipilih."
+            textSize = 12f
+            setTextColor(Theme.c(139, 148, 167))
+            setPadding(0, dp(4), 0, 0)
+        })
+        content.addView(makeButton(
+            "📋 Salin baris dlclist.xml", accent = false
+        ) {
+            if (fivemReadyOrToast()) {
+                copyDlclistLine(fivemDlcNameOrNull()!!)
+            }
+        }.apply {
+            textSize = 13.5f; maxLines = 2; ellipsize = null
+            minimumHeight = dp(52)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+        content.addView(makeButton(
+            "💾 Simpan ke folder dlcpacks", accent = true
+        ) {
+            if (fivemReadyOrToast()) {
+                chooseFiveMDlcpacksTree.launch(null)
+            }
+        }.apply {
+            textSize = 13.5f; maxLines = 2; ellipsize = null
+            minimumHeight = dp(52)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+        content.addView(makeButton(
+            "💾 Simpan dlc.rpf saja", accent = false
+        ) {
+            if (fivemReadyOrToast()) saveFiveMDlc.launch("dlc.rpf")
+        }.apply {
+            textSize = 13.5f; maxLines = 2; ellipsize = null
+            minimumHeight = dp(52)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+        fivemContainer.addView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        main.addView(fivemContainer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+    }
+
+    private fun fivemDlcNameOrNull(): String? {
+        val name = sanitizePedName(fivemNameInput.text.toString())
+        return if (name.matches(Regex("[a-z][a-z0-9_]*"))) {
+            name
+        } else null
+    }
+
+    private fun fivemReadyOrToast(): Boolean {
+        if (fivemPlan == null) {
+            toast(
+                "Pilih dulu zip FiveM-nya: zip kendaraan " +
+                    "atau ped yang lengkap."
+            )
+            return false
+        }
+        if (fivemDlcNameOrNull() == null) {
+            toast(
+                "Nama folder dlcpacks tidak valid. Pakai " +
+                    "huruf kecil, angka, dan garis bawah, " +
+                    "diawali huruf."
+            )
+            return false
+        }
+        return true
+    }
+
+    private fun refreshFiveMStatus() {
+        if (!::fivemStatus.isInitialized) return
+        val plan = fivemPlan
+        if (plan == null) {
+            fivemStatus.text =
+                "Belum ada zip dipilih. Ketuk tombol Pilih " +
+                    "zip FiveM, lalu pilih zip kendaraan " +
+                    "atau ped FiveM-nya."
+            return
+        }
+        val lines = mutableListOf<String>()
+        lines.add(
+            if (plan.kind == FiveMConvert.Kind.VEHICLE) {
+                "✅ Kendaraan FiveM terbaca dari $fivemZipName"
+            } else {
+                "✅ Ped FiveM terbaca dari $fivemZipName"
+            }
+        )
+        lines.add("Nama spawn di game: ${plan.spawnName}")
+        lines.add(
+            "File model: ${plan.mainFiles.size}" +
+                if (plan.tuningFiles.isNotEmpty()) {
+                    ", part tuning: ${plan.tuningFiles.size}"
+                } else ""
+        )
+        if (plan.kind == FiveMConvert.Kind.VEHICLE) {
+            lines.add(
+                "Meta kendaraan: " +
+                    plan.vehicleMetas.keys.joinToString(", ")
+                        .ifBlank { "tidak ada" }
+            )
+        } else {
+            lines.add(
+                if (plan.pedsMeta != null) {
+                    "peds.meta asli dipakai."
+                } else {
+                    "peds.meta dibuatkan template standar."
+                }
+            )
+        }
+        lines.add("Ukuran isi zip: " + formatSize(plan.totalBytes))
+        plan.notes.forEach { lines.add("⚠️ $it") }
+        lines.add(
+            "Baris dlclist.xml yang harus dicopy:\n" +
+                dlclistLine(
+                    fivemDlcNameOrNull() ?: plan.spawnName
+                )
+        )
+        lines.add(
+            "Simpan ke folder dlcpacks, backup dlclist.xml " +
+                "aslimu, lalu tambahkan baris itu. Barisnya " +
+                "bisa disalin lewat tombol Salin baris " +
+                "dlclist.xml atau dari popup sesudah menyimpan."
+        )
+        fivemStatus.text = lines.joinToString("\n")
+    }
+
+    private fun handlePickedFiveMZip(uri: Uri) {
+        val zipName = cleanFileName(queryName(uri))
+        showPrepareProgress("Membaca zip FiveM…", 1, 1, zipName)
+        worker.execute {
+            var extractDir: File? = null
+            try {
+                val copy = copyUriToCache(uri, zipName)
+                extractDir = File(
+                    cacheDir, "fivem_${System.nanoTime()}"
+                ).apply { mkdirs() }
+                val files = try {
+                    FiveMConvert.extractZip(copy, extractDir)
+                } finally {
+                    copy.delete()
+                }
+                val plan = FiveMConvert.analyze(files)
+                runOnUiThread {
+                    hideProgress()
+                    fivemExtractDir?.deleteRecursively()
+                    fivemExtractDir = extractDir
+                    fivemPlan = plan
+                    fivemZipName = zipName
+                    fivemNameInput.setText(plan.spawnName)
+                    refreshFiveMStatus()
+                    toast(
+                        if (plan.kind ==
+                            FiveMConvert.Kind.VEHICLE
+                        ) {
+                            "Kendaraan ${plan.spawnName} terbaca."
+                        } else {
+                            "Ped ${plan.spawnName} terbaca."
+                        }
+                    )
+                }
+            } catch (e: Throwable) {
+                extractDir?.deleteRecursively()
+                runOnUiThread {
+                    hideProgress()
+                    toast(describeError(
+                        "Baca zip FiveM gagal", e
+                    ))
+                }
+            }
+        }
+    }
+
+    private fun createRpfFile(
+        file: File, files: Map<String, File>
+    ) {
+        ParcelFileDescriptor.open(
+            file, ParcelFileDescriptor.MODE_CREATE or
+                ParcelFileDescriptor.MODE_READ_WRITE or
+                ParcelFileDescriptor.MODE_TRUNCATE
+        ).use { pfd -> Rpf7Writer.create(pfd, files) }
+    }
+
+    /** Buat dlc.rpf FiveM di cache dan verifikasi baca balik. */
+    private fun buildFiveMDlcFile(dlcName: String): File {
+        val plan = fivemPlan
+            ?: throw IllegalStateException("Zip FiveM belum dipilih.")
+        val stamp = System.nanoTime()
+        val temps = mutableListOf<File>()
+        fun temp(name: String): File =
+            File(cacheDir, "fivem_${stamp}_$name")
+                .also { temps.add(it) }
+        val outer = File(cacheDir, "fivem_${stamp}_dlc.rpf")
+        try {
+            val outerFiles = linkedMapOf<String, File>()
+            when (plan.kind) {
+                FiveMConvert.Kind.PED -> {
+                    val inner = temp("${plan.spawnName}.rpf")
+                    createRpfFile(inner, plan.mainFiles)
+                    val metaFile = plan.pedsMeta ?: temp("peds.meta")
+                        .also {
+                            val component = plan.mainFiles.keys
+                                .any { n -> '^' in n }
+                            it.writeText(
+                                convertPedsMeta(
+                                    plan.spawnName,
+                                    female = !component
+                                )
+                            )
+                        }
+                    outerFiles[
+                        "android/models/cdimages/" +
+                            "${plan.spawnName}.rpf"
+                    ] = inner
+                    outerFiles["common/data/peds.meta"] = metaFile
+                }
+                FiveMConvert.Kind.VEHICLE -> {
+                    val vehicles = temp("vehicles.rpf")
+                    createRpfFile(vehicles, plan.mainFiles)
+                    outerFiles["android/vehicles.rpf"] = vehicles
+                    if (plan.tuningFiles.isNotEmpty()) {
+                        val mods = temp("${plan.spawnName}_mods.rpf")
+                        createRpfFile(mods, plan.tuningFiles)
+                        outerFiles[
+                            "android/vehiclemods/" +
+                                "${plan.spawnName}_mods.rpf"
+                        ] = mods
+                    }
+                    for ((metaName, metaFile) in
+                        plan.vehicleMetas) {
+                        outerFiles["data/$metaName"] = metaFile
+                    }
+                }
+            }
+            val contentFile = temp("content.xml")
+            contentFile.writeText(
+                FiveMConvert.contentXml(dlcName, plan)
+            )
+            val setupFile = temp("setup2.xml")
+            setupFile.writeText(FiveMConvert.setup2Xml(dlcName))
+            outerFiles["content.xml"] = contentFile
+            outerFiles["setup2.xml"] = setupFile
+            createRpfFile(outer, outerFiles)
+            val parsed = ParcelFileDescriptor.open(
+                outer, ParcelFileDescriptor.MODE_READ_ONLY
+            ).use { Rpf7Archive.parse(it, outer.length()) }
+            val paths = parsed.entries.map { it.displayPath }.toSet()
+            for (path in outerFiles.keys) {
+                require(path in paths) {
+                    "Hasil dlc.rpf tidak lengkap saat dibaca " +
+                        "balik: $path hilang."
+                }
+            }
+            return outer
+        } catch (e: Throwable) {
+            outer.delete()
+            throw e
+        } finally {
+            temps.forEach { it.delete() }
+        }
+    }
+
+    private fun showFiveMResultDialog(
+        dlcName: String, whereText: String
+    ) {
+        val plan = fivemPlan ?: return
+        val kindText =
+            if (plan.kind == FiveMConvert.Kind.VEHICLE) {
+                "kendaraan"
+            } else "ped"
+        val body = TrTextView(this).apply {
+            text = whereText + "\n\n" +
+                "Langkah berikutnya:\n" +
+                "1. Backup dulu dlclist.xml aslimu.\n" +
+                "2. Tambahkan baris ini di dlclist.xml:\n" +
+                "<Item>dlcpacks:/$dlcName/</Item>\n" +
+                "3. Di game, $kindText-nya dipanggil " +
+                "dengan nama ${plan.spawnName}."
+            textSize = 14f
+            setTextColor(Theme.c(242, 243, 247))
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            setTextIsSelectable(true)
+        }
+        val dialog = darkAlertBuilder()
+            .setTitle("✅ dlc.rpf FiveM selesai dibuat")
+            .setView(ScrollView(this).apply { addView(body) })
+            .setNeutralButton("SALIN BARIS DLCLIST", null)
+            .setPositiveButton("TUTUP", null)
+            .create().showDark()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+            ?.setOnClickListener { copyDlclistLine(dlcName) }
+    }
+
+    private fun saveFiveMDlcToUri(uri: Uri) {
+        val dlcName = fivemDlcNameOrNull() ?: return
+        showPrepareProgress(
+            "Membuat dlc.rpf FiveM…", 1, 1, "$dlcName/dlc.rpf"
+        )
+        worker.execute {
+            var built: File? = null
+            try {
+                built = buildFiveMDlcFile(dlcName)
+                val out = contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IllegalStateException(
+                        "File tujuan tidak dapat dibuat."
+                    )
+                out.use { output ->
+                    built.inputStream().buffered(1024 * 1024)
+                        .use { input ->
+                            input.copyTo(output, 1024 * 1024)
+                        }
+                }
+                val size = built.length()
+                runOnUiThread {
+                    hideProgress()
+                    showFiveMResultDialog(
+                        dlcName,
+                        "dlc.rpf FiveM tersimpan (" +
+                            formatSize(size) + "). Taruh file " +
+                            "ini di dalam folder " +
+                            "dlcpacks/$dlcName/ (buat folder " +
+                            "$dlcName di dlcpacks bila belum ada)."
+                    )
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    toast(describeError(
+                        "Konversi FiveM gagal", e
+                    ))
+                }
+            } finally {
+                built?.delete()
+            }
+        }
+    }
+
+    private fun saveFiveMDlcToTree(treeUri: Uri) {
+        val dlcName = fivemDlcNameOrNull() ?: return
+        showPrepareProgress(
+            "Membuat dlc.rpf FiveM…", 1, 1, "$dlcName/dlc.rpf"
+        )
+        worker.execute {
+            var built: File? = null
+            try {
+                built = buildFiveMDlcFile(dlcName)
+                val rootDocId =
+                    DocumentsContract.getTreeDocumentId(treeUri)
+                val rootDocUri = DocumentsContract
+                    .buildDocumentUriUsingTree(treeUri, rootDocId)
+                fun findChild(
+                    parentDocId: String, childName: String
+                ): Pair<String, String>? {
+                    val childrenUri = DocumentsContract
+                        .buildChildDocumentsUriUsingTree(
+                            treeUri, parentDocId
+                        )
+                    contentResolver.query(
+                        childrenUri,
+                        arrayOf(
+                            DocumentsContract.Document
+                                .COLUMN_DOCUMENT_ID,
+                            DocumentsContract.Document
+                                .COLUMN_DISPLAY_NAME,
+                            DocumentsContract.Document
+                                .COLUMN_MIME_TYPE
+                        ),
+                        null, null, null
+                    )?.use { cursor ->
+                        while (cursor.moveToNext()) {
+                            if ((cursor.getString(1) ?: "")
+                                    .equals(
+                                        childName,
+                                        ignoreCase = true
+                                    )
+                            ) {
+                                return (cursor.getString(0) ?: "") to
+                                    (cursor.getString(2) ?: "")
+                            }
+                        }
+                    }
+                    return null
+                }
+                val folder = findChild(rootDocId, dlcName)
+                val folderDocId: String
+                if (folder == null) {
+                    val created = DocumentsContract.createDocument(
+                        contentResolver, rootDocUri,
+                        DocumentsContract.Document.MIME_TYPE_DIR,
+                        dlcName
+                    ) ?: throw IllegalStateException(
+                        "Folder $dlcName tidak dapat dibuat di " +
+                            "folder yang dipilih."
+                    )
+                    folderDocId =
+                        DocumentsContract.getDocumentId(created)
+                } else {
+                    require(
+                        folder.second ==
+                            DocumentsContract.Document.MIME_TYPE_DIR
+                    ) {
+                        "Di folder yang dipilih sudah ada file " +
+                            "bernama $dlcName, bukan folder. " +
+                            "Ganti nama folder dlcpacks atau " +
+                            "pindahkan file itu dulu."
+                    }
+                    folderDocId = folder.first
+                }
+                val folderDocUri = DocumentsContract
+                    .buildDocumentUriUsingTree(treeUri, folderDocId)
+                val existing = findChild(folderDocId, "dlc.rpf")
+                val targetUri = if (existing == null) {
+                    DocumentsContract.createDocument(
+                        contentResolver, folderDocUri,
+                        "application/octet-stream", "dlc.rpf"
+                    ) ?: throw IllegalStateException(
+                        "File dlc.rpf tidak dapat dibuat di " +
+                            "folder $dlcName."
+                    )
+                } else {
+                    DocumentsContract.buildDocumentUriUsingTree(
+                        treeUri, existing.first
+                    )
+                }
+                val out = contentResolver
+                    .openOutputStream(targetUri, "wt")
+                    ?: throw IllegalStateException(
+                        "File dlc.rpf tujuan tidak dapat ditulis."
+                    )
+                out.use { output ->
+                    built.inputStream().buffered(1024 * 1024)
+                        .use { input ->
+                            input.copyTo(output, 1024 * 1024)
+                        }
+                }
+                val size = built.length()
+                val replaced = existing != null
+                runOnUiThread {
+                    hideProgress()
+                    showFiveMResultDialog(
+                        dlcName,
+                        "Folder $dlcName/dlc.rpf " +
+                            (if (replaced) "sudah ditimpa"
+                            else "sudah dibuat") +
+                            " di folder yang kamu pilih (" +
+                            formatSize(size) + "). Pastikan " +
+                            "folder yang dipilih tadi adalah " +
+                            "folder dlcpacks game."
+                    )
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    toast(describeError(
+                        "Konversi FiveM gagal", e
+                    ))
+                }
+            } finally {
+                built?.delete()
+            }
+        }
+    }
+
+
+    // ---------- RADIO STUDIO / AWC CONVERTER (v0.9.30) ----------
+    // Permintaan Yudha: menu di tengah antara tiga menu yang ada,
+    // buka/edit RPF isi radio, konversi MP3 ke format radio GTA V.
+    private data class RadioLevel(
+        val uri: Uri?,
+        val file: File?,
+        val archive: Rpf7Archive,
+        val parentEntryPath: String?
+    )
+
+    private data class RadioAwcItem(
+        val name: String,
+        val station: String?,
+        val chain: List<RadioLevel>,
+        val entryPath: String?,
+        val looseUri: Uri?,
+        // .awc polos yang ditemukan dengan memindai isi RPF
+        // ber-TOC terenkripsi (tanpa nama aslinya).
+        val carvedUri: Uri? = null,
+        val carvedOffset: Long = -1L,
+        val carvedSize: Long = 0L
+    )
+
+    private lateinit var radioContainer: LinearLayout
+    private lateinit var radioStatus: TrTextView
+    private lateinit var radioList: LinearLayout
+    private var radioItems: List<RadioAwcItem> = emptyList()
+    private var radioCurrentItem: RadioAwcItem? = null
+    private var radioCurrentBytes: ByteArray? = null
+    private var radioCurrentAwc: AwcEngine.Awc? = null
+    private var radioPendingStream: AwcEngine.StreamInfo? = null
+    private var radioExportBytes: ByteArray? = null
+    private var radioSkippedNested = 0
+    private var radioAwcKeyUsed: ByteArray? = null
+    private var radioAwcScopeUsed: Int = 0
+    private var awcKey: ByteArray? = null
+
+    private val chooseRadioRpf = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) openRadioRpf(uri) }
+
+    private val chooseRadioAwc = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) openRadioAwcLoose(uri) }
+
+    private val chooseAwcKey = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) importAwcKey(uri) }
+
+    private val chooseRadioMp3 = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) handleRadioMp3(uri) }
+
+    private val saveRadioAwc = registerForActivityResult(
+        ActivityResultContracts.CreateDocument(
+            "application/octet-stream"
+        )
+    ) { uri ->
+        val bytes = radioExportBytes
+        if (uri != null && bytes != null) {
+            worker.execute {
+                try {
+                    contentResolver.openOutputStream(uri, "wt")
+                        ?.use { it.write(bytes) }
+                        ?: throw IllegalStateException(
+                            "File tujuan tidak bisa ditulis."
+                        )
+                    runOnUiThread { toast("File .awc tersimpan.") }
+                } catch (e: Throwable) {
+                    runOnUiThread {
+                        toast(describeError("Simpan .awc gagal", e))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun awcKeyFile(): File = File(filesDir, "awc-key.bin")
+
+    private fun loadAwcKey() {
+        try {
+            val f = awcKeyFile()
+            if (f.isFile && f.length() == 16L) {
+                awcKey = f.readBytes()
+            }
+        } catch (_: Throwable) { awcKey = null }
+    }
+
+    private fun importAwcKey(uri: Uri) {
+        worker.execute {
+            try {
+                val bytes = contentResolver.openInputStream(uri)
+                    ?.use { it.readBytes() }
+                    ?: throw IllegalStateException(
+                        "File kunci tidak dapat dibuka."
+                    )
+                val key = when {
+                    bytes.size == 16 -> bytes.copyOf()
+                    else -> {
+                        val text = String(bytes, Charsets.UTF_8)
+                            .replace(Regex("[^0-9a-fA-F]"), "")
+                        if (text.length == 32) ByteArray(16) { i ->
+                            text.substring(i * 2, i * 2 + 2)
+                                .toInt(16).toByte()
+                        } else null
+                    }
+                } ?: throw IllegalStateException(
+                    "File kunci AWC tidak valid. Isinya harus " +
+                        "16 byte mentah atau teks hex 32 karakter."
+                )
+                awcKeyFile().writeBytes(key)
+                awcKey = key
+                runOnUiThread {
+                    toast(
+                        "Kunci AWC radio tersimpan. Buka lagi " +
+                            "lagunya untuk ganti lagu dari MP3."
+                    )
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    toast(describeError("Impor kunci AWC gagal", e))
+                }
+            }
+        }
+    }
+
+    /**
+     * Siapkan .awc untuk ganti lagu. Data lagu radio
+     * GTA V terenkripsi XXTEA; bila ada kunci AWC yang diimpor
+     * pengguna (atau kunci AES yang sudah diimpor ternyata
+     * cocok), data didekripsi di memori saja dan kunci yang
+     * terbukti cocok diingat untuk mengenkripsi kembali hasil
+     * ganti lagu. Tanpa kunci yang cocok, .awc apa adanya.
+     */
+    private fun prepareRadioAwc(
+        bytes: ByteArray
+    ): AwcEngine.Awc {
+        val parsed = AwcEngine.parse(bytes)
+        radioAwcKeyUsed = null
+        val baseScore = AwcEngine.readabilityScore(parsed)
+        val baseKeys = mutableListOf<ByteArray>()
+        awcKey?.let { baseKeys.add(it) }
+        RpfCrypto.aesKey?.let {
+            if (it.size >= 32) {
+                baseKeys.add(it.copyOfRange(0, 16))
+                baseKeys.add(it.copyOfRange(16, 32))
+            }
+        }
+        // Kunci impor bisa tersimpan beda urutan byte-nya:
+        // coba apa adanya, tiap 4 byte dibalik, dan dibalik
+        // seluruhnya. Hanya hasil yang terbukti terbaca yang
+        // dipakai, jadi percobaan ini aman.
+        val candidates = mutableListOf<ByteArray>()
+        for (k in baseKeys) {
+            if (k.size != 16) continue
+            candidates.add(k)
+            candidates.add(ByteArray(16) { i ->
+                k[(i / 4) * 4 + (3 - i % 4)]
+            })
+            candidates.add(k.reversedArray())
+        }
+        var best = parsed
+        var bestScore = baseScore
+        radioAwcScopeUsed = 0
+        for (key in candidates) {
+            for (scope in 0..3) {
+                try {
+                    val plain = AwcEngine.transformData(
+                        parsed, key, encrypt = false,
+                        scope = scope
+                    )
+                    val reparsed = AwcEngine.parse(plain)
+                    val score =
+                        AwcEngine.readabilityScore(reparsed)
+                    if (score > bestScore) {
+                        best = reparsed
+                        bestScore = score
+                        radioAwcKeyUsed = key.copyOf()
+                        radioAwcScopeUsed = scope
+                    }
+                } catch (_: Throwable) {}
+            }
+        }
+        return best
+    }
+
+    private fun buildRadioPanel(main: LinearLayout) {
+        radioContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(4), 0, 0)
+        }
+        radioContainer.addView(TrTextView(this).apply {
+            text = "📻 Radio Konverter"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+        })
+        radioContainer.addView(TrTextView(this).apply {
+            text = "Buka RPF isi radio atau file .awc, " +
+                "lalu ganti lagunya dari MP3. " +
+                "Hasilnya dikonversi mengikuti codec asli " +
+                "stasiun itu (PCM, ADPCM, MP3, Opus, atau " +
+                "Codec 13 radio Android) dan " +
+                "ditulis kembali ke RPF-nya. Cadangan .awc asli " +
+                "disimpan otomatis sebelum diganti. Backup RPF " +
+                "aslimu dulu ya."
+            textSize = 12.5f
+            setTextColor(Theme.c(154, 163, 178))
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        row1.addView(makeButton("📂 Buka RPF radio", accent = true) {
+            chooseRadioRpf.launch(arrayOf("*/*"))
+        }.apply {
+            textSize = 13f; maxLines = 1; ellipsize = null
+            minimumHeight = dp(44)
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        row1.addView(makeButton("🎵 Buka file .awc", accent = false) {
+            chooseRadioAwc.launch(arrayOf("*/*"))
+        }.apply {
+            textSize = 13f; maxLines = 1; ellipsize = null
+            minimumHeight = dp(44)
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+        }, LinearLayout.LayoutParams(0, dp(44), 1f)
+            .apply { marginStart = dp(8) })
+        radioContainer.addView(row1)
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        row2.addView(makeButton("💾 Ekstrak .awc ini", accent = false) {
+            val bytes = radioCurrentBytes
+            val item = radioCurrentItem
+            if (bytes == null || item == null) {
+                toast("Buka dulu file .awc-nya.")
+            } else {
+                radioExportBytes = bytes
+                saveRadioAwc.launch(item.name)
+            }
+        }.apply {
+            textSize = 13f; maxLines = 1; ellipsize = null
+            minimumHeight = dp(40)
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+        }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        radioContainer.addView(row2, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
+        radioContainer.addView(makeButton(
+            "🔑 Impor kunci AWC radio", accent = false
+        ) {
+            chooseAwcKey.launch(arrayOf("*/*"))
+        }.apply {
+            textSize = 13f; maxLines = 1; ellipsize = null
+            minimumHeight = dp(40)
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+        ).apply { topMargin = dp(6) })
+        radioContainer.addView(TrTextView(this).apply {
+            text = "Lagu radio asli terenkripsi. Impor kunci " +
+                "AWC 16 byte dari instalasimu sendiri supaya " +
+                "ganti lagu bisa ditulis kembali " +
+                "terenkripsi. Abaikan jika tidak memiliki " +
+                "kunci, aplikasi tetap berjalan."
+            textSize = 12f
+            setTextColor(Theme.c(139, 148, 167))
+            setPadding(0, dp(4), 0, 0)
+        })
+        radioStatus = TrTextView(this).apply {
+            text = "Belum ada yang dibuka. Tekan Buka RPF radio " +
+                "lalu pilih RPF yang berisi radio, atau Buka " +
+                "file .awc untuk satu file saja."
+            textSize = 12.5f
+            setTextColor(Theme.c(196, 181, 253))
+            setPadding(0, dp(8), 0, dp(6))
+        }
+        radioContainer.addView(radioStatus)
+        radioList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        radioContainer.addView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(radioList)
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        main.addView(radioContainer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+    }
+
+    private fun radioCard(
+        title: String, subtitle: String, action: () -> Unit
+    ): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundedBg(
+                Theme.c(26, 30, 40), 16, Theme.c(38, 44, 58)
+            )
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            minimumHeight = dp(54)
+            isClickable = true
+            isFocusable = true
+            contentDescription = title
+            setOnClickListener { action() }
+        }
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        texts.addView(TrTextView(this).apply {
+            text = title
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+            maxLines = 2
+            ellipsize = null
+        })
+        texts.addView(TrTextView(this).apply {
+            text = subtitle
+            textSize = 11.5f
+            setTextColor(Theme.c(160, 170, 190))
+            maxLines = 2
+            ellipsize = null
+        })
+        card.addView(texts, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ))
+        card.addView(TrTextView(this).apply {
+            text = "›"; textSize = 20f
+            setTextColor(Theme.c(100, 116, 139))
+            gravity = Gravity.CENTER
+            setPadding(dp(6), 0, dp(2), 0)
+        })
+        card.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(4) }
+        return card
+    }
+
+    private fun openRadioRpf(uri: Uri) {
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        } catch (_: Throwable) {}
+        showProgress("Memuat RPF radio…")
+        worker.execute {
+            try {
+                val archive = contentResolver
+                    .openFileDescriptor(uri, "r")?.use { pfd ->
+                        val len = try {
+                            Os.fstat(pfd.fileDescriptor).st_size
+                        } catch (_: Throwable) { 0L }
+                        Rpf7Archive.parse(pfd, len)
+                    } ?: throw IllegalStateException(
+                        "RPF tidak dapat dibuka."
+                    )
+                val items = mutableListOf<RadioAwcItem>()
+                radioSkippedNested = 0
+                scanRadioLevel(
+                    RadioLevel(uri, null, archive, null),
+                    0, items
+                )
+                runOnUiThread {
+                    hideProgress()
+                    radioItems = items
+                    radioCurrentItem = null
+                    radioCurrentAwc = null
+                    radioCurrentBytes = null
+                    radioStatus.text = if (items.isEmpty()) {
+                        "Tidak ada file .awc ditemukan di RPF " +
+                            "ini dan arsip di dalamnya."
+                    } else {
+                        "${items.size} file .awc ditemukan. " +
+                            "Ketuk stasiunnya untuk melihat " +
+                            "lagunya." +
+                            if (radioSkippedNested > 0) {
+                                " $radioSkippedNested arsip di " +
+                                    "dalamnya ber-TOC terenkripsi " +
+                                    "dan dilewati; impor kunci AES " +
+                                    "lewat Menu pilihan untuk " +
+                                    "membukanya."
+                            } else ""
+                    }
+                    renderRadioItems()
+                }
+            } catch (e: Throwable) {
+                // TOC terenkripsi tanpa kunci: cari .awc polos
+                // (ADAT) di dalam isi RPF-nya supaya lagunya
+                // tetap bisa diganti lagunya/diekstrak.
+                val carved = try {
+                    carveRadioAwc(uri)
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+                runOnUiThread {
+                    hideProgress()
+                    if (carved.isNotEmpty()) {
+                        radioItems = carved
+                        radioCurrentItem = null
+                        radioCurrentAwc = null
+                        radioCurrentBytes = null
+                        radioStatus.text =
+                            "TOC RPF ini terenkripsi, tetapi " +
+                                "${carved.size} file .awc polos " +
+                                "ditemukan di dalamnya. Ketuk " +
+                                "untuk ganti lagu atau " +
+                                "ekstrak. Ganti lagu dari sini " +
+                                "tersimpan sebagai file .awc " +
+                                "baru, tidak ditulis ke RPF " +
+                                "terenkripsi itu."
+                        renderRadioItems()
+                    } else {
+                        toast(
+                            describeError(
+                                "Buka RPF radio gagal", e
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Pindai isi RPF mencari kontainer .awc ADAT polos, untuk
+     * RPF ber-TOC terenkripsi yang tidak bisa dibuka tanpa
+     * kunci. Hanya membaca; tidak mengubah file aslinya.
+     */
+    private fun carveRadioAwc(uri: Uri): List<RadioAwcItem> {
+        val items = mutableListOf<RadioAwcItem>()
+        val pfd = contentResolver.openFileDescriptor(uri, "r")
+            ?: return items
+        pfd.use {
+            val channel = java.io.FileInputStream(
+                it.fileDescriptor
+            ).channel
+            val fileLen = channel.size()
+            fun readAt(offset: Long, len: Int): ByteArray? {
+                if (offset < 0 || offset + len > fileLen) {
+                    return null
+                }
+                val buf = java.nio.ByteBuffer.allocate(len)
+                var pos = offset
+                while (buf.hasRemaining()) {
+                    val n = channel.read(buf, pos)
+                    if (n <= 0) return null
+                    pos += n
+                }
+                return buf.array()
+            }
+            fun u32(b: ByteArray, o: Int): Long =
+                (b[o].toLong() and 0xFF) or
+                    ((b[o + 1].toLong() and 0xFF) shl 8) or
+                    ((b[o + 2].toLong() and 0xFF) shl 16) or
+                    ((b[o + 3].toLong() and 0xFF) shl 24)
+            fun awcSizeAt(offset: Long): Long {
+                val head = readAt(offset, 16) ?: return -1
+                if (String(head, 0, 4, Charsets.US_ASCII) !=
+                    "ADAT"
+                ) return -1
+                val flags = u32(head, 4)
+                val count = u32(head, 8)
+                if (count !in 1..10_000) return -1
+                var pos = 16L
+                if (flags and 0x00400000L != 0L) pos += 4
+                if (flags and 0x00010000L != 0L) pos += count * 2
+                if (flags and 0x00200000L != 0L) {
+                    pos += (count + 1) * 4
+                }
+                val table = readAt(
+                    offset + pos, (count * 4).toInt()
+                ) ?: return -1
+                var tagTotal = 0
+                for (i in 0 until count.toInt()) {
+                    tagTotal +=
+                        ((u32(table, i * 4) shr 29) and 7).toInt()
+                }
+                if (tagTotal !in 1..70_000) return -1
+                val tags = readAt(
+                    offset + pos + count * 4, tagTotal * 8
+                ) ?: return -1
+                var end = 0L
+                var hasData = false
+                var hasFormat = false
+                for (t in 0 until tagTotal) {
+                    val lo = u32(tags, t * 8)
+                    val hi = u32(tags, t * 8 + 4)
+                    val tagOffset = lo and 0x0FFFFFFFL
+                    val tagSize = ((lo shr 28) and 0xFL) or
+                        ((hi and 0x00FFFFFFL) shl 4)
+                    val type = ((hi shr 24) and 0xFF).toInt()
+                    if (type == 0x55) hasData = true
+                    if (type == 0x48 || type == 0x76 ||
+                        type == 0xFA
+                    ) hasFormat = true
+                    if (tagOffset + tagSize > end) {
+                        end = tagOffset + tagSize
+                    }
+                }
+                if (!hasData || !hasFormat) return -1
+                if (end !in 1024..(512L * 1024 * 1024)) return -1
+                if (offset + end > fileLen) return -1
+                return end
+            }
+            val chunkSize = 1024 * 1024
+            var base = 0L
+            var coveredUntil = -1L
+            while (base < fileLen && items.size < 300) {
+                val len = minOf(
+                    chunkSize.toLong(), fileLen - base
+                ).toInt()
+                val data = readAt(base, len) ?: break
+                var i = 0
+                while (i + 4 <= data.size) {
+                    if (data[i] == 'A'.code.toByte() &&
+                        data[i + 1] == 'D'.code.toByte() &&
+                        data[i + 2] == 'A'.code.toByte() &&
+                        data[i + 3] == 'T'.code.toByte()
+                    ) {
+                        val offset = base + i
+                        if (offset >= coveredUntil) {
+                            val size = awcSizeAt(offset)
+                            if (size > 0) {
+                                val n = items.size + 1
+                                items.add(
+                                    RadioAwcItem(
+                                        name = "radio_awc_$n.awc",
+                                        station = null,
+                                        chain = emptyList(),
+                                        entryPath = null,
+                                        looseUri = null,
+                                        carvedUri = uri,
+                                        carvedOffset = offset,
+                                        carvedSize = size
+                                    )
+                                )
+                                coveredUntil = offset + size
+                            }
+                        }
+                    }
+                    i++
+                }
+                if (len < chunkSize) break
+                base += (chunkSize - 3).toLong()
+            }
+        }
+        return items
+    }
+
+    private fun radioLevelPfd(
+        level: RadioLevel
+    ): ParcelFileDescriptor =
+        if (level.file != null) {
+            ParcelFileDescriptor.open(
+                level.file, ParcelFileDescriptor.MODE_READ_ONLY
+            )
+        } else {
+            contentResolver.openFileDescriptor(level.uri!!, "r")
+                ?: throw IllegalStateException(
+                    "Arsip radio tidak dapat dibuka."
+                )
+        }
+
+    private fun scanRadioLevel(
+        level: RadioLevel, depth: Int,
+        items: MutableList<RadioAwcItem>,
+        chain: List<RadioLevel> = listOf(level)
+    ) {
+        for (entry in level.archive.entries) {
+            if (items.size >= 300) return
+            if (entry.kind == RpfEntryKind.DIRECTORY) continue
+            val lower = entry.name.lowercase()
+            if (lower.endsWith(".awc")) {
+                items.add(
+                    RadioAwcItem(
+                        name = entry.name,
+                        station = RadioStations.recognize(entry.name),
+                        chain = chain,
+                        entryPath = entry.displayPath,
+                        looseUri = null
+                    )
+                )
+            } else if (lower.endsWith(".rpf") && depth < 4) {
+                try {
+                    val nested = File(
+                        cacheDir,
+                        "radio_nested_${System.nanoTime()}_" +
+                            entry.name.replace(
+                                Regex("[^A-Za-z0-9._-]"), "_"
+                            )
+                    )
+                    radioLevelPfd(level).use { pfd ->
+                        nested.outputStream().buffered().use { out ->
+                            Rpf7Archive.extractEntry(pfd, entry, out)
+                        }
+                    }
+                    val nestedArchive = ParcelFileDescriptor.open(
+                        nested, ParcelFileDescriptor.MODE_READ_ONLY
+                    ).use { pfd ->
+                        Rpf7Archive.parse(pfd, nested.length())
+                    }
+                    val nestedLevel = RadioLevel(
+                        null, nested, nestedArchive,
+                        entry.displayPath
+                    )
+                    scanRadioLevel(
+                        nestedLevel, depth + 1, items,
+                        chain + nestedLevel
+                    )
+                } catch (_: Throwable) {
+                    // Arsip dalam yang terenkripsi dilewati;
+                    // .awc lain tetap ditampilkan.
+                    radioSkippedNested++
+                }
+            }
+        }
+    }
+
+    private fun renderRadioItems() {
+        radioList.removeAllViews()
+        for (item in radioItems) {
+            val where = item.chain.mapNotNull {
+                it.parentEntryPath
+            }.joinToString(" › ")
+            radioList.addView(radioCard(
+                "📻 " + (item.station ?: item.name),
+                item.name + if (where.isNotEmpty())
+                    " · di $where" else ""
+            ) { openRadioItem(item) })
+        }
+    }
+
+    private fun openRadioAwcLoose(uri: Uri) {
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        } catch (_: Throwable) {}
+        showProgress("Memuat file .awc…")
+        worker.execute {
+            try {
+                val bytes = contentResolver.openInputStream(uri)
+                    ?.use { it.readBytes() }
+                    ?: throw IllegalStateException(
+                        "File .awc tidak dapat dibuka."
+                    )
+                val name = cleanFileName(queryName(uri))
+                val item = RadioAwcItem(
+                    name, RadioStations.recognize(name),
+                    emptyList(), null, uri
+                )
+                val parsed = prepareRadioAwc(bytes)
+                runOnUiThread {
+                    hideProgress()
+                    radioCurrentItem = item
+                    radioCurrentBytes = bytes
+                    radioCurrentAwc = parsed
+                    renderRadioStreams()
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    toast(describeError("Buka .awc gagal", e))
+                }
+            }
+        }
+    }
+
+    private fun openRadioItem(item: RadioAwcItem) {
+        showProgress("Memuat ${item.name}…")
+        worker.execute {
+            try {
+                if (item.carvedUri != null &&
+                    item.carvedOffset >= 0
+                ) {
+                    val bytes = contentResolver
+                        .openFileDescriptor(item.carvedUri, "r")
+                        ?.use { pfd ->
+                            val channel = java.io.FileInputStream(
+                                pfd.fileDescriptor
+                            ).channel
+                            val buf = java.nio.ByteBuffer
+                                .allocate(item.carvedSize.toInt())
+                            var pos = item.carvedOffset
+                            while (buf.hasRemaining()) {
+                                val n = channel.read(buf, pos)
+                                require(n > 0) {
+                                    "File .awc terpotong."
+                                }
+                                pos += n
+                            }
+                            buf.array()
+                        } ?: throw IllegalStateException(
+                            "RPF tidak dapat dibuka."
+                        )
+                    val parsed = prepareRadioAwc(bytes)
+                    runOnUiThread {
+                        hideProgress()
+                        radioCurrentItem = item
+                        radioCurrentBytes = bytes
+                        radioCurrentAwc = parsed
+                        renderRadioStreams()
+                    }
+                    return@execute
+                }
+                val level = item.chain.last()
+                val entry = level.archive.entries.firstOrNull {
+                    it.displayPath == item.entryPath
+                } ?: throw IllegalStateException(
+                    "File .awc tidak ditemukan di arsip."
+                )
+                val temp = File(
+                    cacheDir, "radio_awc_${System.nanoTime()}.awc"
+                )
+                try {
+                    radioLevelPfd(level).use { pfd ->
+                        temp.outputStream().buffered().use { out ->
+                            Rpf7Archive.extractEntry(pfd, entry, out)
+                        }
+                    }
+                    require(temp.length() <= 512L * 1024 * 1024) {
+                        "File .awc di atas 512 MB, terlalu besar " +
+                            "untuk dibuka di Radio Konverter."
+                    }
+                    val bytes = temp.readBytes()
+                    val parsed = prepareRadioAwc(bytes)
+                    runOnUiThread {
+                        hideProgress()
+                        radioCurrentItem = item
+                        radioCurrentBytes = bytes
+                        radioCurrentAwc = parsed
+                        renderRadioStreams()
+                    }
+                } finally {
+                    temp.delete()
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    toast(describeError("Buka .awc gagal", e))
+                }
+            }
+        }
+    }
+
+    private fun renderRadioStreams() {
+        val item = radioCurrentItem ?: return
+        val awc = radioCurrentAwc ?: return
+        val sounds = awc.streams.filter {
+            it.tags.any { t -> t.type == 0x55 }
+        }
+        radioStatus.text =
+            "📻 ${item.station ?: item.name} · ${item.name} · " +
+                "${sounds.size} lagu/stream. Ketuk lagu untuk " +
+                "ganti dari MP3."
+        radioList.removeAllViews()
+        if (radioItems.isNotEmpty()) {
+            radioList.addView(radioCard(
+                "← Kembali ke daftar stasiun",
+                "${radioItems.size} file .awc"
+            ) {
+                radioStatus.text =
+                    "${radioItems.size} file .awc ditemukan. " +
+                        "Ketuk stasiunnya."
+                renderRadioItems()
+            })
+        }
+        for ((n, stream) in sounds.withIndex()) {
+            val dur = stream.durationSec()
+            val durText = if (dur > 0) {
+                val m = (dur / 60).toInt()
+                val s = (dur % 60).toInt()
+                " · $m:${s.toString().padStart(2, '0')}"
+            } else ""
+            val kind = if (stream.isStreamed) "stream radio"
+                else "suara"
+            radioList.addView(radioCard(
+                "🎵 Lagu ${n + 1} · " +
+                    AwcEngine.codecName(stream.codec),
+                "$kind · ${stream.channels} kanal · " +
+                    "${stream.sampleRate} Hz$durText"
+            ) { showRadioStreamActions(stream, n + 1) })
+        }
+        if (sounds.isEmpty()) {
+            radioList.addView(radioCard(
+                "Tidak ada lagu terbaca",
+                "File .awc ini mungkin terenkripsi atau " +
+                    "formatnya belum dikenali."
+            ) {})
+        }
+    }
+
+    private fun showRadioStreamActions(
+        stream: AwcEngine.StreamInfo, number: Int
+    ) {
+        // v0.9.36 permintaan Yudha: menu Dengar pratinjau
+        // dihapus, ketuk lagu langsung untuk ganti lagu.
+        val labels = arrayOf(
+            "🔁 Ganti lagu ini dari MP3",
+            "Batal"
+        )
+        darkAlertBuilder()
+            .setTitle(
+                "Lagu $number · " +
+                    AwcEngine.codecName(stream.codec)
+            )
+            .setItems(labels) { _, which ->
+                if (which == 0) {
+                    radioPendingStream = stream
+                    toast(
+                        "Pilih file MP3 pengganti lagu $number."
+                    )
+                    chooseRadioMp3.launch(
+                        arrayOf("audio/*", "*/*")
+                    )
+                }
+            }
+            .create().showDark()
+    }
+
+    private fun decodeOpusPackets(
+        packets: List<ByteArray>
+    ): ShortArray {
+        require(packets.isNotEmpty()) { "Paket Opus kosong." }
+        val format = android.media.MediaFormat.createAudioFormat(
+            android.media.MediaFormat.MIMETYPE_AUDIO_OPUS,
+            48000, 1
+        )
+        val head = ByteArray(19)
+        "OpusHead".toByteArray(Charsets.US_ASCII).copyInto(head, 0)
+        head[8] = 1
+        head[9] = 1
+        head[10] = (312 and 0xFF).toByte()
+        head[11] = ((312 shr 8) and 0xFF).toByte()
+        val rateBuf = java.nio.ByteBuffer.allocate(4)
+            .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .putInt(48000)
+        rateBuf.array().copyInto(head, 12)
+        format.setByteBuffer(
+            "csd-0", java.nio.ByteBuffer.wrap(head)
+        )
+        format.setByteBuffer(
+            "csd-1",
+            java.nio.ByteBuffer.wrap(
+                java.nio.ByteBuffer.allocate(8)
+                    .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                    .putLong(0).array()
+            )
+        )
+        format.setByteBuffer(
+            "csd-2",
+            java.nio.ByteBuffer.wrap(
+                java.nio.ByteBuffer.allocate(8)
+                    .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                    .putLong(0).array()
+            )
+        )
+        val codec = android.media.MediaCodec.createDecoderByType(
+            android.media.MediaFormat.MIMETYPE_AUDIO_OPUS
+        )
+        val out = mutableListOf<Short>()
+        try {
+            codec.configure(format, null, null, 0)
+            codec.start()
+            var next = 0
+            var inputDone = false
+            val info = android.media.MediaCodec.BufferInfo()
+            var guard = 0
+            while (guard++ < 200_000) {
+                if (!inputDone) {
+                    val idx = codec.dequeueInputBuffer(10_000)
+                    if (idx >= 0) {
+                        val buf = codec.getInputBuffer(idx)!!
+                        buf.clear()
+                        if (next < packets.size) {
+                            buf.put(packets[next])
+                            codec.queueInputBuffer(
+                                idx, 0, packets[next].size,
+                                next * 20_000L, 0
+                            )
+                            next++
+                        } else {
+                            codec.queueInputBuffer(
+                                idx, 0, 0, 0,
+                                android.media.MediaCodec
+                                    .BUFFER_FLAG_END_OF_STREAM
+                            )
+                            inputDone = true
+                        }
+                    }
+                }
+                val outIdx = codec.dequeueOutputBuffer(info, 10_000)
+                if (outIdx >= 0) {
+                    if (info.size > 0) {
+                        val buf = codec.getOutputBuffer(outIdx)!!
+                        buf.position(info.offset)
+                        buf.limit(info.offset + info.size)
+                        buf.order(
+                            java.nio.ByteOrder.LITTLE_ENDIAN
+                        )
+                        while (buf.remaining() >= 2) {
+                            out.add(buf.short)
+                        }
+                    }
+                    val eos = info.flags and
+                        android.media.MediaCodec
+                            .BUFFER_FLAG_END_OF_STREAM != 0
+                    codec.releaseOutputBuffer(outIdx, false)
+                    if (eos) break
+                }
+            }
+        } finally {
+            try { codec.stop() } catch (_: Throwable) {}
+            codec.release()
+        }
+        return ShortArray(out.size) { out[it] }
+    }
+
+    private fun handleRadioMp3(uri: Uri) {
+        val item = radioCurrentItem ?: return
+        val awc = radioCurrentAwc ?: return
+        val stream = radioPendingStream ?: return
+        radioPendingStream = null
+        showProgress(
+            "Mengonversi MP3 ke " +
+                AwcEngine.codecName(stream.codec) + "…"
+        )
+        worker.execute {
+            val temps = mutableListOf<File>()
+            try {
+                val mp3File = File(
+                    cacheDir, "radio_in_${System.nanoTime()}"
+                )
+                temps.add(mp3File)
+                contentResolver.openInputStream(uri)?.use { input ->
+                    mp3File.outputStream().use { input.copyTo(it) }
+                } ?: throw IllegalStateException(
+                    "File MP3 tidak dapat dibuka."
+                )
+                val newBytes = if (
+                    stream.codec == AwcEngine.CODEC_MP3 ||
+                    (stream.codec == AwcEngine.CODEC_13 &&
+                        AwcEngine.detectFormat(awc, stream)
+                            .format ==
+                            AwcEngine.StreamDataFormat.MP3)
+                ) {
+                    AwcEngine.replaceWithMp3(
+                        awc, stream, mp3File.readBytes()
+                    )
+                } else {
+                    val pcm = AudioFileDecoder.decode(mp3File)
+                    AwcEngine.replaceWithPcm(awc, stream, pcm)
+                }
+                // Hasil dibangun dari data polos; bila aslinya
+                // terenkripsi dan kuncinya terbukti cocok,
+                // enkripsi kembali supaya game bisa membacanya.
+                val plainNewBytes = newBytes
+                val writeBytes = radioAwcKeyUsed?.let { key ->
+                    AwcEngine.transformData(
+                        AwcEngine.parse(plainNewBytes), key,
+                        encrypt = true
+                    )
+                } ?: plainNewBytes
+                // Periksa hasil bisa dibaca ulang.
+                AwcEngine.parse(writeBytes)
+                // Cadangan .awc asli sebelum diganti.
+                val backupDir = File(filesDir, "radio_backup")
+                backupDir.mkdirs()
+                val backup = File(
+                    backupDir,
+                    item.name.removeSuffix(".awc") + "." +
+                        System.currentTimeMillis() + ".bak.awc"
+                )
+                radioCurrentBytes?.let { backup.writeBytes(it) }
+
+                if (item.carvedUri != null) {
+                    // RPF asal ber-TOC terenkripsi: hasil tidak
+                    // bisa ditulis kembali ke dalamnya tanpa
+                    // kunci, jadi disimpan sebagai .awc baru.
+                    val outFile = File(
+                        backupDir,
+                        item.name.removeSuffix(".awc") +
+                            ".baru.awc"
+                    )
+                    outFile.writeBytes(writeBytes)
+                    val parsedCarved = AwcEngine.parse(plainNewBytes)
+                    runOnUiThread {
+                        hideProgress()
+                        radioCurrentBytes = writeBytes
+                        radioCurrentAwc = parsedCarved
+                        renderRadioStreams()
+                        toast(
+                            "Lagu terganti, tersimpan sebagai " +
+                                "file .awc baru di folder " +
+                                "aplikasi radio_backup karena " +
+                                "RPF asalnya ber-TOC " +
+                                "terenkripsi. Pakai Ekstrak " +
+                                ".awc ini untuk mengambilnya."
+                        )
+                    }
+                    return@execute
+                }
+                if (item.looseUri != null) {
+                    contentResolver.openOutputStream(
+                        item.looseUri, "wt"
+                    )?.use { it.write(writeBytes) }
+                        ?: throw IllegalStateException(
+                            "File .awc asli tidak bisa ditulis. " +
+                                "Pakai Ekstrak .awc ini untuk " +
+                                "menyimpan hasilnya."
+                        )
+                } else {
+                    // Tulis kembali ke RPF: rebuild dari level
+                    // terdalam naik ke RPF teratas.
+                    var childFile = File(
+                        cacheDir,
+                        "radio_new_awc_${System.nanoTime()}.awc"
+                    )
+                    temps.add(childFile)
+                    childFile.writeBytes(writeBytes)
+                    var childPath = item.entryPath!!
+                    var finalFile: File? = null
+                    for (index in item.chain.lastIndex downTo 0) {
+                        val level = item.chain[index]
+                        val rebuilt = File(
+                            cacheDir,
+                            "radio_rebuilt_${index}_" +
+                                "${System.nanoTime()}.rpf"
+                        )
+                        temps.add(rebuilt)
+                        val input = radioLevelPfd(level)
+                        val output = ParcelFileDescriptor.open(
+                            rebuilt,
+                            ParcelFileDescriptor.MODE_CREATE or
+                                ParcelFileDescriptor
+                                    .MODE_READ_WRITE or
+                                ParcelFileDescriptor.MODE_TRUNCATE
+                        )
+                        input.use { src ->
+                            output.use { dst ->
+                                Rpf7Writer.rebuild(
+                                    src, level.archive, dst,
+                                    mapOf(childPath to childFile),
+                                    emptyMap(), emptySet()
+                                )
+                            }
+                        }
+                        if (index == 0) {
+                            finalFile = rebuilt
+                        } else {
+                            childFile = rebuilt
+                            childPath =
+                                level.parentEntryPath!!
+                        }
+                    }
+                    val topUri = item.chain.first().uri
+                        ?: throw IllegalStateException(
+                            "RPF teratas tidak ditemukan."
+                        )
+                    writeRebuildToOriginalVerified(
+                        topUri, finalFile!!, finalFile.length()
+                    )
+                }
+                val parsed = AwcEngine.parse(plainNewBytes)
+                runOnUiThread {
+                    hideProgress()
+                    radioCurrentBytes = writeBytes
+                    radioCurrentAwc = parsed
+                    renderRadioStreams()
+                    toast(
+                        "Lagu terganti dan tersimpan. Cadangan " +
+                            ".awc asli ada di folder aplikasi " +
+                            "radio_backup."
+                    )
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    toast(
+                        describeError(
+                            "Ganti lagu radio gagal", e
+                        )
+                    )
+                }
+            } finally {
+                temps.forEach { it.delete() }
+            }
+        }
+    }
+
+
     // ---------- MENU EDITOR 3D TERPISAH (v0.7.91) ----------
 
     private fun setEditor3dMode(enabled: Boolean) {
         setMainMode(if (enabled) 2 else 0)
     }
 
-    /** Mode menu utama: 0 RPF Editor, 1 Konversi, 2 Editor 3D. */
+    /**
+     * Susun kartu menu: tampilan awal 2x2 besar fokus menu,
+     * sesudah menu diketuk jadi satu baris kecil di atas
+     * supaya fokus pindah ke daftar isi menu itu.
+     */
+    private fun layoutMenuCards(home: Boolean) {
+        if (!::menuGrid.isInitialized) return
+        val cards = listOf(
+            rpfModeButton, convertModeButton,
+            radioModeButton, editor3dModeButton,
+            fivemModeButton
+        )
+        cards.forEach { (it.parent as? ViewGroup)?.removeView(it) }
+        menuGrid.removeAllViews()
+        menuCompactRow.removeAllViews()
+        fun style(card: LinearLayout) {
+            val icon = card.getChildAt(0)
+            val title = card.getChildAt(1) as TrTextView
+            val subtitle = card.getChildAt(2) as TrTextView
+            if (home) {
+                card.setPadding(dp(10), dp(14), dp(10), dp(14))
+                card.minimumHeight = dp(188)
+                icon.layoutParams = LinearLayout.LayoutParams(
+                    dp(80), dp(80)
+                )
+                title.textSize = 17f
+                title.setAutoSizeTextTypeUniformWithConfiguration(
+                    13, 17, 1, TypedValue.COMPLEX_UNIT_SP
+                )
+                subtitle.textSize = 12.5f
+                subtitle.setLineSpacing(dp(2).toFloat(), 1.15f)
+            } else {
+                card.minimumHeight = 0
+                card.setPadding(dp(3), dp(7), dp(3), dp(6))
+                icon.layoutParams = LinearLayout.LayoutParams(
+                    dp(34), dp(34)
+                )
+                title.textSize = 14f
+                title.setAutoSizeTextTypeUniformWithConfiguration(
+                    10, 13, 1, TypedValue.COMPLEX_UNIT_SP
+                )
+                subtitle.textSize = 9.5f
+            }
+        }
+        cards.forEach { style(it) }
+        if (home) {
+            menuGrid.visibility = View.VISIBLE
+            menuCompactRow.visibility = View.GONE
+            listOf(
+                listOf(cards[0], cards[1]),
+                listOf(cards[2], cards[3]),
+                listOf(cards[4])
+            ).forEachIndexed { rowIndex, rowCards ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                rowCards.forEachIndexed { index, card ->
+                    // Tinggi kartu mengikuti isi supaya
+                    // keterangan dua baris tampil utuh,
+                    // tidak terpotong tepi bawah kartu.
+                    row.addView(card, LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                    ).apply {
+                        if (index == 0 && rowCards.size > 1) {
+                            marginEnd = dp(10)
+                        }
+                    })
+                }
+                menuGrid.addView(row, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (rowIndex > 0) topMargin = dp(10)
+                })
+            }
+        } else {
+            // Fokus isi menu yang dipilih saja (v0.9.35):
+            // keempat kartu menu disembunyikan, yang tampil
+            // hanya judul bagian ini + tombol Menu.
+            menuGrid.visibility = View.GONE
+            menuCompactRow.visibility = View.GONE
+        }
+        if (::sectionHeader.isInitialized) {
+            sectionHeader.visibility =
+                if (home) View.GONE else View.VISIBLE
+        }
+    }
+
+    /** Mode menu: -1 awal, 0 RPF, 1 Konversi, 2 Editor 3D, 3 Radio, 4 FiveM. */
     private fun setMainMode(mode: Int) {
         mainMode = mode
+        layoutMenuCards(home = mode == -1)
+        if (::sectionTitle.isInitialized) {
+            val (t, sub) = when (mode) {
+                0 -> "RPF Editor" to
+                    "Kelola & edit isi file RPF"
+                1 -> "Konversi DLC" to
+                    "Konversi ped jadi dlc.rpf"
+                3 -> "Radio Konverter" to
+                    "Edit radio & konversi MP3"
+                2 -> "Editor 3D" to
+                    "Lihat & edit model 3D"
+                4 -> "Konversi FiveM" to
+                    "Kendaraan & ped FiveM jadi dlc.rpf"
+                else -> "" to ""
+            }
+            sectionTitle.text = t
+            sectionSubtitle.text = sub
+        }
+        if (::homeRecentScroll.isInitialized) {
+            homeRecentScroll.visibility =
+                if (mode == -1) View.VISIBLE else View.GONE
+            if (mode == -1) renderHomeRecent()
+        }
         editor3dMode = mode == 2
         convertMode = mode == 1
         if (::editor3dContainer.isInitialized) {
@@ -9175,6 +16316,14 @@ class MainActivity : ComponentActivity() {
         if (::convertContainer.isInitialized) {
             convertContainer.visibility =
                 if (mode == 1) View.VISIBLE else View.GONE
+        }
+        if (::radioContainer.isInitialized) {
+            radioContainer.visibility =
+                if (mode == 3) View.VISIBLE else View.GONE
+        }
+        if (::fivemContainer.isInitialized) {
+            fivemContainer.visibility =
+                if (mode == 4) View.VISIBLE else View.GONE
         }
         rpfOnlyViews.forEach {
             it.visibility = if (mode == 0) View.VISIBLE else View.GONE
@@ -9200,7 +16349,10 @@ class MainActivity : ComponentActivity() {
     // Kartu daftar Editor 3D: ikon, nama, dan keterangan sama
     // seperti kartu daftar isi RPF Editor (permintaan Yudha).
     private fun makeEditor3dCard(
-        entry: Rpf7Entry, actionLabel: String, action: () -> Unit
+        entry: Rpf7Entry, actionLabel: String,
+        subtitlePath: String = entry.displayPath,
+        favKey: String? = null,
+        action: () -> Unit
     ): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -9208,8 +16360,8 @@ class MainActivity : ComponentActivity() {
             background = roundedBg(
                 Theme.c(26, 30, 40), 16, Theme.c(38, 44, 58)
             )
-            setPadding(dp(12), dp(11), dp(12), dp(11))
-            minimumHeight = dp(66)
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            minimumHeight = dp(54)
             isClickable = true
             isFocusable = true
             contentDescription = "$actionLabel ${entry.displayPath}"
@@ -9218,21 +16370,21 @@ class MainActivity : ComponentActivity() {
         val (glyph, iconBg) = entryIcon(entry.name, entry.kind)
         card.addView(TrTextView(this).apply {
             text = glyph
-            textSize = if (glyph.length > 1) 13f else 17f
+            textSize = if (glyph.length > 1) 12f else 16f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.c(221, 214, 254))
             gravity = Gravity.CENTER
             background = roundedBg(iconBg, 12)
             contentDescription = entryTypeLabel(entry.name, entry.kind)
-        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply {
-            marginEnd = dp(11)
+        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+            marginEnd = dp(9)
         })
         val texts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
         texts.addView(TrTextView(this).apply {
             text = entry.name
-            textSize = 15.5f
+            textSize = 14.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.text())
             maxLines = 1
@@ -9246,15 +16398,36 @@ class MainActivity : ComponentActivity() {
                     } else if (entry.uncompressedSize > 0L) {
                         entry.uncompressedSize
                     } else entry.storedSize
-                ) + " · " + entry.displayPath
-            textSize = 12.5f
-            setTextColor(Theme.c(139, 148, 167))
+                ) + " · " + subtitlePath
+            textSize = 11.5f
+            setTextColor(Theme.c(160, 170, 190))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         })
         card.addView(texts, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
+        if (favKey != null) {
+            val isFav = favKey in favoriteModelKeys()
+            card.addView(TrTextView(this).apply {
+                text = if (isFav) "★\nFavorit"
+                    else "☆\nFavorit"
+                textSize = 10f
+                gravity = Gravity.CENTER
+                setTextColor(
+                    if (isFav) Color.rgb(250, 204, 21)
+                    else Theme.c(139, 148, 167))
+                setPadding(dp(6), dp(4), dp(2), dp(4))
+                isClickable = true
+                isFocusable = true
+                contentDescription =
+                    if (isFav) "Hapus dari favorit"
+                    else "Tandai favorit"
+                setOnClickListener {
+                    toggleFavoriteModel(favKey)
+                }
+            })
+        }
         card.addView(TrTextView(this).apply {
             text = "›"; textSize = 20f
             setTextColor(Theme.c(100, 116, 139))
@@ -9264,7 +16437,7 @@ class MainActivity : ComponentActivity() {
         card.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(7) }
+        ).apply { bottomMargin = dp(4) }
         return card
     }
 
@@ -9274,77 +16447,833 @@ class MainActivity : ComponentActivity() {
         val parsed = archive
         if (parsed == null) {
             editor3dStatus.text =
-                "Belum ada arsip dibuka. Tekan Buka RPF kendaraan / ped, " +
-                "pilih dlc.rpf kendaraan atau ped kamu."
+                "Belum ada yang dibuka. Tekan Buka RPF apa saja, " +
+                "Buka file .ydd/.ytd, atau Buka folder."
             return
         }
-        val yfts = parsed.entries.filter {
-            it.kind == RpfEntryKind.RESOURCE &&
-                (it.name.lowercase(Locale.US).endsWith(".yft") ||
-                    it.name.lowercase(Locale.US).endsWith(".ydd"))
-        }.sortedBy { it.displayPath.lowercase(Locale.US) }
-        val ytds = parsed.entries.filter {
-            it.kind == RpfEntryKind.RESOURCE &&
-                it.name.lowercase(Locale.US).endsWith(".ytd")
-        }.sortedBy { it.displayPath.lowercase(Locale.US) }
-        val nested = parsed.entries.filter {
-            it.kind == RpfEntryKind.BINARY &&
-                it.name.lowercase(Locale.US).endsWith(".rpf")
-        }.sortedBy { it.displayPath.lowercase(Locale.US) }
-        // v0.7.91 permintaan Yudha: dlc.rpf dibaca otomatis
-        // sampai ke vehicles.rpf di dalamnya, tidak perlu ketuk
-        // arsip di dalam arsip satu per satu. Sekali per arsip
-        // induk supaya tombol kembali tidak terjebak membuka lagi.
-        if (editor3dMode && yfts.isEmpty() && nested.isNotEmpty()) {
-            val key = System.identityHashCode(parsed)
-            if (key !in editor3dAutoOpened) {
-                editor3dAutoOpened.add(key)
-                val target = nested.firstOrNull {
-                    it.name.equals("vehicles.rpf", ignoreCase = true)
-                } ?: nested.firstOrNull {
-                    it.displayPath.contains("vehicle", ignoreCase = true)
-                } ?: nested.singleOrNull()
-                if (target != null) {
-                    editor3dStatus.text =
-                        "Membaca isi dlc otomatis: membuka " +
-                        target.displayPath + "…"
-                    openNestedArchive(target)
-                    return
-                }
+        val key = System.identityHashCode(parsed).toString() + "|" +
+            archiveStack.size + "|" + (currentParentEntryPath ?: "")
+        if (editor3dScanKey != key) {
+            if (editor3dScanningKey != key) {
+                editor3dScanningKey = key
+                editor3dStatus.text =
+                    "Memindai semua model 3D di arsip ini dan " +
+                    "arsip .rpf di dalamnya…"
+                startEditor3dScan(parsed, key)
+            } else {
+                editor3dStatus.text =
+                    "Memindai semua model 3D di arsip ini dan " +
+                    "arsip .rpf di dalamnya…"
+                showProgress(
+                    "Memuat model 3D dari " + fileName.text + "…"
+                )
             }
-        }
-        if (yfts.isEmpty() && ytds.isEmpty() && nested.isEmpty()) {
-            editor3dStatus.text =
-                "Tidak ada file .yft/.ydd di arsip ini. Buka dlc.rpf " +
-                "kendaraan atau ped, modelnya biasanya di arsip di dalamnya."
             return
         }
-        editor3dStatus.text =
-            "${yfts.size} file model .yft/.ydd, ${ytds.size} tekstur " +
-            ".ytd" +
-            (if (nested.isNotEmpty()) {
-                ", ${nested.size} arsip .rpf di dalam"
-            } else "") +
-            ". Ketuk .yft/.ydd untuk melihat 3D full dengan teksturnya, " +
-            "ketuk .ytd untuk mengedit isi teksturnya:"
-        yfts.take(200).forEach { entry ->
-            editor3dList.addView(makeEditor3dCard(entry, "Lihat 3D") {
-                openModelViewer(entry)
-            })
+        val q = editor3dSearchQuery
+        // Daftar hanya model utuh: .ydd/.yft digabung dengan
+        // .ytd pasangannya jadi satu item, .ytd tidak tampil
+        // sendiri supaya mudah dicari (androidv 2095 model).
+        // Pasangan dihitung sekali per hasil pindai, bukan
+        // tiap huruf pencarian (v0.9.13).
+        fun pairBase(item: Editor3dItem): String {
+            var base = item.entry.name.lowercase(Locale.US)
+                .removeSuffix(".ydd").removeSuffix(".yft")
+                .removeSuffix(".ytd").removeSuffix("_hi")
+                .removeSuffix("+hi")
+            // Pasangan pakaian dlc/androidv: model
+            // lowr_023_u.ydd, teksturnya
+            // lowr_diff_023_a_uni.ytd. Samakan kuncinya
+            // jadi lowr_023, kalau tidak .ytd-nya tidak
+            // pernah ketemu sebagai pasangan.
+            Regex("^(.+?)_diff_(\\d{3})_.*")
+                .find(base)?.let {
+                    base = it.groupValues[1] + "_" +
+                        it.groupValues[2]
+                }
+            Regex("^(.+?)_(\\d{3})_[a-z]$")
+                .find(base)?.let {
+                    base = it.groupValues[1] + "_" +
+                        it.groupValues[2]
+                }
+            return base
         }
-        ytds.take(200).forEach { entry ->
+        fun pairKey(item: Editor3dItem): String {
+            val dir = item.fullPath.substringBeforeLast('/', "")
+            return item.chain.joinToString("/") + "|" +
+                dir.lowercase(Locale.US) + "|" + pairBase(item)
+        }
+        if (editor3dPairCacheKey != key) {
+            editor3dPairCacheKey = key
+            val ytdItems = editor3dItems.filter {
+                it.entry.name.lowercase(Locale.US).endsWith(".ytd")
+            }
+            // Tepat sefolder/searsip dulu, lalu cadangan
+            // nama pasangan di folder/arsip dlc lain
+            // (kunci "base|..."), supaya .ytd dlc yang
+            // letaknya beda tetap ditemukan.
+            editor3dPairCache = ytdItems
+                .associateBy { "base|" + pairBase(it) } +
+                ytdItems.associateBy { pairKey(it) }
+            // .yft tidak ditampilkan bila model 3D-nya sudah
+            // ada sebagai .ydd pasangan (ped androidv), karena
+            // modelnya di .ydd. .yft kendaraan tanpa .ydd
+            // pasangan tetap tampil supaya kendaraan bisa dibuka.
+            val yddKeys = editor3dItems.filter {
+                it.entry.name.lowercase(Locale.US).endsWith(".ydd")
+            }.map { pairKey(it) }.toSet()
+            // File/folder lepas: .ytd tanpa pasangan model
+            // tetap tampil supaya bisa dibuka/diedit; .ytd
+            // pasangan model menyatu di kartu modelnya.
+            val pairedYtdPaths = if (looseMode) {
+                editor3dItems.filter { item ->
+                    val n = item.entry.name.lowercase(Locale.US)
+                    n.endsWith(".ydd") || n.endsWith(".yft")
+                }.mapNotNull { item ->
+                    (editor3dPairCache[pairKey(item)]
+                        ?: editor3dPairCache[
+                            "base|" + pairBase(item)])
+                        ?.fullPath
+                }.toSet()
+            } else emptySet()
+            editor3dModelsCache = editor3dItems.filter { item ->
+                val n = item.entry.name.lowercase(Locale.US)
+                (!n.endsWith(".ytd") ||
+                    (looseMode &&
+                        item.fullPath !in pairedYtdPaths)) &&
+                    !(n.endsWith(".yft") && pairKey(item) in yddKeys)
+            }
+            editor3dVisibleLimit = 120
+        }
+        val pairYtd = editor3dPairCache
+        val allModels = editor3dModelsCache
+        val favKeys = favoriteModelKeys()
+        editor3dFavButton?.text =
+            if (editor3dFavoritesOnly) "★ Favorit"
+            else "☆ Favorit"
+        val searched = if (q.isBlank()) allModels else
+            allModels.filter { item ->
+                item.fullPath.lowercase(Locale.US).contains(q) ||
+                    ((pairYtd[pairKey(item)]
+                        ?: pairYtd["base|" + pairBase(item)])
+                        ?.fullPath?.lowercase(Locale.US)
+                        ?.contains(q) == true)
+            }
+        val models = if (editor3dFavoritesOnly) {
+            searched.filter { item ->
+                (fileName.text.toString() + "|" +
+                    item.fullPath) in favKeys
+            }
+        } else searched
+        editor3dStatus.text =
+            "${models.size} " +
+            (if (looseMode) "file .ydd/.ytd" else "model utuh") +
+            (if (editor3dFavoritesOnly) " favorit" else "") +
+            (if (q.isNotBlank()) " untuk \"$q\"" else "") +
+            " · " + editor3dScanNote
+        models.take(editor3dVisibleLimit).forEach { item ->
+            val pair = pairYtd[pairKey(item)]
+                ?: pairYtd["base|" + pairBase(item)]
+            val isYtdItem = item.entry.name
+                .lowercase(Locale.US).endsWith(".ytd")
+            val subtitle = item.fullPath + when {
+                isYtdItem -> " • ketuk untuk edit tekstur"
+                pair != null -> " • + " + pair.entry.name
+                looseMode -> " • tanpa .ytd pasangan"
+                else -> " • tekstur dari arsip ini"
+            }
             editor3dList.addView(
-                makeEditor3dCard(entry, "Edit isi tekstur") {
-                    openYtdEditor(entry, null)
+                makeEditor3dCard(
+                    item.entry,
+                    if (isYtdItem) "Edit tekstur" else "Lihat 3D",
+                    subtitle,
+                    favKey = fileName.text.toString() + "|" +
+                        item.fullPath
+                ) {
+                    openEditor3dItem(item)
                 }
             )
         }
-        nested.take(100).forEach { entry ->
-            editor3dList.addView(makeEditor3dCard(entry, "Buka arsip") {
-                openNestedArchive(entry)
-            })
+        if (models.size > editor3dVisibleLimit) {
+            val shown = editor3dVisibleLimit
+            editor3dList.addView(makeButton(
+                "Tampilkan lebih banyak (${models.size - shown} lagi)",
+                accent = false
+            ) {
+                editor3dVisibleLimit = shown + 200
+                refreshEditor3dList()
+            }.apply {
+                textSize = 13f; maxLines = 1; ellipsize = null
+                minimumHeight = dp(44)
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+            ).apply { topMargin = dp(2); bottomMargin = dp(4) })
         }
-        appendEditor3dParts(parsed)
+    }
+
+    private fun startEditor3dScan(parsed: Rpf7Archive, key: String) {
+        showProgress(
+            "Memuat model 3D dari " + fileName.text + "…"
+        )
+        val sourceFileSnap = currentArchiveFile
+        val uriSnap = selectedUri
+        val stagedSnap = LinkedHashMap(stagedReplacements)
+        worker.execute {
+            val items = mutableListOf<Editor3dItem>()
+            var nestedCount = 0
+            var skippedCount = 0
+            fun collect(
+                arch: Rpf7Archive,
+                chain: List<String>,
+                prefix: String
+            ) {
+                for (e in arch.entries) {
+                    val n = e.name.lowercase(Locale.US)
+                    if (e.kind != RpfEntryKind.DIRECTORY &&
+                        (n.endsWith(".yft") || n.endsWith(".ydd") ||
+                            n.endsWith(".ytd"))
+                    ) {
+                        items.add(
+                            Editor3dItem(
+                                e, chain,
+                                prefix + e.displayPath
+                            )
+                        )
+                    }
+                }
+            }
+            fun scanNested(
+                arch: Rpf7Archive,
+                parentFile: File?,
+                chain: List<String>,
+                prefix: String,
+                depth: Int
+            ) {
+                if (depth > 8) return
+                for (e in arch.entries) {
+                    if (nestedCount >= 500) return
+                    if (e.kind == RpfEntryKind.DIRECTORY ||
+                        !e.name.lowercase(Locale.US).endsWith(".rpf")
+                    ) continue
+                    nestedCount++
+                    var temp: File? = null
+                    try {
+                        temp = File(
+                            cacheDir,
+                            "editor3d_scan_" + System.nanoTime() +
+                                ".rpf"
+                        )
+                        val staged = if (chain.isEmpty()) {
+                            stagedSnap[e.displayPath]
+                        } else null
+                        if (staged != null && staged.isFile) {
+                            FileInputStream(staged).use { input ->
+                                temp.outputStream()
+                                    .buffered(1024 * 1024).use { out ->
+                                        input.copyTo(out, 1024 * 1024)
+                                    }
+                            }
+                        } else {
+                            val src = parentFile?.let {
+                                ParcelFileDescriptor.open(
+                                    it,
+                                    ParcelFileDescriptor.MODE_READ_ONLY
+                                )
+                            } ?: (uriSnap?.let {
+                                contentResolver
+                                    .openFileDescriptor(it, "r")
+                            } ?: throw IllegalStateException(
+                                "Sumber arsip tidak tersedia."
+                            ))
+                            src.use { pfd ->
+                                temp.outputStream()
+                                    .buffered(1024 * 1024).use { out ->
+                                        Rpf7Archive.extractEntry(
+                                            pfd, e, out,
+                                            parentFile?.length() ?: -1L
+                                        )
+                                    }
+                            }
+                        }
+                        val child = ParcelFileDescriptor.open(
+                            temp, ParcelFileDescriptor.MODE_READ_ONLY
+                        ).use { pfd ->
+                            Rpf7Archive.parse(pfd, temp.length())
+                        }
+                        val childChain = chain + e.displayPath
+                        val childPrefix = prefix + e.displayPath + " > "
+                        collect(child, childChain, childPrefix)
+                        scanNested(
+                            child, temp, childChain,
+                            childPrefix, depth + 1
+                        )
+                    } catch (_: Throwable) {
+                        skippedCount++
+                    } finally {
+                        temp?.delete()
+                    }
+                }
+            }
+            try {
+                collect(parsed, emptyList(), "")
+                scanNested(parsed, sourceFileSnap, emptyList(), "", 1)
+            } catch (_: Throwable) {
+                skippedCount++
+            }
+            val sorted = items.sortedWith(
+                compareBy(
+                    { item: Editor3dItem ->
+                        val n = item.entry.name
+                            .lowercase(Locale.US)
+                        when {
+                            n.endsWith(".ydd") -> 0
+                            n.endsWith(".yft") -> 1
+                            else -> 2
+                        }
+                    },
+                    { it.entry.name.lowercase(Locale.US) },
+                    { it.fullPath.lowercase(Locale.US) }
+                )
+            )
+            val note = buildString {
+                if (looseMode) {
+                    append("Dibaca dari " + looseTitle + ".")
+                    return@buildString
+                }
+                append("Dipindai dari arsip ini")
+                if (nestedCount > 0) {
+                    append(" dan $nestedCount arsip .rpf di dalamnya")
+                }
+                append(".")
+                if (skippedCount > 0) {
+                    append(
+                        " $skippedCount arsip terenkripsi/rusak " +
+                            "dilewati."
+                    )
+                }
+                if (nestedCount >= 500) {
+                    append(" Batas 500 arsip di dalam tercapai.")
+                }
+            }
+            runOnUiThread {
+                if (editor3dScanningKey == key) {
+                    editor3dScanningKey = null
+                }
+                hideProgress()
+                val nowKey = archive?.let {
+                    System.identityHashCode(it).toString() + "|" +
+                        archiveStack.size + "|" +
+                        (currentParentEntryPath ?: "")
+                }
+                if (nowKey == key) {
+                    editor3dScanKey = key
+                    editor3dItems = sorted
+                    editor3dScanNote = note
+                    if (editor3dMode) refreshEditor3dList()
+                }
+            }
+        }
+    }
+
+
+    // ---------- EDITOR 3D: FILE .YDD/.YTD LEPAS & FOLDER (v0.9.27) ----------
+    // File lepas/folder dibungkus arsip sementara di cache
+    // supaya penampil 3D, Baju per bagian, dan editor .ytd
+    // yang sudah terbukti tetap bekerja apa adanya. Simpan
+    // menulis hasil edit/replace kembali ke file aslinya.
+
+    private fun takeLoosePermission(uri: Uri) {
+        try {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        } catch (_: Throwable) {
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Throwable) { }
+        }
+    }
+
+    private fun handlePickedEditor3dFiles(uris: List<Uri>) {
+        if (hasStagedChanges()) {
+            toast(
+                "Simpan dulu perubahan di arsip ini " +
+                    "sebelum membuka file/folder lain.")
+            return
+        }
+        uris.forEach { takeLoosePermission(it) }
+        val picked = uris.map { uri ->
+            uri to cleanFileName(queryName(uri))
+        }
+        val title = if (picked.size == 1) picked[0].second
+            else "${picked.size} file .ydd/.ytd"
+        openLooseEditor3d(title) {
+            val items = mutableListOf<Triple<String, Uri, String>>()
+            val skipped = mutableListOf<String>()
+            for ((uri, name) in picked) {
+                val lower = name.lowercase(Locale.US)
+                if (lower.endsWith(".ydd") ||
+                    lower.endsWith(".ytd") ||
+                    lower.endsWith(".yft")
+                ) {
+                    items.add(Triple(name, uri, name))
+                } else {
+                    skipped.add(
+                        "$name bukan .ydd/.ytd, dilewati.")
+                }
+            }
+            items to skipped
+        }
+    }
+
+    private fun handlePickedEditor3dFolder(treeUri: Uri) {
+        if (hasStagedChanges()) {
+            toast(
+                "Simpan dulu perubahan di arsip ini " +
+                    "sebelum membuka file/folder lain.")
+            return
+        }
+        takeLoosePermission(treeUri)
+        openLooseEditor3d("") {
+            val rootDocId =
+                DocumentsContract.getTreeDocumentId(treeUri)
+            val rootDocUri = DocumentsContract
+                .buildDocumentUriUsingTree(treeUri, rootDocId)
+            var rootName = ""
+            contentResolver.query(
+                rootDocUri,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME
+                ),
+                null, null, null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    rootName = cleanFileName(
+                        cursor.getString(0) ?: "")
+                }
+            }
+            val items = mutableListOf<Triple<String, Uri, String>>()
+            val skipped = mutableListOf<String>()
+            // DFS iteratif: (documentId, path relatif, kedalaman).
+            val stack = ArrayDeque<Triple<String, String, Int>>()
+            stack.addLast(Triple(rootDocId, "", 0))
+            while (stack.isNotEmpty()) {
+                val (docId, relDir, depth) = stack.removeLast()
+                val childrenUri = DocumentsContract
+                    .buildChildDocumentsUriUsingTree(treeUri, docId)
+                data class Child(
+                    val id: String, val name: String,
+                    val mime: String
+                )
+                val children = mutableListOf<Child>()
+                contentResolver.query(
+                    childrenUri,
+                    arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE
+                    ),
+                    null, null, null
+                )?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        children.add(Child(
+                            id = cursor.getString(0) ?: continue,
+                            name = cursor.getString(1) ?: "",
+                            mime = cursor.getString(2) ?: ""
+                        ))
+                    }
+                }
+                val sorted = children.sortedBy {
+                    it.name.lowercase(Locale.US)
+                }
+                for (child in sorted.reversed()) {
+                    val name = cleanFileName(child.name)
+                    if (name.isBlank()) continue
+                    val rel = if (relDir.isEmpty()) name
+                        else "$relDir/$name"
+                    if (child.mime ==
+                        DocumentsContract.Document.MIME_TYPE_DIR
+                    ) {
+                        if (depth + 1 > 16) {
+                            skipped.add(
+                                "Folder terlalu dalam, " +
+                                    "dilewati: $rel")
+                        } else {
+                            stack.addLast(
+                                Triple(child.id, rel, depth + 1))
+                        }
+                    } else {
+                        val lower = name.lowercase(Locale.US)
+                        if (lower.endsWith(".ydd") ||
+                            lower.endsWith(".ytd") ||
+                            lower.endsWith(".yft")
+                        ) {
+                            items.add(Triple(
+                                rel,
+                                DocumentsContract
+                                    .buildDocumentUriUsingTree(
+                                        treeUri, child.id),
+                                name
+                            ))
+                        }
+                    }
+                }
+            }
+            // Judul folder dipakai lewat looseTitle di bawah.
+            pendingLooseFolderTitle = rootName.ifBlank { "Folder" }
+            items.sortedBy { it.first.lowercase(Locale.US) } to
+                skipped
+        }
+    }
+
+    private var pendingLooseFolderTitle: String = ""
+
+    /**
+     * Kumpulkan file .ydd/.ytd (collect berjalan di worker),
+     * salin ke cache, bungkus jadi arsip sementara, lalu
+     * tampilkan di daftar Editor 3D. Arsip yang sedang
+     * dibuka tidak diganti bila pengumpulan gagal/kosong.
+     */
+    private fun openLooseEditor3d(
+        title: String,
+        collect: () ->
+            Pair<List<Triple<String, Uri, String>>, List<String>>
+    ) {
+        info.text = ""
+        showProgress("Membaca file .ydd/.ytd…")
+        worker.execute {
+            val copied = linkedMapOf<String, File>()
+            val sources = linkedMapOf<String, Uri>()
+            var tempArchive: File? = null
+            try {
+                val (items, skipped0) = collect()
+                val skipped = skipped0.toMutableList()
+                val seen = mutableSetOf<String>()
+                var totalBytes = 0L
+                for ((path, uri, name) in items) {
+                    if (copied.size >= 1000) {
+                        skipped.add(
+                            "Batas 1000 file tercapai, " +
+                                "sisanya dilewati.")
+                        break
+                    }
+                    if (!seen.add(path.lowercase(Locale.US))) {
+                        skipped.add(
+                            "Nama sama, dilewati: $path")
+                        continue
+                    }
+                    var dest: File? = null
+                    try {
+                        dest = File(
+                            cacheDir,
+                            "loose_${System.nanoTime()}_" +
+                                name.replace(
+                                    Regex("[^A-Za-z0-9._-]"), "_")
+                        )
+                        val input = contentResolver
+                            .openInputStream(uri)
+                            ?: throw IllegalStateException(
+                                "tidak dapat dibaca")
+                        input.use { stream ->
+                            dest.outputStream()
+                                .buffered(1024 * 1024).use { out ->
+                                    stream.copyTo(
+                                        out, 1024 * 1024)
+                                }
+                        }
+                        // Header RSC7 wajib, sama seperti
+                        // replace resource di arsip.
+                        val magic = ByteArray(4)
+                        val read = FileInputStream(dest).use {
+                            it.read(magic)
+                        }
+                        require(read == 4 &&
+                            magic.contentEquals(byteArrayOf(
+                                0x52, 0x53, 0x43, 0x37))) {
+                            "header RSC7 tidak valid"
+                        }
+                        totalBytes += dest.length()
+                        require(totalBytes <=
+                            1024L * 1024 * 1024) {
+                            "total file lebih dari 1 GB"
+                        }
+                        copied[path] = dest
+                        sources[path] = uri
+                    } catch (e: Throwable) {
+                        dest?.delete()
+                        seen.remove(path.lowercase(Locale.US))
+                        skipped.add(
+                            "$path dilewati: " +
+                                (e.message ?: "gagal dibaca"))
+                    }
+                }
+                require(copied.isNotEmpty()) {
+                    "Tidak ada file .ydd/.ytd yang bisa " +
+                        "dibaca. Pilih file .ydd/.ytd atau " +
+                        "folder yang berisi file itu."
+                }
+                tempArchive = File(
+                    cacheDir,
+                    "loose_editor3d_${System.nanoTime()}.rpf"
+                )
+                ParcelFileDescriptor.open(
+                    tempArchive,
+                    ParcelFileDescriptor.MODE_CREATE or
+                        ParcelFileDescriptor.MODE_READ_WRITE or
+                        ParcelFileDescriptor.MODE_TRUNCATE
+                ).use { pfd ->
+                    Rpf7Writer.create(pfd, copied)
+                }
+                val parsed = ParcelFileDescriptor.open(
+                    tempArchive,
+                    ParcelFileDescriptor.MODE_READ_ONLY
+                ).use { pfd ->
+                    Rpf7Archive.parse(pfd, tempArchive.length())
+                }
+                val finalTitle = title.ifBlank {
+                    pendingLooseFolderTitle.ifBlank { "Folder" }
+                }
+                val yddCount = copied.keys.count {
+                    it.lowercase(Locale.US).endsWith(".ydd")
+                }
+                val ytdCount = copied.keys.count {
+                    it.lowercase(Locale.US).endsWith(".ytd")
+                }
+                runOnUiThread {
+                    // Ganti keadaan arsip sekarang dengan
+                    // bungkus file/folder lepas ini.
+                    currentArchiveFile?.delete()
+                    archiveStack.forEach { level ->
+                        level.sourceFile?.delete()
+                        (level.stagedReplacements.values +
+                            level.stagedAdditions.values)
+                            .forEach { it.delete() }
+                    }
+                    (stagedReplacements.values +
+                        stagedAdditions.values)
+                        .forEach { it.delete() }
+                    looseCacheFiles.values
+                        .filter { it !in copied.values }
+                        .forEach { it.delete() }
+                    selectedUri = null
+                    archive = parsed
+                    currentArchiveFile = tempArchive
+                    currentParentEntryPath = null
+                    archiveStack.clear()
+                    currentFolderPath = ""
+                    selectedEntry = null
+                    stagedReplacements = linkedMapOf()
+                    stagedAdditions = linkedMapOf()
+                    stagedDeletions = linkedSetOf()
+                    stagedNewFolders = linkedSetOf()
+                    stagedRenames = linkedMapOf()
+                    editor3dScanKey = null
+                    editor3dPairCacheKey = null
+                    looseMode = true
+                    looseTitle = finalTitle
+                    looseSourceUris = sources
+                    looseCacheFiles = copied
+                    autoConsentGiven = false
+                    fileName.text = finalTitle
+                    clearSearch()
+                    setMainMode(2)
+                    renderEntries()
+                    renderActions()
+                    refreshStatus()
+                    info.text =
+                        "$yddCount file .ydd dan $ytdCount " +
+                        "file .ytd dibaca dari $finalTitle."
+                    if (skipped.isNotEmpty()) {
+                        darkAlertBuilder()
+                            .setTitle("Sebagian file dilewati")
+                            .setMessage(
+                                skipped.take(30)
+                                    .joinToString("\n") +
+                                    if (skipped.size > 30) {
+                                        "\n…dan " +
+                                            "${skipped.size - 30} " +
+                                            "lainnya."
+                                    } else ""
+                            )
+                            .setPositiveButton("TUTUP", null)
+                            .create().showDark()
+                    }
+                }
+            } catch (e: Throwable) {
+                copied.values.forEach { it.delete() }
+                tempArchive?.delete()
+                runOnUiThread {
+                    hideProgress()
+                    val message = describeError(
+                        "Tidak dapat membuka file/folder", e)
+                    info.text = message
+                    toast(message)
+                }
+            }
+        }
+    }
+
+    /**
+     * Simpan perubahan file/folder lepas kembali ke file
+     * .ydd/.ytd aslinya, lalu bungkus ulang arsip sementara
+     * supaya daftar dan preview memakai isi terbaru.
+     */
+    private fun saveLooseChanges() {
+        if (!looseMode) return
+        if (stagedAdditions.isNotEmpty() ||
+            stagedDeletions.isNotEmpty() ||
+            stagedNewFolders.isNotEmpty() ||
+            stagedRenames.isNotEmpty()
+        ) {
+            toast(
+                "Di file/folder lepas hanya edit dan replace " +
+                    ".ydd/.ytd yang disimpan ke file asli. " +
+                    "Tambah/hapus/ganti nama file tidak " +
+                    "diterapkan."
+            )
+            return
+        }
+        if (stagedReplacements.isEmpty()) {
+            toast("Belum ada perubahan.")
+            return
+        }
+        val replacements = LinkedHashMap(stagedReplacements)
+        val sources = looseSourceUris
+        val cacheFiles = LinkedHashMap(looseCacheFiles)
+        val oldArchiveFile = currentArchiveFile
+        showProgress("Menyimpan ke file asli…")
+        worker.execute {
+            var newArchive: File? = null
+            try {
+                for ((path, staged) in replacements) {
+                    val uri = sources[path]
+                        ?: throw IllegalStateException(
+                            "File asli $path tidak ditemukan.")
+                    val out = contentResolver
+                        .openOutputStream(uri, "wt")
+                        ?: throw IllegalStateException(
+                            "File asli $path tidak dapat " +
+                                "ditulis. Izin tulis mungkin " +
+                                "tidak diberikan.")
+                    var written = 0L
+                    out.use { stream ->
+                        FileInputStream(staged).use { input ->
+                            val buffer = ByteArray(1024 * 1024)
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                stream.write(buffer, 0, n)
+                                written += n
+                            }
+                        }
+                    }
+                    require(written == staged.length()) {
+                        "Tulisan ke $path tidak utuh."
+                    }
+                    // Salinan cache ikut diperbarui.
+                    cacheFiles[path]?.let { cached ->
+                        FileInputStream(staged).use { input ->
+                            cached.outputStream()
+                                .buffered(1024 * 1024).use { o ->
+                                    input.copyTo(o, 1024 * 1024)
+                                }
+                        }
+                    }
+                }
+                newArchive = File(
+                    cacheDir,
+                    "loose_editor3d_${System.nanoTime()}.rpf"
+                )
+                ParcelFileDescriptor.open(
+                    newArchive,
+                    ParcelFileDescriptor.MODE_CREATE or
+                        ParcelFileDescriptor.MODE_READ_WRITE or
+                        ParcelFileDescriptor.MODE_TRUNCATE
+                ).use { pfd ->
+                    Rpf7Writer.create(pfd, cacheFiles)
+                }
+                val parsed = ParcelFileDescriptor.open(
+                    newArchive,
+                    ParcelFileDescriptor.MODE_READ_ONLY
+                ).use { pfd ->
+                    Rpf7Archive.parse(pfd, newArchive.length())
+                }
+                runOnUiThread {
+                    hideProgress()
+                    archive = parsed
+                    currentArchiveFile = newArchive
+                    looseCacheFiles = cacheFiles
+                    editor3dScanKey = null
+                    editor3dPairCacheKey = null
+                    replacements.values.forEach { it.delete() }
+                    stagedReplacements = linkedMapOf()
+                    if (oldArchiveFile != newArchive) {
+                        oldArchiveFile?.delete()
+                    }
+                    info.text =
+                        "Tersimpan ke file asli: " +
+                        replacements.keys.joinToString(", ")
+                    toast("Tersimpan ke file .ydd/.ytd asli.")
+                    renderEntries()
+                    renderActions()
+                    refreshStatus()
+                    pendingImportResult?.let { result ->
+                        pendingImportResult = null
+                        showImportResultDialog(
+                            result,
+                            "Sudah tersimpan ke file " +
+                                ".ydd/.ytd asli."
+                        )
+                    }
+                }
+            } catch (e: Throwable) {
+                newArchive?.delete()
+                runOnUiThread {
+                    hideProgress()
+                    val message = describeError(
+                        "Simpan ke file asli gagal", e)
+                    info.text = message
+                    toast(message)
+                    renderActions()
+                }
+            }
+        }
+    }
+
+    private fun openEditor3dItem(item: Editor3dItem) {
+        if (blockedByAutoRebuild()) return
+        if (item.chain.isEmpty()) {
+            if (item.entry.name.lowercase(Locale.US)
+                    .endsWith(".ytd")
+            ) {
+                openYtdEditor(item.entry, null)
+            } else {
+                openModelViewer(item.entry)
+            }
+            return
+        }
+        if (hasStagedChanges()) {
+            toast(
+                "Simpan dulu perubahan di arsip ini sebelum " +
+                    "membuka model dari arsip di dalamnya."
+            )
+            return
+        }
+        val first = archive?.entries?.firstOrNull {
+            it.displayPath == item.chain.first()
+        } ?: run {
+            toast("Arsip model ini tidak ditemukan lagi.")
+            return
+        }
+        pendingEditor3dChain = item.chain.drop(1)
+        pendingEditor3dTarget = item.entry.displayPath
+        pendingEditor3dIsYtd = item.entry.name
+            .lowercase(Locale.US).endsWith(".ytd")
+        openNestedArchive(first)
     }
 
     // Part dari arsip .rpf lain di arsip induk (mis.
@@ -9361,7 +17290,7 @@ class MainActivity : ComponentActivity() {
                 archiveStack[levelIndex + 1].parentEntryPath
             }
             for (e in level.archive.entries) {
-                if (e.kind == RpfEntryKind.BINARY &&
+                if (e.kind != RpfEntryKind.DIRECTORY &&
                     e.name.lowercase(Locale.US).endsWith(".rpf") &&
                     e.displayPath != childPath
                 ) parentNested.add(levelIndex to e)
@@ -9442,8 +17371,10 @@ class MainActivity : ComponentActivity() {
                                 tempNested.outputStream()
                                     .buffered(1024 * 1024)
                                     .use { out ->
-                                        Rpf7Archive.extractBinary(
-                                            pfd, nestedEntry, out
+                                        Rpf7Archive.extractEntry(
+                                            pfd, nestedEntry, out,
+                                            levelsSnap[levelIndex]
+                                                .second?.length() ?: -1L
                                         )
                                     }
                             }
@@ -9458,10 +17389,12 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         for (e in parsedNested.entries) {
-                            if (e.kind ==
-                                RpfEntryKind.RESOURCE &&
-                                e.name.lowercase(Locale.US)
-                                    .endsWith(".yft")
+                            if (e.kind !=
+                                RpfEntryKind.DIRECTORY &&
+                                (e.name.lowercase(Locale.US)
+                                    .endsWith(".yft") ||
+                                    e.name.lowercase(Locale.US)
+                                        .endsWith(".ydd"))
                             ) {
                                 parts.add(
                                     Editor3dPart(
@@ -9553,11 +17486,40 @@ class MainActivity : ComponentActivity() {
 
     // ---------- PENAMPIL 3D .YFT (v0.7.92 uji) ----------
 
+    private fun closePedPartsPanel(
+        restorePortrait: Boolean = true
+    ) {
+        modelPartsOpen = false
+        if (::modelPartsPanel.isInitialized) {
+            modelPartsPanel.visibility = View.GONE
+            modelPartsPanel.removeAllViews()
+        }
+        applyModelChromeVisibility()
+        refreshModelPanels()
+        if (restorePortrait) {
+            requestedOrientation =
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
+
     private fun closeModelViewer() {
+        modelFullscreen = false
+        modelFullscreenButton?.text = "⛶\nLayar penuh"
+        modelLiveryHidden = false
+        if (::modelGlView.isInitialized) {
+            modelGlView.setLiveryHidden(false)
+        }
+        closePedPartsPanel()
         if (::modelContainer.isInitialized) {
             modelContainer.visibility = View.GONE
         }
-        if (::modelGlView.isInitialized) modelGlView.onPause()
+        if (::modelGlView.isInitialized) {
+            // Keluar penampil: putar otomatis berhenti,
+            // tidak ada render kontinu yang tertinggal.
+            modelGlView.setAutoRotate(false)
+            updateModelViewButtons()
+            modelGlView.onPause()
+        }
     }
 
     override fun onResume() {
@@ -9569,26 +17531,1747 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        if (::modelGlView.isInitialized) modelGlView.onPause()
+        if (::modelGlView.isInitialized) {
+            modelGlView.onPause()
+            updateModelViewButtons()
+        }
         super.onPause()
     }
 
-    private fun updateModelColorLiveryButtons() {
+    // v0.9.28 permintaan Yudha: menu Livery untuk helm
+    // dan kendaraan, tampil juga di panel per bagian
+    // horizontal (baris menu atas disembunyikan di sana).
+    // Helm/pakaian: varian diffuse a/b/c dari .ytd
+    // pasangan; kendaraan: varian sign/livery .ytd.
+    private fun cycleModelLivery() {
+        modelLiveryHidden = false
+        modelGlView.setLiveryHidden(false)
         if (modelIsPed) {
-            modelColorButton?.text = "👕 Baju " +
-                "${modelPedModelIndex + 1}/" +
-                "${maxOf(1, modelPedModelCount)}"
-            modelLiveryButton?.text = "🎨 Warna " +
+            if (modelPedTextureCount > 1) {
+                modelPedTextureIndex =
+                    (modelPedTextureIndex + 1) %
+                        modelPedTextureCount
+                modelGlView.setPedOutfit(
+                    modelPedModelIndex,
+                    modelPedTextureIndex
+                )
+                updateModelColorLiveryButtons()
+            } else {
+                toast("Pilihan livery lain tidak ada " +
+                    "di .ytd ini.")
+            }
+        } else if (modelLiveryTextures.size > 1) {
+            modelLiveryIndex =
+                (modelLiveryIndex + 1) %
+                    modelLiveryTextures.size
+            modelGlView.setLiveryOverride(
+                modelLiveryTextures[modelLiveryIndex]
+            )
+            updateModelColorLiveryButtons()
+        } else {
+            toast("Varian livery lain tidak ada di .ytd ini.")
+        }
+    }
+
+    private fun modelLiveryLabel(): String =
+        if (modelIsPed) "🖼 Livery " +
+            "${modelPedTextureIndex + 1}/" +
+            "${maxOf(1, modelPedTextureCount)}"
+        else "🖼 Livery " +
+            "${modelLiveryIndex + 1}/" +
+            "${maxOf(1, modelLiveryTextures.size)}"
+
+    /** Label tombol putar otomatis/latar mengikuti keadaan
+     *  penampil sekarang (v1.0.2 tampilan contoh). */
+    private fun updateModelViewButtons() {
+        if (!::modelGlView.isInitialized) return
+        modelAutoRotateButton?.apply {
+            text = if (modelGlView.autoRotate) {
+                "⟳ Putar otomatis ● ON"
+            } else {
+                "⟳ Putar otomatis ○ OFF"
+            }
+            background = glassBg(modelGlView.autoRotate, 999)
+            setTextColor(
+                if (modelGlView.autoRotate) {
+                    Theme.accentVariant(1)
+                } else {
+                    Theme.text()
+                }
+            )
+        }
+        val preset = ModelBackgrounds.presets[
+            modelGlView.backgroundIndex
+        ]
+        modelBackgroundButton?.apply {
+            text = "🖼 Latar"
+            contentDescription =
+                "Pilih latar Editor 3D, sekarang ${preset.name}"
+        }
+    }
+
+    /** Pilih latar Editor 3D; pilihan tersimpan dan langsung
+     *  terlihat di preview (v1.0.0-176). */
+    private fun showModelBackgroundDialog() {
+        val labels = ModelBackgrounds.presets.mapIndexed {
+                index, preset ->
+            (if (index == modelGlView.backgroundIndex) {
+                "✔ "
+            } else {
+                ""
+            }) + preset.name
+        }.toTypedArray()
+        darkAlertBuilder()
+            .setTitle("Pilih latar Editor 3D")
+            .setItems(labels) { _, which ->
+                modelGlView.setBackgroundPreset(which)
+                getSharedPreferences("rpf_editor", MODE_PRIVATE)
+                    .edit()
+                    .putInt("model3d_bg_preset", which)
+                    .apply()
+                updateModelViewButtons()
+                toast(
+                    "Latar Editor 3D diganti: " +
+                        ModelBackgrounds.presets[which].name
+                )
+            }
+            .setNegativeButton("BATAL", null)
+            .create().showDark()
+    }
+
+    // ---------- v1.0.2: PANEL EDITOR 3D CONTOH ----------
+
+    /** Kategori Bagian Texture: kendaraan tetap seperti
+     *  contoh (Bodi/Velg/Ban/Livery/Warna), ped mengikuti
+     *  bagian yang ada di model (baju/celana/sepatu/
+     *  rambut/helm dan lain-lain) + Livery/Warna. */
+    private fun modelCategories(): List<ModelCategory> {
+        if (!modelIsPed) {
+            return listOf(
+                ModelCategory("bodi", "Bodi", "bodi"),
+                ModelCategory("velg", "Velg", "velg"),
+                ModelCategory("ban", "Ban", "ban"),
+                ModelCategory("livery", "Livery", "livery"),
+                ModelCategory("warna", "Warna", "warna")
+            )
+        }
+        val defs = listOf(
+            Triple("uppr", "Baju", "baju"),
+            Triple("jbib", "Jaket", "baju"),
+            Triple("lowr", "Celana", "celana"),
+            Triple("feet", "Sepatu", "sepatu"),
+            Triple("hair", "Rambut", "rambut"),
+            Triple("phead", "Helm", "helm"),
+            Triple("peyes", "Kacamata", "kacamata"),
+            Triple("accs", "Aksesori", "jam"),
+            Triple("teef", "Kalung", "kalung"),
+            Triple("task", "Tas", "tas"),
+            Triple("head", "Kepala", "helm")
+        )
+        val cats = defs.filter {
+            (modelPedComponents[it.first] ?: 0) > 0
+        }.map { ModelCategory(it.first, it.second, it.third) }
+            .toMutableList()
+        if (cats.isEmpty()) {
+            cats.add(ModelCategory("uppr", "Baju", "baju"))
+        }
+        cats.add(ModelCategory("livery", "Livery", "livery"))
+        cats.add(ModelCategory("warna", "Warna", "warna"))
+        return cats
+    }
+
+    /** Aksi nyata tiap kategori (tombol Ganti / ketuk lagi
+     *  kategori aktif): ped mengganti varian komponen itu,
+     *  kendaraan mengganti part roda/livery/warna, Bodi
+     *  membuka edit isi .ytd bodi. */
+    private fun modelCategoryAction(cat: ModelCategory) {
+        when {
+            cat.key == "livery" -> cycleModelLiveryBy(1)
+            cat.key == "warna" -> {
+                if (modelIsPed) {
+                    cycleModelLiveryBy(1)
+                } else if (modelPaintCombos.size > 1) {
+                    applyModelPaintIndex(
+                        (modelPaintIndex + 1) %
+                            modelPaintCombos.size
+                    )
+                } else {
+                    toast("Kombinasi warna lain tidak ada " +
+                        "di dlc ini. Ketuk lingkaran warna " +
+                        "untuk pratinjau warna lain.")
+                }
+            }
+            modelIsPed -> {
+                val count = modelPedComponents[cat.key] ?: 0
+                if (count <= 1) {
+                    toast(
+                        if (count == 0) {
+                            "${cat.label} tidak ada di model ini."
+                        } else {
+                            "Pilihan ${cat.label} lain tidak " +
+                                "ada di model ini."
+                        }
+                    )
+                } else {
+                    val next = ((modelPedSelected[cat.key]
+                        ?: 0) + 1) % count
+                    modelPedSelected[cat.key] = next
+                    modelGlView.setPedComponent(cat.key, next)
+                    refreshModelPanels()
+                }
+            }
+            cat.key == "velg" || cat.key == "ban" -> {
+                val comp = listOf("wheel", "rim")
+                    .firstOrNull {
+                        (modelPedComponents[it] ?: 0) > 1
+                    }
+                if (comp == null) {
+                    toast("Part ${cat.label.lowercase()} " +
+                        "pengganti tidak ada di dlc ini. " +
+                        "Teksturnya ada di Edit isi .ytd.")
+                } else {
+                    val count = modelPedComponents[comp] ?: 0
+                    val next = ((modelPedSelected[comp]
+                        ?: 0) + 1) % count
+                    modelPedSelected[comp] = next
+                    modelGlView.setPedComponent(comp, next)
+                    refreshModelPanels()
+                }
+            }
+            else -> {
+                val pair = modelPairEntry
+                if (pair == null) {
+                    toast("Tekstur pasangan .ytd tidak " +
+                        "ditemukan di folder ini.")
+                } else {
+                    closeModelViewer()
+                    openYtdEditor(pair, null, modelEntry)
+                }
+            }
+        }
+    }
+
+    private fun modelCategoryDetailText(
+        cat: ModelCategory
+    ): String = when {
+        cat.key == "livery" -> "Livery · " + liveryDisplayName()
+        cat.key == "warna" -> if (modelIsPed) {
+            "Warna baju · varian " +
                 "${modelPedTextureIndex + 1}/" +
                 "${maxOf(1, modelPedTextureCount)}"
         } else {
-            modelColorButton?.text = "🎨 Warna " +
+            "Warna kendaraan · kombinasi " +
                 "${modelPaintIndex + 1}/" +
                 "${maxOf(1, modelPaintCombos.size)}"
-            modelLiveryButton?.text = "🖼 Livery " +
-                "${modelLiveryIndex + 1}/" +
-                "${maxOf(1, modelLiveryTextures.size)}"
         }
+        modelIsPed -> {
+            val count = modelPedComponents[cat.key] ?: 0
+            val sel = modelPedSelected[cat.key] ?: 0
+            val name = modelPedLabels[cat.key]?.getOrNull(sel)
+            "${cat.label} · " + (name?.let { "$it · " } ?: "") +
+                if (count > 0) "${sel + 1}/$count"
+                else "tidak ada di model ini"
+        }
+        cat.key == "velg" || cat.key == "ban" -> {
+            val comp = listOf("wheel", "rim").firstOrNull {
+                (modelPedComponents[it] ?: 0) > 0
+            }
+            if (comp == null) {
+                "${cat.label} · tekstur di .ytd kendaraan"
+            } else {
+                val count = modelPedComponents[comp] ?: 0
+                val sel = modelPedSelected[comp] ?: 0
+                val name = modelPedLabels[comp]
+                    ?.getOrNull(sel)
+                "${cat.label} · " +
+                    (name?.let { "$it · " } ?: "") +
+                    "${sel + 1}/$count"
+            }
+        }
+        else -> "Bodi · ${modelEntry?.name ?: ""}"
+    }
+
+    private fun liveryCount(): Int = if (modelIsPed) {
+        maxOf(1, modelPedTextureCount)
+    } else {
+        maxOf(1, modelLiveryTextures.size)
+    }
+
+    private fun liveryIndex(): Int = if (modelIsPed) {
+        modelPedTextureIndex
+    } else {
+        modelLiveryIndex
+    }
+
+    private fun liveryDisplayName(): String {
+        if (modelLiveryHidden) return "Livery disembunyikan"
+        if (modelIsPed) {
+            return "Varian warna " +
+                "${modelPedTextureIndex + 1} dari " +
+                "${maxOf(1, modelPedTextureCount)}"
+        }
+        val raw = modelLiveryTextures
+            .getOrNull(modelLiveryIndex)
+            ?: return "Livery bawaan kendaraan"
+        return raw.removeSuffix(".dds")
+            .replace('_', ' ')
+    }
+
+    /** Geser livery mundur/maju (tombol < > panel). */
+    private fun cycleModelLiveryBy(delta: Int) {
+        val count = liveryCount()
+        if (count <= 1) {
+            toast(
+                if (modelIsPed) {
+                    "Pilihan livery lain tidak ada di .ytd ini."
+                } else {
+                    "Varian livery lain tidak ada di .ytd ini."
+                }
+            )
+            return
+        }
+        modelLiveryHidden = false
+        modelGlView.setLiveryHidden(false)
+        if (modelIsPed) {
+            modelPedTextureIndex =
+                ((modelPedTextureIndex + delta) % count +
+                    count) % count
+            modelGlView.setPedOutfit(
+                modelPedModelIndex, modelPedTextureIndex
+            )
+        } else {
+            modelLiveryIndex =
+                ((modelLiveryIndex + delta) % count +
+                    count) % count
+            modelGlView.setLiveryOverride(
+                modelLiveryTextures[modelLiveryIndex]
+            )
+        }
+        refreshModelPanels()
+    }
+
+    /** Ikon mata: tampil/sembunyi livery. Kendaraan:
+     *  tekstur sign/livery disembunyikan, bodi polos warna
+     *  cat. Ped: kembali ke varian warna pertama selama
+     *  disembunyikan, pilihan semula dipulihkan saat
+     *  ditampilkan lagi. */
+    private fun toggleModelLiveryHidden() {
+        modelLiveryHidden = !modelLiveryHidden
+        if (modelIsPed) {
+            modelGlView.setPedOutfit(
+                modelPedModelIndex,
+                if (modelLiveryHidden) 0
+                else modelPedTextureIndex
+            )
+        } else {
+            modelGlView.setLiveryHidden(modelLiveryHidden)
+        }
+        toast(
+            if (modelLiveryHidden) {
+                "Livery disembunyikan."
+            } else {
+                "Livery ditampilkan lagi."
+            }
+        )
+        refreshModelPanels()
+    }
+
+    private fun applyModelPaintIndex(index: Int) {
+        if (modelPaintCombos.isEmpty()) return
+        modelPaintIndex = index.coerceIn(
+            0, modelPaintCombos.lastIndex
+        )
+        val combo = modelPaintCombos[modelPaintIndex]
+        modelGlView.setPaintOverride(combo[0], combo[1])
+        refreshModelPanels()
+    }
+
+    /** Layar penuh: preview memenuhi layar, panel dan
+     *  header disembunyikan; ketuk lagi untuk kembali. */
+    private fun toggleModelFullscreen() {
+        modelFullscreen = !modelFullscreen
+        applyModelChromeVisibility()
+        modelFullscreenButton?.text = if (modelFullscreen) {
+            "⛶\nKeluar"
+        } else {
+            "⛶\nLayar penuh"
+        }
+        modelFullscreenButton?.contentDescription =
+            if (modelFullscreen) {
+                "Keluar dari layar penuh"
+            } else {
+                "Perbesar preview layar penuh"
+            }
+    }
+
+    /** Chrome penampil (header/panel/Simpan) tampil hanya
+     *  bila tidak layar penuh dan panel per-part tertutup;
+     *  preview membesar mengisi ruang yang kosong. */
+    private fun applyModelChromeVisibility() {
+        val chromeVisible = !modelFullscreen && !modelPartsOpen
+        modelChromeRows.forEach {
+            it.visibility = if (chromeVisible) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+        }
+        modelPreviewRow?.layoutParams =
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                if (chromeVisible) {
+                    dp(modelPreviewHeightDp)
+                } else {
+                    0
+                },
+                if (chromeVisible) 0f else 1f
+            )
+    }
+
+    /** Bangun ulang ikon kategori, panel Livery, dan
+     *  lingkaran warna mengikuti model yang tampil. */
+    private fun refreshModelPanels() {
+        val categoryRow = modelCategoryRow ?: return
+        val cats = modelCategories()
+        if (cats.none { it.key == modelSelectedCategory }) {
+            modelSelectedCategory = cats.first().key
+        }
+        categoryRow.removeAllViews()
+        for (cat in cats) {
+            val active = cat.key == modelSelectedCategory
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(4), dp(6), dp(4), dp(6))
+                background = glassBg(active, 18)
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Bagian ${cat.label}"
+                setOnClickListener {
+                    if (modelSelectedCategory == cat.key) {
+                        modelCategoryAction(cat)
+                    } else {
+                        modelSelectedCategory = cat.key
+                        refreshModelPanels()
+                    }
+                }
+            }
+            val circle = FrameLayout(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Theme.c(8, 42, 54))
+                    setStroke(
+                        dp(if (active) 2 else 1),
+                        if (active) {
+                            Theme.accentVariant(1)
+                        } else {
+                            Theme.c(38, 44, 58)
+                        }
+                    )
+                }
+                addView(
+                    PedPartIconView(
+                        this@MainActivity, cat.icon,
+                        if (active) {
+                            Theme.accentVariant(1)
+                        } else {
+                            Theme.c(168, 196, 205)
+                        }
+                    ),
+                    FrameLayout.LayoutParams(dp(30), dp(30),
+                        Gravity.CENTER)
+                )
+            }
+            cell.addView(circle, LinearLayout.LayoutParams(
+                dp(46), dp(46)
+            ))
+            cell.addView(TrTextView(this).apply {
+                text = cat.label
+                textSize = 12.5f
+                if (active) typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                maxLines = 1; ellipsize = null
+                setTextColor(
+                    if (active) {
+                        Theme.accentVariant(1)
+                    } else {
+                        Color.rgb(220, 235, 240)
+                    }
+                )
+                setPadding(0, dp(4), 0, 0)
+            })
+            categoryRow.addView(cell,
+                LinearLayout.LayoutParams(
+                    dp(62),
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(4) })
+        }
+        val selected = cats.first {
+            it.key == modelSelectedCategory
+        }
+        modelCategoryDetail?.text =
+            modelCategoryDetailText(selected)
+        // Panel Livery.
+        val count = liveryCount()
+        val index = liveryIndex()
+        modelLiveryTitle?.text =
+            "⚑ Livery ${index + 1}/$count"
+        modelLiveryName?.text = liveryDisplayName()
+        modelEyeButton?.apply {
+            text = if (modelLiveryHidden) {
+                "🙈 Sembunyi"
+            } else {
+                "👁 Tampil"
+            }
+            background = glassBg(modelLiveryHidden, 999)
+        }
+        modelLiveryDots?.let { dots ->
+            dots.removeAllViews()
+            val shown = minOf(count, 8)
+            val start = (index - shown / 2)
+                .coerceIn(0, maxOf(0, count - shown))
+            for (i in start until start + shown) {
+                dots.addView(View(this).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(
+                            if (i == index) {
+                                Theme.accentVariant(1)
+                            } else {
+                                Theme.c(38, 44, 58)
+                            }
+                        )
+                    }
+                    contentDescription =
+                        "Livery ${i + 1} dari $count"
+                }, LinearLayout.LayoutParams(dp(8), dp(8)).apply {
+                    marginEnd = dp(5)
+                })
+            }
+        }
+        // Panel Warna: kendaraan dari kombinasi
+        // carvariations dlc (pratinjau palet bila tidak
+        // ada), ped dari varian warna baju.
+        modelColorTitle?.text = if (modelIsPed) {
+            "Warna Baju"
+        } else {
+            "Warna Kendaraan"
+        }
+        modelColorNote?.text = if (modelIsPed) {
+            "● Varian .ytd"
+        } else {
+            "● Metalik"
+        }
+        val colorRow = modelColorRow ?: return
+        colorRow.removeAllViews()
+        fun colorCircle(
+            rgb: Int, label: String, selected: Boolean,
+            action: () -> Unit
+        ) {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                isClickable = true
+                isFocusable = true
+                contentDescription = label
+                setOnClickListener { action() }
+            }
+            val circle = FrameLayout(this).apply {
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(
+                        Color.rgb(
+                            (Color.red(rgb) + 255) / 2,
+                            (Color.green(rgb) + 255) / 2,
+                            (Color.blue(rgb) + 255) / 2
+                        ),
+                        rgb
+                    )
+                ).apply {
+                    shape = GradientDrawable.OVAL
+                    setStroke(
+                        dp(if (selected) 3 else 1),
+                        if (selected) {
+                            Theme.accentVariant(1)
+                        } else {
+                            Theme.c(38, 44, 58)
+                        }
+                    )
+                }
+                if (selected) {
+                    addView(TrTextView(this@MainActivity).apply {
+                        text = "✔"
+                        textSize = 16f
+                        typeface = Typeface.DEFAULT_BOLD
+                        gravity = Gravity.CENTER
+                        setTextColor(
+                            if (Color.red(rgb) +
+                                Color.green(rgb) +
+                                Color.blue(rgb) > 420
+                            ) {
+                                Color.rgb(15, 23, 42)
+                            } else {
+                                Color.WHITE
+                            }
+                        )
+                    }, FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    ))
+                }
+            }
+            cell.addView(circle, LinearLayout.LayoutParams(
+                dp(46), dp(46)
+            ))
+            cell.addView(TrTextView(this).apply {
+                text = label
+                textSize = 10f
+                gravity = Gravity.CENTER
+                maxLines = 1; ellipsize = null
+                setTextColor(Theme.c(139, 148, 167))
+                setPadding(0, dp(3), 0, 0)
+            })
+            colorRow.addView(cell, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(8) })
+        }
+        if (modelIsPed) {
+            val hues = listOf(
+                0x00B2C6, 0xF5F5F5, 0x1C1E21, 0x7C3AED,
+                0x00E5FF, 0xDA1918, 0xFFCF20, 0x1D4ED8,
+                0x2E7D32, 0xF78616, 0xEC407A, 0x8D6E63
+            )
+            for (i in 0 until maxOf(1, modelPedTextureCount)) {
+                val letter = ('a' + i).toString()
+                colorCircle(
+                    hues[i % hues.size], "Varian $letter",
+                    i == modelPedTextureIndex &&
+                        !modelLiveryHidden
+                ) {
+                    modelLiveryHidden = false
+                    modelPedTextureIndex = i
+                    modelGlView.setPedOutfit(
+                        modelPedModelIndex, i
+                    )
+                    refreshModelPanels()
+                }
+            }
+        } else if (modelPaintCombos.isNotEmpty()) {
+            for ((i, combo) in modelPaintCombos.withIndex()) {
+                colorCircle(
+                    combo[0], "Warna ${i + 1}",
+                    i == modelPaintIndex
+                ) { applyModelPaintIndex(i) }
+            }
+        } else {
+            // Tanpa carvariations: palet pratinjau seperti
+            // contoh, diterapkan sebagai warna cat preview.
+            val palette = listOf(
+                "Teal" to 0x00838F, "Putih" to 0xF5F5F5,
+                "Hitam" to 0x1C1E21, "Ungu" to 0x7C3AED,
+                "Cyan" to 0x00E5FF, "Merah" to 0xDA1918,
+                "Kuning" to 0xFFCF20, "Biru" to 0x1D4ED8
+            )
+            for ((name, rgb) in palette) {
+                colorCircle(rgb, name, false) {
+                    modelGlView.setPaintOverride(rgb, rgb)
+                    toast("Pratinjau warna $name. Warna " +
+                        "asli kendaraan tidak diubah.")
+                }
+            }
+        }
+    }
+
+    private fun updateModelColorLiveryButtons() {
+        refreshModelPanels()
+    }
+
+    // v0.9.20 permintaan Yudha: ganti baju per bagian.
+    // Baju, celana, sepatu, rambut, helm, jam, kalung,
+    // dan aksesori sejenis dipilih sendiri-sendiri; ikon
+    // garis pakaian hitam putih pilihan Yudha (bukan emoji
+    // warna-warni, tidak terlalu seperti anak-anak).
+    private class PedPartIconView(
+        context: Context, private val kind: String,
+        iconColor: Int = Color.WHITE
+    ) : View(context) {
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = iconColor
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val u = minOf(width, height) / 48f
+            stroke.strokeWidth = 2.4f * u
+            fun path(vararg pts: Float, close: Boolean = false) {
+                val p = Path()
+                p.moveTo(pts[0] * u, pts[1] * u)
+                var i = 2
+                while (i + 1 < pts.size) {
+                    p.lineTo(pts[i] * u, pts[i + 1] * u); i += 2
+                }
+                if (close) p.close()
+                canvas.drawPath(p, stroke)
+            }
+            fun curve(
+                x0: Float, y0: Float, cx: Float, cy: Float,
+                x1: Float, y1: Float
+            ) {
+                val p = Path()
+                p.moveTo(x0 * u, y0 * u)
+                p.quadTo(cx * u, cy * u, x1 * u, y1 * u)
+                canvas.drawPath(p, stroke)
+            }
+            when (kind) {
+                "baju" -> {
+                    path(16f,8f, 6f,16f, 12f,24f, 16f,21f,
+                        16f,40f, 32f,40f, 32f,21f, 36f,24f,
+                        42f,16f, 32f,8f)
+                    curve(16f,8f, 24f,16f, 32f,8f)
+                }
+                "celana" -> path(
+                    15f,6f, 33f,6f, 35f,42f, 27f,42f,
+                    24f,20f, 21f,42f, 13f,42f, close = true)
+                "sepatu" -> {
+                    path(6f,34f, 6f,22f, 18f,22f, 26f,28f,
+                        42f,28f, 42f,34f, close = true)
+                    path(6f,39f, 42f,39f)
+                }
+                "rambut" -> {
+                    curve(10f,32f, 8f,10f, 24f,8f)
+                    curve(24f,8f, 40f,10f, 38f,32f)
+                    curve(10f,32f, 16f,20f, 24f,21f)
+                    curve(24f,21f, 32f,20f, 38f,32f)
+                }
+                "helm" -> {
+                    curve(8f,32f, 10f,12f, 24f,10f)
+                    curve(24f,10f, 38f,12f, 40f,32f)
+                    path(8f,32f, 40f,32f)
+                    path(8f,37f, 40f,37f)
+                    path(24f,10f, 24f,32f)
+                }
+                "jam" -> {
+                    path(19f,6f, 29f,6f, 28f,16f, 20f,16f,
+                        close = true)
+                    path(20f,32f, 28f,32f, 29f,42f, 19f,42f,
+                        close = true)
+                    canvas.drawCircle(24f*u, 24f*u, 9f*u, stroke)
+                    path(24f,24f, 24f,18f)
+                    path(24f,24f, 29f,26f)
+                }
+                "kalung" -> {
+                    curve(10f,8f, 12f,32f, 24f,34f)
+                    curve(24f,34f, 36f,32f, 38f,8f)
+                    val p = Path()
+                    p.moveTo(24f*u, 34f*u)
+                    p.lineTo(19f*u, 41f*u)
+                    p.lineTo(24f*u, 45f*u)
+                    p.lineTo(29f*u, 41f*u)
+                    p.close()
+                    canvas.drawPath(p, stroke)
+                }
+                "kacamata" -> {
+                    canvas.drawCircle(15f*u, 26f*u, 8f*u, stroke)
+                    canvas.drawCircle(34f*u, 26f*u, 8f*u, stroke)
+                    path(23f,24f, 26f,24f)
+                    path(7f,24f, 4f,18f)
+                    path(42f,24f, 45f,18f)
+                }
+                "tas" -> {
+                    path(12f,18f, 36f,18f, 38f,42f, 10f,42f,
+                        close = true)
+                    curve(18f,18f, 20f,6f, 24f,6f)
+                    curve(24f,6f, 28f,6f, 30f,18f)
+                }
+                "topi" -> {
+                    curve(12f,30f, 14f,14f, 24f,13f)
+                    curve(24f,13f, 34f,14f, 36f,30f)
+                    path(6f,34f, 42f,34f)
+                    path(12f,30f, 36f,30f)
+                }
+                "spoiler" -> {
+                    path(6f,18f, 42f,14f)
+                    path(14f,17f, 16f,34f)
+                    path(34f,15f, 32f,34f)
+                    path(8f,38f, 40f,38f)
+                }
+                "bumper" -> {
+                    curve(6f,20f, 24f,12f, 42f,20f)
+                    path(6f,20f, 8f,34f, 40f,34f, 42f,20f)
+                    path(14f,27f, 34f,27f)
+                }
+                "knalpot" -> {
+                    path(6f,30f, 28f,30f)
+                    canvas.drawCircle(36f*u, 30f*u, 7f*u, stroke)
+                    canvas.drawCircle(36f*u, 30f*u, 3f*u, stroke)
+                    curve(10f,22f, 16f,14f, 24f,16f)
+                }
+                "kap" -> {
+                    path(6f,36f, 12f,22f, 36f,22f, 42f,36f,
+                        close = true)
+                    path(18f,29f, 30f,29f)
+                }
+                "atap" -> {
+                    curve(8f,34f, 12f,16f, 24f,15f)
+                    curve(24f,15f, 36f,16f, 40f,34f)
+                    path(6f,38f, 42f,38f)
+                    path(24f,15f, 24f,34f)
+                }
+                "gril" -> {
+                    path(10f,14f, 38f,14f, 38f,36f, 10f,36f,
+                        close = true)
+                    path(17f,14f, 17f,36f)
+                    path(24f,14f, 24f,36f)
+                    path(31f,14f, 31f,36f)
+                }
+                "lampu" -> {
+                    canvas.drawCircle(18f*u, 24f*u, 10f*u, stroke)
+                    path(34f,16f, 42f,12f)
+                    path(36f,24f, 44f,24f)
+                    path(34f,32f, 42f,36f)
+                }
+                "spion" -> {
+                    path(14f,12f, 34f,12f, 34f,28f, 14f,28f,
+                        close = true)
+                    path(24f,28f, 24f,38f)
+                    path(16f,42f, 32f,42f)
+                }
+                "jok" -> {
+                    path(16f,8f, 16f,28f, 38f,28f)
+                    path(16f,34f, 38f,34f)
+                    path(20f,34f, 20f,42f)
+                    path(34f,34f, 34f,42f)
+                }
+                "setir" -> {
+                    canvas.drawCircle(24f*u, 24f*u, 15f*u, stroke)
+                    canvas.drawCircle(24f*u, 24f*u, 4f*u, stroke)
+                    path(9f,24f, 20f,24f)
+                    path(28f,24f, 39f,24f)
+                    path(24f,28f, 24f,39f)
+                }
+                "velg" -> {
+                    canvas.drawCircle(24f*u, 24f*u, 16f*u, stroke)
+                    canvas.drawCircle(24f*u, 24f*u, 4f*u, stroke)
+                    path(24f,8f, 24f,20f)
+                    path(10f,32f, 20f,27f)
+                    path(38f,32f, 28f,27f)
+                }
+                "pintu" -> {
+                    path(14f,8f, 36f,8f, 36f,42f, 14f,42f,
+                        close = true)
+                    path(28f,24f, 33f,24f)
+                }
+                "bodi" -> {
+                    curve(6f,30f, 8f,20f, 16f,19f)
+                    curve(16f,19f, 20f,11f, 28f,11f)
+                    curve(28f,11f, 36f,12f, 40f,20f)
+                    path(40f,20f, 43f,24f, 43f,30f)
+                    path(6f,30f, 43f,30f)
+                    canvas.drawCircle(15f*u, 33f*u, 4.5f*u, stroke)
+                    canvas.drawCircle(35f*u, 33f*u, 4.5f*u, stroke)
+                    path(19.5f,33f, 30.5f,33f)
+                }
+                "ban" -> {
+                    canvas.drawCircle(24f*u, 24f*u, 16f*u, stroke)
+                    canvas.drawCircle(24f*u, 24f*u, 9f*u, stroke)
+                    path(24f,8f, 24f,15f)
+                    path(24f,33f, 24f,40f)
+                    path(8f,24f, 15f,24f)
+                    path(33f,24f, 40f,24f)
+                }
+                "livery" -> {
+                    path(12f,6f, 12f,42f)
+                    path(12f,8f, 38f,8f, 38f,24f, 12f,24f,
+                        close = true)
+                    path(18.5f,8f, 18.5f,24f)
+                    path(25f,8f, 25f,24f)
+                    path(31.5f,8f, 31.5f,24f)
+                    path(12f,16f, 38f,16f)
+                }
+                "warna" -> {
+                    curve(24f,6f, 12f,22f, 12f,30f)
+                    curve(12f,30f, 14f,40f, 24f,41f)
+                    curve(24f,41f, 34f,40f, 36f,30f)
+                    curve(36f,30f, 36f,22f, 24f,6f)
+                }
+                "mata" -> {
+                    curve(6f,24f, 16f,12f, 24f,12f)
+                    curve(24f,12f, 32f,12f, 42f,24f)
+                    curve(42f,24f, 32f,36f, 24f,36f)
+                    curve(24f,36f, 16f,36f, 6f,24f)
+                    canvas.drawCircle(24f*u, 24f*u, 6f*u, stroke)
+                }
+                else -> {
+                    canvas.drawCircle(24f*u, 24f*u, 13f*u, stroke)
+                    canvas.drawCircle(24f*u, 24f*u, 4f*u, stroke)
+                }
+            }
+        }
+    }
+
+
+    // ---------- v1.0.0-176: CAMPURAN OUTFIT ----------
+    // Simpan/terapkan/hapus campuran outfit ped dan salin
+    // pilihan tampilannya ke karakter ped lain. Hanya
+    // pilihan tampilan preview yang disimpan/diterapkan;
+    // file game tidak pernah ditulis dari sini.
+
+    private fun loadSavedOutfits(): List<OutfitMix> =
+        OutfitMixes.deserialize(
+            getSharedPreferences("rpf_editor", MODE_PRIVATE)
+                .getString("saved_outfits_v1", null)
+        )
+
+    private fun storeSavedOutfits(outfits: List<OutfitMix>) {
+        getSharedPreferences("rpf_editor", MODE_PRIVATE)
+            .edit()
+            .putString(
+                "saved_outfits_v1",
+                OutfitMixes.serialize(outfits)
+            )
+            .apply()
+    }
+
+    /** Campuran outfit yang sedang tampil sekarang. */
+    private fun currentOutfitMix(name: String): OutfitMix {
+        val selections = linkedMapOf<String, Int>()
+        val labels = linkedMapOf<String, String>()
+        for ((comp, index) in modelPedSelected) {
+            if ((modelPedComponents[comp] ?: 0) <= 0) continue
+            selections[comp] = index
+            modelPedLabels[comp]?.getOrNull(index)?.let {
+                labels[comp] = it
+            }
+        }
+        return OutfitMix(
+            name = name,
+            sourceModel = modelEntry?.name
+                ?: modelTitle.text.toString(),
+            selections = selections,
+            labels = labels,
+            textureIndex = modelPedTextureIndex,
+            modelIndex = modelPedModelIndex
+        )
+    }
+
+    private fun showSaveOutfitDialog() {
+        if (!modelIsPed) {
+            toast("Campuran outfit hanya untuk ped.")
+            return
+        }
+        val existing = loadSavedOutfits()
+        val input = TrEditText(this).apply {
+            hint = "Nama campuran outfit"
+            setSingleLine(true)
+            setText("Outfit ${existing.size + 1}")
+            setSelection(text.length)
+            textSize = 15f
+            setTextColor(Theme.text())
+            setHintTextColor(Theme.c(139, 148, 167))
+            background = roundedBg(
+                Theme.c(17, 19, 24), 12, Theme.c(38, 44, 58)
+            )
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            minHeight = dp(48)
+            contentDescription = "Nama campuran outfit"
+        }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(TrTextView(this@MainActivity).apply {
+                text = "Beri nama campuran outfit ini. " +
+                    "Pilihan bagian, varian, dan livery " +
+                    "yang sedang tampil akan disimpan.\n" +
+                    currentOutfitMix("").summary()
+                textSize = 14f
+                setTextColor(Theme.c(203, 213, 225))
+                setPadding(0, 0, 0, dp(10))
+            })
+            addView(input)
+        }
+        darkAlertBuilder()
+            .setTitle("💾 Simpan campuran outfit")
+            .setView(body)
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("SIMPAN OUTFIT") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isEmpty()) {
+                    toast("Nama outfit tidak boleh kosong.")
+                    return@setPositiveButton
+                }
+                val outfit = currentOutfitMix(name)
+                val replaced = existing.any {
+                    it.name.equals(name, ignoreCase = true)
+                }
+                storeSavedOutfits(
+                    existing.filterNot {
+                        it.name.equals(name, ignoreCase = true)
+                    } + outfit
+                )
+                toast(
+                    if (replaced) {
+                        "Campuran outfit diganti: $name"
+                    } else {
+                        "Campuran outfit tersimpan: $name"
+                    }
+                )
+                if (modelPartsOpen) showPedPartsDialog()
+            }
+            .create().showDark()
+        input.requestFocus()
+    }
+
+    private fun showSavedOutfitsDialog() {
+        val outfits = loadSavedOutfits()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+        }
+        if (outfits.isEmpty()) {
+            content.addView(TrTextView(this).apply {
+                text = "Belum ada campuran outfit " +
+                    "tersimpan. Atur pilihan bagian dan " +
+                    "livery, lalu tekan Simpan campuran " +
+                    "outfit."
+                textSize = 14f
+                setTextColor(Theme.c(203, 213, 225))
+            })
+        }
+        var dialog: AlertDialog? = null
+        for (outfit in outfits) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = roundedBg(
+                    Theme.c(23, 27, 36), 16, Theme.c(38, 44, 58)
+                )
+            }
+            card.addView(TrTextView(this).apply {
+                text = outfit.name
+                textSize = 16f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Theme.text())
+            })
+            card.addView(TrTextView(this).apply {
+                text = "Dari: ${outfit.sourceModel}\n" +
+                    outfit.summary()
+                textSize = 13f
+                setTextColor(Theme.c(203, 213, 225))
+                setPadding(0, dp(2), 0, dp(8))
+            })
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            row.addView(
+                makeButton("✔ Terapkan outfit", accent = true) {
+                    dialog?.dismiss()
+                    applyOutfitMix(outfit, copied = false)
+                }.apply {
+                    textSize = 13f; maxLines = 1
+                    ellipsize = null
+                    minimumHeight = dp(42)
+                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                },
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { marginEnd = dp(8) }
+            )
+            row.addView(
+                makeButton("🗑 Hapus outfit", accent = false) {
+                    darkAlertBuilder()
+                        .setTitle("Hapus outfit ini?")
+                        .setMessage(
+                            "Campuran outfit \"${outfit.name}\" " +
+                                "akan dihapus dari daftar " +
+                                "tersimpan."
+                        )
+                        .setNegativeButton("BATAL", null)
+                        .setPositiveButton("HAPUS OUTFIT") {
+                                _, _ ->
+                            storeSavedOutfits(
+                                loadSavedOutfits().filterNot {
+                                    it.name.equals(
+                                        outfit.name,
+                                        ignoreCase = true
+                                    )
+                                }
+                            )
+                            toast(
+                                "Outfit dihapus: " +
+                                    outfit.name
+                            )
+                            dialog?.dismiss()
+                            if (modelPartsOpen) {
+                                showPedPartsDialog()
+                            }
+                            showSavedOutfitsDialog()
+                        }
+                        .create().showDark()
+                }.apply {
+                    textSize = 13f; maxLines = 1
+                    ellipsize = null
+                    minimumHeight = dp(42)
+                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                },
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                )
+            )
+            card.addView(row)
+            content.addView(
+                card,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(10) }
+            )
+        }
+        dialog = darkAlertBuilder()
+            .setTitle("👕 Outfit tersimpan")
+            .setView(ScrollView(this).apply { addView(content) })
+            .setNegativeButton("TUTUP", null)
+            .create()
+        dialog.showDark()
+    }
+
+    /**
+     * Terapkan campuran outfit ke ped yang sedang tampil.
+     * Hanya slot yang ada yang diterapkan; yang dilewati
+     * dilaporkan di dialog hasil, bukan diam-diam.
+     */
+    private fun applyOutfitMix(
+        outfit: OutfitMix, copied: Boolean
+    ) {
+        if (!modelIsPed) {
+            darkAlertBuilder()
+                .setTitle("Outfit tidak diterapkan")
+                .setMessage(
+                    "Karakter tujuan bukan ped dengan " +
+                        "pilihan bagian, jadi outfit " +
+                        "tidak diterapkan."
+                )
+                .setPositiveButton("TUTUP", null)
+                .create().showDark()
+            return
+        }
+        val plan = OutfitMixes.planApply(
+            outfit, modelPedComponents, modelPedLabels,
+            modelPedTextureCount
+        )
+        for ((comp, index) in plan.applied) {
+            modelPedSelected[comp] = index
+            modelGlView.setPedComponent(comp, index)
+        }
+        plan.textureIndex?.let { textureIndex ->
+            modelPedTextureIndex = textureIndex
+            modelGlView.setPedOutfit(
+                modelPedModelIndex, textureIndex
+            )
+        }
+        updateModelColorLiveryButtons()
+        if (modelPartsOpen) showPedPartsDialog()
+        val appliedText = plan.applied.keys.sorted()
+            .joinToString(", ") { comp ->
+                val label = modelPedLabels[comp]
+                    ?.getOrNull(plan.applied[comp] ?: 0)
+                OutfitMixes.friendlyName(comp) +
+                    if (label.isNullOrBlank()) {
+                        " ${(plan.applied[comp] ?: 0) + 1}"
+                    } else {
+                        ": $label"
+                    }
+            }.ifBlank { "-" }
+        val message = buildString {
+            if (copied) {
+                append(
+                    "Pilihan tampilan outfit dari " +
+                        pendingOutfitSource.ifBlank {
+                            outfit.sourceModel
+                        } +
+                        " disalin ke " +
+                        (modelEntry?.name ?: "karakter ini") +
+                        ". Ini hanya pilihan tampilan " +
+                        "preview, file game tidak ditulis " +
+                        "atau ditimpa.\n\n"
+                )
+            }
+            append("Diterapkan: $appliedText")
+            if (plan.textureIndex != null &&
+                plan.textureIndex > 0
+            ) {
+                append(", Livery ${plan.textureIndex + 1}")
+            }
+            append("\nDilewati: ")
+            append(
+                if (plan.skipped.isEmpty()) {
+                    "tidak ada yang dilewati."
+                } else {
+                    "\n" + plan.skipped.joinToString("\n") {
+                        "• $it"
+                    }
+                }
+            )
+        }
+        darkAlertBuilder()
+            .setTitle(
+                if (copied) {
+                    "Outfit disalin ke karakter tujuan"
+                } else {
+                    "Outfit diterapkan: ${outfit.name}"
+                }
+            )
+            .setMessage(message)
+            .setPositiveButton("TUTUP", null)
+            .create().showDark()
+    }
+
+    /** Nama file komponen pakaian/prop, bukan ped utuh. */
+    private fun isPedComponentFileName(name: String): Boolean =
+        Regex(
+            "^(p_head|p_eyes|p_ears|p_lwrist|p_rwrist|" +
+                "p_lhand|p_rhand|uppr|jbib|lowr|feet|hair|" +
+                "head|accs|teef|task|decl|berd|hand)" +
+                "_\\d{3}[^.]*\\.ydd$",
+            RegexOption.IGNORE_CASE
+        ).matches(name) ||
+            name.contains("^") &&
+            Regex(
+                "^(uppr|jbib|lowr|feet|hair|head|accs|" +
+                    "teef|task|decl|berd|hand)_\\d{3}",
+                RegexOption.IGNORE_CASE
+            ).containsMatchIn(
+                name.substringAfter("^")
+            )
+
+    /**
+     * Salin outfit ke karakter ped lain di arsip/folder
+     * yang sama: pilih dari daftar model ped utuh lain,
+     * buka karakter itu, lalu terapkan pilihan yang sama
+     * sejauh slotnya ada. Jujur di UI: ini salin pilihan
+     * tampilan, file game tidak ditulis/ditimpa.
+     */
+    private fun showCopyOutfitDialog() {
+        if (!modelIsPed) {
+            toast("Salin outfit hanya untuk ped.")
+            return
+        }
+        data class Candidate(
+            val item: Editor3dItem?,
+            val entry: Rpf7Entry,
+            val pathLabel: String
+        )
+        val candidates = mutableListOf<Candidate>()
+        val seen = mutableSetOf<String>()
+        for (item in editor3dItems) {
+            val entry = item.entry
+            if (!entry.name.lowercase(Locale.US)
+                    .endsWith(".ydd")
+            ) continue
+            if (isPedComponentFileName(entry.name)) continue
+            if (item.chain.isEmpty() &&
+                entry.displayPath ==
+                modelEntry?.displayPath
+            ) continue
+            if (!seen.add(item.fullPath.lowercase(Locale.US))) {
+                continue
+            }
+            candidates.add(
+                Candidate(item, entry, item.fullPath)
+            )
+        }
+        archive?.entries?.forEach { entry ->
+            if (entry.kind == RpfEntryKind.DIRECTORY) {
+                return@forEach
+            }
+            if (!entry.name.lowercase(Locale.US)
+                    .endsWith(".ydd")
+            ) return@forEach
+            if (isPedComponentFileName(entry.name)) {
+                return@forEach
+            }
+            if (entry.displayPath ==
+                modelEntry?.displayPath
+            ) return@forEach
+            if (!seen.add(
+                    entry.displayPath.lowercase(Locale.US)
+                )
+            ) return@forEach
+            candidates.add(
+                Candidate(null, entry, entry.displayPath)
+            )
+        }
+        val sorted = candidates
+            .sortedBy { it.entry.name.lowercase(Locale.US) }
+            .take(400)
+        if (sorted.isEmpty()) {
+            darkAlertBuilder()
+                .setTitle("⇄ Salin outfit ke karakter lain")
+                .setMessage(
+                    "Ini menyalin pilihan tampilan outfit " +
+                        "(bagian, varian, dan livery) ke " +
+                        "karakter tujuan untuk dilihat di " +
+                        "preview. File game tidak ditulis " +
+                        "atau ditimpa.\n\n" +
+                        "Karakter ped lain tidak ditemukan " +
+                        "di arsip/folder yang sama. Buka " +
+                        "arsip atau folder yang berisi " +
+                        "beberapa model ped utuh lewat " +
+                        "Editor 3D, lalu coba lagi."
+                )
+                .setPositiveButton("TUTUP", null)
+                .create().showDark()
+            return
+        }
+        var dialog: AlertDialog? = null
+        val listContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        // v1.0.1: daftar karakter harus benar-benar bisa
+        // digulir di layar horizontal. ScrollView dibuat
+        // lebih dulu, tingginya menyesuaikan layar, dan
+        // ada tombol gulir sebagai jalan pasti.
+        val listScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = true
+            isScrollbarFadingEnabled = false
+            isNestedScrollingEnabled = true
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_ALWAYS
+            setOnTouchListener { v, _ ->
+                v.parent?.requestDisallowInterceptTouchEvent(true)
+                false
+            }
+            addView(
+                listContainer,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+        fun rebuildList(query: String) {
+            listScroll.scrollTo(0, 0)
+            listContainer.removeAllViews()
+            val filtered = sorted.filter {
+                query.isBlank() ||
+                    it.pathLabel.contains(
+                        query, ignoreCase = true
+                    )
+            }
+            if (filtered.isEmpty()) {
+                listContainer.addView(TrTextView(this).apply {
+                    text = "Tidak ada karakter ped dengan " +
+                        "nama itu."
+                    textSize = 14f
+                    setTextColor(Theme.c(203, 213, 225))
+                    setPadding(dp(4), dp(8), dp(4), dp(8))
+                })
+                return
+            }
+            for (candidate in filtered) {
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = roundedBg(
+                        Theme.c(23, 27, 36), 16,
+                        Theme.c(38, 44, 58)
+                    )
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription =
+                        "Pilih karakter ${candidate.entry.name}"
+                    setOnClickListener {
+                        if (blockedByAutoRebuild()) {
+                            return@setOnClickListener
+                        }
+                        val item = candidate.item
+                        if (item != null &&
+                            item.chain.isNotEmpty() &&
+                            hasStagedChanges()
+                        ) {
+                            toast(
+                                "Simpan dulu perubahan di " +
+                                    "arsip ini sebelum " +
+                                    "membuka karakter dari " +
+                                    "arsip di dalamnya."
+                            )
+                            return@setOnClickListener
+                        }
+                        pendingOutfitApply = currentOutfitMix(
+                            "Salinan dari " +
+                                (modelEntry?.name ?: "ped")
+                        )
+                        pendingOutfitSource =
+                            modelEntry?.name ?: ""
+                        dialog?.dismiss()
+                        closePedPartsPanel(
+                            restorePortrait = true
+                        )
+                        if (item != null &&
+                            item.chain.isNotEmpty()
+                        ) {
+                            // Tujuan di arsip bersarang:
+                            // tutup penampil dulu, nanti
+                            // dibuka lagi di karakter tujuan.
+                            closeModelViewer()
+                            openEditor3dItem(item)
+                        } else if (item != null) {
+                            openEditor3dItem(item)
+                        } else {
+                            openModelViewer(candidate.entry)
+                        }
+                    }
+                }
+                card.addView(TrTextView(this).apply {
+                    text = candidate.entry.name
+                    textSize = 15f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Theme.text())
+                })
+                card.addView(TrTextView(this).apply {
+                    text = candidate.pathLabel
+                    textSize = 12f
+                    setTextColor(Theme.c(154, 163, 178))
+                })
+                listContainer.addView(
+                    card,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(8) }
+                )
+            }
+        }
+        val search = TrEditText(this).apply {
+            hint = "Cari nama karakter ped…"
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(Theme.text())
+            setHintTextColor(Theme.c(139, 148, 167))
+            background = roundedBg(
+                Theme.c(17, 19, 24), 12, Theme.c(38, 44, 58)
+            )
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            minHeight = dp(48)
+            contentDescription = "Cari nama karakter ped"
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(
+                    s: CharSequence?, a: Int, b: Int, c: Int
+                ) {}
+                override fun onTextChanged(
+                    s: CharSequence?, a: Int, b: Int, c: Int
+                ) {
+                    rebuildList(s?.toString().orEmpty().trim())
+                }
+                override fun afterTextChanged(
+                    s: Editable?
+                ) {}
+            })
+        }
+        rebuildList("")
+        // Tinggi daftar menyesuaikan layar: di horizontal
+        // panel Bagian Texture, daftar lama 380dp terpotong
+        // dialog sehingga gulirannya tidak terasa bekerja.
+        val screenHeightDp = (
+            resources.displayMetrics.heightPixels /
+                resources.displayMetrics.density
+            ).toInt()
+        val listHeightDp = (screenHeightDp - 250)
+            .coerceIn(130, 380)
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(4), dp(16), dp(2))
+            addView(TrTextView(this@MainActivity).apply {
+                text = "Ini menyalin pilihan tampilan " +
+                    "outfit ke karakter tujuan untuk " +
+                    "dilihat di preview. File game " +
+                    "tidak ditulis atau ditimpa. " +
+                    "Pilih karakter ped tujuan, gulir " +
+                    "daftarnya untuk melihat yang lain:"
+                textSize = 13.5f
+                setTextColor(Theme.c(203, 213, 225))
+                setPadding(0, 0, 0, dp(8))
+            })
+            addView(search)
+            addView(
+                listScroll,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(listHeightDp)
+                ).apply { topMargin = dp(8) }
+            )
+            val scrollRow = LinearLayout(this@MainActivity)
+                .apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+            scrollRow.addView(
+                makeButton("▲ Gulir naik", accent = false) {
+                    listScroll.smoothScrollBy(0, -dp(220))
+                }.apply {
+                    textSize = 13f; maxLines = 1
+                    ellipsize = null
+                    minimumHeight = dp(40)
+                    contentDescription =
+                        "Gulir daftar karakter naik"
+                },
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { marginEnd = dp(8) }
+            )
+            scrollRow.addView(
+                makeButton("▼ Gulir turun", accent = false) {
+                    listScroll.smoothScrollBy(0, dp(220))
+                }.apply {
+                    textSize = 13f; maxLines = 1
+                    ellipsize = null
+                    minimumHeight = dp(40)
+                    contentDescription =
+                        "Gulir daftar karakter turun"
+                },
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                )
+            )
+            addView(
+                scrollRow,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            )
+        }
+        dialog = darkAlertBuilder()
+            .setTitle("⇄ Salin outfit ke karakter lain")
+            .setView(body)
+            .setNegativeButton("BATAL", null)
+            .create()
+        dialog.showDark()
+    }
+
+    private fun showPedPartsDialog() {
+        // Urutan tampil: lima bagian utama Yudha dulu, lalu
+        // jam/kalung/aksesori dan komponen lain yang ada.
+        val defs = listOf(
+            Triple("uppr", "Baju", "baju"),
+            Triple("jbib", "Jaket", "baju"),
+            Triple("lowr", "Celana", "celana"),
+            Triple("feet", "Sepatu", "sepatu"),
+            Triple("hair", "Rambut", "rambut"),
+            Triple("phead", "Helm", "helm"),
+            Triple("peyes", "Kacamata", "kacamata"),
+            Triple("pears", "Aksesori telinga", "aksesori"),
+            Triple("plwrist", "Jam tangan kiri", "jam"),
+            Triple("prwrist", "Jam tangan kanan", "jam"),
+            Triple("plhand", "Aksesori tangan kiri", "jam"),
+            Triple("prhand", "Aksesori tangan kanan", "jam"),
+            Triple("accs", "Jam / Kalung / Aksesori", "jam"),
+            Triple("teef", "Kalung / Gigi", "kalung"),
+            Triple("task", "Tas", "tas"),
+            Triple("decl", "Hiasan", "kalung"),
+            Triple("head", "Kepala", "helm"),
+            Triple("berd", "Jenggot", "rambut"),
+            Triple("hand", "Tangan", "jam"),
+            Triple("spoiler", "Spoiler", "spoiler"),
+            Triple("bumperf", "Bumper depan", "bumper"),
+            Triple("bumperr", "Bumper belakang", "bumper"),
+            Triple("bumper", "Bumper", "bumper"),
+            Triple("exhaust", "Knalpot", "knalpot"),
+            Triple("bonnet", "Kap mesin", "kap"),
+            Triple("roof", "Atap", "atap"),
+            Triple("skirt", "Side skirt", "bumper"),
+            Triple("grille", "Gril", "gril"),
+            Triple("light", "Lampu", "lampu"),
+            Triple("mirror", "Spion", "spion"),
+            Triple("seat", "Jok", "jok"),
+            Triple("steering", "Setir", "setir"),
+            Triple("wheel", "Roda", "velg"),
+            Triple("rim", "Velg", "velg"),
+            Triple("fender", "Fender", "kap"),
+            Triple("door", "Pintu", "pintu"),
+            Triple("trunk", "Bagasi", "kap"),
+            Triple("boot", "Bagasi", "kap"),
+            Triple("diffuser", "Diffuser", "bumper"),
+            Triple("splitter", "Splitter", "bumper"),
+            Triple("canard", "Canard", "spoiler"),
+            Triple("arch", "Fender arch", "kap"),
+            Triple("cage", "Roll cage", "atap"),
+            Triple("intake", "Intake", "gril"),
+            Triple("filter", "Filter", "gril"),
+            Triple("plate", "Plat nomor", "pintu"),
+            Triple("aerial", "Antena", "spion"),
+            Triple("antenna", "Antena", "spion"),
+            Triple("mudflap", "Mudflap", "bumper"),
+            Triple("snorkel", "Snorkel", "knalpot")
+        )
+        val core = if (modelIsPed) setOf("uppr", "lowr", "feet", "hair", "phead") else emptySet()
+        val rows = defs.filter {
+            it.first in modelPedComponents || it.first in core
+        } + modelPedComponents.keys
+            .filter { k -> defs.none { it.first == k } }
+            .map { Triple(it, it, "aksesori") }
+        // v0.9.24 permintaan Yudha: klik Baju per bagian
+        // jadi horizontal, preview 3D tetap terlihat di
+        // kiri dan panel bagian di kanan seperti contoh.
+        requestedOrientation =
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        modelPartsOpen = true
+        applyModelChromeVisibility()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
+        content.addView(TrTextView(this).apply {
+            text = "Tekan Ganti pada satu bagian, bagian " +
+                "lain tidak ikut berganti."
+            textSize = 12f
+            setTextColor(Theme.c(203, 213, 225))
+            setPadding(0, 0, 0, dp(6))
+        })
+        // Tombol Livery di panel: helm ganti varian
+        // warna diffuse, kendaraan ganti sign/livery,
+        // preview langsung berubah di kiri.
+        lateinit var liveryPanelBtn: TextView
+        liveryPanelBtn = makeButton(
+            modelLiveryLabel(), accent = true
+        ) {
+            cycleModelLivery()
+            liveryPanelBtn.text = modelLiveryLabel()
+        }.apply {
+            textSize = 14f; maxLines = 1
+            minimumHeight = dp(42)
+        }
+        content.addView(liveryPanelBtn,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
+        // v1.0.0-176: simpan campuran outfit, outfit
+        // tersimpan, dan salin outfit ke karakter lain.
+        // Hanya untuk ped; panel part kendaraan tidak
+        // menampilkan tombol ini.
+        if (modelIsPed) {
+            fun outfitPanelButton(
+                label: String, action: () -> Unit
+            ) {
+                content.addView(
+                    makeButton(label, accent = false) {
+                        action()
+                    }.apply {
+                        textSize = 13.5f; maxLines = 1
+                        ellipsize = null
+                        minimumHeight = dp(42)
+                        setPadding(dp(8), dp(4), dp(8), dp(4))
+                        contentDescription = label
+                    },
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(6) }
+                )
+            }
+            outfitPanelButton("💾 Simpan campuran outfit") {
+                showSaveOutfitDialog()
+            }
+            outfitPanelButton(
+                "👕 Outfit tersimpan (" +
+                    loadSavedOutfits().size + ")"
+            ) {
+                showSavedOutfitsDialog()
+            }
+            outfitPanelButton(
+                "⇄ Salin outfit ke karakter lain"
+            ) {
+                showCopyOutfitDialog()
+            }
+        }
+        for ((comp, label, icon) in rows) {
+            val count = modelPedComponents[comp] ?: 0
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(7), dp(4), dp(7), dp(4))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(Theme.c(8, 42, 54))
+                }
+            }
+            row.addView(
+                PedPartIconView(this, icon),
+                LinearLayout.LayoutParams(dp(34), dp(34))
+                    .apply { marginEnd = dp(8) }
+            )
+            val info = TrTextView(this).apply {
+                textSize = 13f
+                setTextColor(Theme.text())
+            }
+            fun refresh() {
+                val sel = modelPedSelected[comp] ?: 0
+                val name = modelPedLabels[comp]
+                    ?.getOrNull(sel)
+                info.text = if (count > 0) {
+                    "$label\n" + (name?.let { "$it · " } ?: "") +
+                        "${sel + 1}/$count"
+                } else {
+                    "$label\ntidak ada di model ini"
+                }
+            }
+            refresh()
+            row.addView(info, LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ))
+            row.addView(makeButton("Ganti ›", accent = true) {
+                if (count <= 1) {
+                    toast(
+                        if (count == 0)
+                            "$label tidak ada di model ini."
+                        else "Pilihan $label lain tidak ada " +
+                            "di model ini."
+                    )
+                } else {
+                    val next = ((modelPedSelected[comp] ?: 0) +
+                        1) % count
+                    modelPedSelected[comp] = next
+                    modelGlView.setPedComponent(comp, next)
+                    refresh()
+                }
+            }.apply {
+                textSize = 13f; maxLines = 1
+                minimumHeight = dp(36)
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+            })
+            content.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) })
+        }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = true
+            addView(content)
+        }
+        modelPartsPanel.removeAllViews()
+        modelPartsPanel.addView(TrTextView(this).apply {
+            text = if (modelIsPed) "Bagian Texture"
+                else "Part kendaraan per bagian"
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+            setPadding(dp(2), 0, dp(2), dp(4))
+        })
+        modelPartsPanel.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        modelPartsPanel.addView(makeButton(
+            "Selesai", accent = true
+        ) { closePedPartsPanel() }.apply {
+            textSize = 13f; maxLines = 1
+            minimumHeight = dp(38)
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
+        modelPartsPanel.visibility = View.VISIBLE
     }
 
     private fun openModelViewer(entry: Rpf7Entry) {
@@ -9610,17 +19293,43 @@ class MainActivity : ComponentActivity() {
                 .endsWith(".ydd")
             ) ".ydd" else ".yft"
         modelExtractButton?.text = "⇩ Ekstrak $modelExt"
-        modelReplaceButton?.text = "⇄ Replace $modelExt"
+        modelReplaceButton?.text = "⇄ Ganti $modelExt"
         val pairNames = listOf(
             "$base.ytd",
             base.removeSuffix("_hi") + ".ytd",
             base.removeSuffix("_hi") + "+hi.ytd"
         )
-        modelEntry = entry
-        val pairEntry = archiveSnap?.entries?.firstOrNull { e ->
-            e.path == entry.path &&
-                pairNames.any { it.equals(e.name, ignoreCase = true) }
+        // v0.9.15: pasangan pakaian/rambut/helm bukan
+        // lowr_023_u.ytd melainkan lowr_diff_023_a_uni.ytd
+        // (begitu juga uppr/feet/hair/head/p_head). Tanpa
+        // ini .ytd pasangan kalah oleh ratusan .ytd lain
+        // di arsip besar dan model tampil abu-abu.
+        val compMatch = Regex(
+            "^(.+?)_(\\d{3})(?:_[a-z])?$",
+            RegexOption.IGNORE_CASE
+        ).find(base)
+        val pairDiffPrefix = compMatch?.let {
+            (it.groupValues[1] + "_diff_" +
+                it.groupValues[2] + "_").lowercase(Locale.US)
         }
+        fun isPairYtdName(name: String): Boolean {
+            val l = name.lowercase(Locale.US)
+            if (!l.endsWith(".ytd")) return false
+            if (pairNames.any { it.equals(name, true) }) return true
+            return pairDiffPrefix != null &&
+                l.startsWith(pairDiffPrefix)
+        }
+        modelEntry = entry
+        val pairEntry = archiveSnap?.entries
+            ?.filter { e ->
+                e.kind != RpfEntryKind.DIRECTORY &&
+                    isPairYtdName(e.name)
+            }
+            ?.sortedWith(compareBy(
+                { e: Rpf7Entry -> if (e.path == entry.path) 0 else 1 },
+                { e: Rpf7Entry -> e.name.lowercase(Locale.US) }
+            ))
+            ?.firstOrNull()
         modelPairEntry = pairEntry
         // v0.7.92 permintaan Yudha: semua file .ytd otomatis
         // terbaca, semua teksturnya terlihat, tidak hanya
@@ -9689,22 +19398,52 @@ class MainActivity : ComponentActivity() {
                     if (depth > 3 || ytdBytesList.size >= 300 ||
                         ytdTotal > 256L * 1024 * 1024
                     ) return
+                    // .ytd dlc kadang bukan RESOURCE di TOC
+                    // atau flag enkripsinya tertinggal;
+                    // terima semua non-folder dan coba baca,
+                    // yang gagal dilewati satu-satu.
                     val ytds = arch.entries.filter { e ->
-                        e.kind == RpfEntryKind.RESOURCE &&
-                            !e.encrypted &&
+                        e.kind != RpfEntryKind.DIRECTORY &&
                             e.name.lowercase(Locale.US)
-                                .endsWith(".ytd")
-                    }.sortedBy { e ->
-                        when {
-                            isCurrent && pairEntry != null &&
-                                e.index == pairEntry.index -> 0
-                            e.name.contains("+hi", true) -> 1
-                            e.name.equals(
-                                "vehshare.ytd", ignoreCase = true
-                            ) -> 3
-                            else -> 2
-                        }
-                    }
+                                .endsWith(".ytd") &&
+                            // Model .ydd (pakaian/ped/helm):
+                            // hanya .ytd pasangan dan .ytd
+                            // sefolder yang dimuat. Memuat
+                            // ratusan .ytd arsip lain membuat
+                            // pasangan teksturnya terdesak dan
+                            // model abu-abu (lowr_023_u).
+                            (modelExt != ".ydd" ||
+                                isPairYtdName(e.name) ||
+                                e.path == entry.path ||
+                                e.name.lowercase(Locale.US)
+                                    .startsWith(
+                                        base.lowercase(Locale.US)
+                                    ) ||
+                                arch.entries.count {
+                                    it.name.lowercase(Locale.US)
+                                        .endsWith(".ytd")
+                                } <= 60)
+                    }.sortedWith(
+                        compareBy(
+                            { e: Rpf7Entry ->
+                                when {
+                                    isPairYtdName(e.name) -> 0
+                                    isCurrent &&
+                                        e.path == entry.path -> 1
+                                    e.name.contains(
+                                        "+hi", true
+                                    ) -> 2
+                                    e.name.equals(
+                                        "vehshare.ytd", true
+                                    ) -> 4
+                                    else -> 3
+                                }
+                            },
+                            { e: Rpf7Entry ->
+                                e.name.lowercase(Locale.US)
+                            }
+                        )
+                    )
                     for (ytdEntry in ytds) {
                         if (ytdBytesList.size >= 300 ||
                             ytdTotal > 256L * 1024 * 1024
@@ -9737,7 +19476,7 @@ class MainActivity : ComponentActivity() {
                     // ratusan MB ke cache membuat mobil besar
                     // tidak bisa dibuka 3D sama sekali.
                     val nestedRpfs = arch.entries.filter { e ->
-                        e.kind == RpfEntryKind.BINARY &&
+                        e.kind != RpfEntryKind.DIRECTORY &&
                             e.name.lowercase(Locale.US)
                                 .endsWith(".rpf") &&
                             e.uncompressedSize <=
@@ -9789,7 +19528,7 @@ class MainActivity : ComponentActivity() {
                                         .buffered(1024 * 1024)
                                         .use { out ->
                                             Rpf7Archive
-                                                .extractBinary(
+                                                .extractEntry(
                                                     pfd, nestedEntry,
                                                     out
                                                 )
@@ -10001,10 +19740,1034 @@ class MainActivity : ComponentActivity() {
                     }
                     found
                 } catch (_: Throwable) { null }
-                val model = YftModel.parse(
+                // v0.9.21: tekstur varian pakaian/part
+                // diperkecil maks 512 supaya puluhan varian
+                // tidak menghabiskan RAM/GPU; model utama
+                // tetap ukuran aslinya.
+                fun cappedVariantTexture(
+                    tex: ModelTexture
+                ): ModelTexture {
+                    val maxDim = 512
+                    if (tex.width <= maxDim &&
+                        tex.height <= maxDim
+                    ) return tex
+                    val step = maxOf(
+                        (tex.width + maxDim - 1) / maxDim,
+                        (tex.height + maxDim - 1) / maxDim
+                    )
+                    val nw = maxOf(1, tex.width / step)
+                    val nh = maxOf(1, tex.height / step)
+                    val out = IntArray(nw * nh)
+                    for (y in 0 until nh) {
+                        val sy = minOf(
+                            tex.height - 1, y * step)
+                        for (x in 0 until nw) {
+                            val sx = minOf(
+                                tex.width - 1, x * step)
+                            out[y * nw + x] =
+                                tex.argb[sy * tex.width + sx]
+                        }
+                    }
+                    return ModelTexture(tex.name, nw, nh, out)
+                }
+                // Gabung tekstur satu varian ke peta tekstur
+                // bersama. Hanya tekstur yang dirujuk
+                // geometri varian ini (plus huruf warna
+                // diffuse-nya untuk tombol Warna) yang
+                // ikut, supaya tekstur tak terpakai tidak
+                // membebani GPU. Bila nama tekstur bentrok
+                // dengan isi berbeda, varian ini memakai
+                // kunci uniknya sendiri dan geometrinya
+                // diarahkan ke kunci itu, jadi warnanya
+                // tidak tertimpa model utama/varian lain.
+                fun mergeVariantTextures(
+                    mergedTex: LinkedHashMap<String, ModelTexture>,
+                    budget: LongArray,
+                    source: Map<String, ModelTexture>,
+                    geometries: List<ModelGeometry>,
+                    tag: String
+                ): Map<String, String> {
+                    val referenced = geometries.mapNotNull {
+                        it.textureName?.lowercase(Locale.US)
+                    }.toSet()
+                    val diffusePrefixRe = Regex(
+                        "^([a-z]+(?:_[a-z]+)?_diff_\\d{3}_)")
+                    val referencedPrefixes = referenced
+                        .mapNotNull {
+                            diffusePrefixRe.find(it)
+                                ?.groupValues?.get(1)
+                        }.toSet()
+                    val rename = mutableMapOf<String, String>()
+                    val ordered = source.entries.sortedWith(
+                        compareBy(
+                            { e: Map.Entry<String, ModelTexture> ->
+                                if (e.key in referenced) 0 else 1
+                            },
+                            { e: Map.Entry<String, ModelTexture> ->
+                                e.key
+                            }
+                        )
+                    )
+                    for ((key, tex) in ordered) {
+                        val prefix = diffusePrefixRe.find(key)
+                            ?.groupValues?.get(1)
+                        if (key !in referenced &&
+                            prefix !in referencedPrefixes
+                        ) continue
+                        val existing = mergedTex[key]
+                        if (existing != null &&
+                            existing.width == tex.width &&
+                            existing.height == tex.height &&
+                            existing.argb.contentEquals(tex.argb)
+                        ) continue
+                        val capped = cappedVariantTexture(tex)
+                        val bytes = capped.width.toLong() *
+                            capped.height * 4L
+                        if (budget[0] + bytes >
+                            192L * 1024 * 1024
+                        ) continue
+                        if (existing == null) {
+                            mergedTex[key] = capped
+                            budget[0] += bytes
+                        } else {
+                            var unique = "$key#$tag"
+                            var n = 2
+                            while (unique in mergedTex) {
+                                unique = "$key#$tag-$n"; n++
+                            }
+                            mergedTex[unique] = capped
+                            budget[0] += bytes
+                            rename[key] = unique
+                        }
+                    }
+                    return rename
+                }
+                // v0.9.20 ganti per bagian, diperbaiki
+                // v0.9.21: file pakaian/aksesori sefolder
+                // dan folder prop pasangannya (player_one
+                // <-> player_one_p) ikut dimuat sebagai
+                // pilihan varian tiap bagian, jadi membuka
+                // satu celana di folder Franklin tetap bisa
+                // ganti baju/sepatu/rambut/helm/jam/kalung
+                // sendiri-sendiri, dan membuka helm di
+                // folder prop ikut menampilkan baju dari
+                // folder utama. Ped utuh dlc yang
+                // komponennya sudah lengkap di satu .ydd
+                // tidak digabung lagi.
+                var model = YftModel.parse(
                     yftBytes, ytdBytesList, paintColorsRgb,
                     wheelScales, wheelColorRgb
                 )
+                try {
+                    val compRe = Regex(
+                        "^(p_head|p_eyes|p_ears|p_lwrist|" +
+                            "p_rwrist|p_lhand|p_rhand|uppr|" +
+                            "jbib|lowr|feet|hair|head|accs|" +
+                            "teef|task|decl|berd|hand)" +
+                            "_(\\d{3})[^.]*\\.ydd$",
+                        RegexOption.IGNORE_CASE
+                    )
+                    val compNames = mapOf(
+                        "p_head" to "phead",
+                        "p_eyes" to "peyes",
+                        "p_ears" to "pears",
+                        "p_lwrist" to "plwrist",
+                        "p_rwrist" to "prwrist",
+                        "p_lhand" to "plhand",
+                        "p_rhand" to "prhand"
+                    )
+                    fun compOf(name: String): String? {
+                        val raw = compRe.find(name)
+                            ?.groupValues?.get(1)
+                            ?.lowercase(Locale.US) ?: return null
+                        return compNames[raw] ?: raw
+                    }
+                    val entryComp = compOf(entry.name)
+                    // Folder pasangan prop: player_one
+                    // berpasangan player_one_p, dan
+                    // sebaliknya membuka prop di *_p
+                    // mencari pakaian di folder dasarnya.
+                    val folderLeaf = entry.path
+                        .substringAfterLast('/')
+                    val folderParent = entry.path
+                        .removeSuffix(folderLeaf)
+                    val pairLeaf = if (folderLeaf.endsWith(
+                            "_p", ignoreCase = true)
+                    ) folderLeaf.dropLast(2)
+                    else folderLeaf + "_p"
+                    val siblingFolders = setOf(
+                        entry.path, folderParent + pairLeaf)
+                    val siblings = archiveSnap?.entries
+                        ?.filter { e ->
+                            e.kind != RpfEntryKind.DIRECTORY &&
+                                e.path in siblingFolders &&
+                                compOf(e.name) != null
+                        }
+                        ?.sortedBy {
+                            it.name.lowercase(Locale.US)
+                        } ?: emptyList()
+                    val siblingComps = siblings
+                        .mapNotNull { compOf(it.name) }.toSet()
+                    val mergeComps = siblingComps.filter {
+                        it !in model.pedComponents ||
+                            model.pedComponents.size <= 2
+                    }.toSet()
+                    if (model.isPed && siblings.isNotEmpty() &&
+                        mergeComps.isNotEmpty()
+                    ) {
+                        val byComp = siblings.groupBy {
+                            compOf(it.name)!!
+                        }
+                        // Bagian utama Yudha di-parse dulu
+                        // supaya batas total 48 file tidak
+                        // menghabiskan jatah baju/celana/
+                        // sepatu/rambut/helm/jam/kalung.
+                        val priority = listOf(
+                            "uppr", "jbib", "lowr", "feet",
+                            "hair", "phead", "peyes", "pears",
+                            "accs", "teef", "task", "decl",
+                            "plwrist", "prwrist", "plhand",
+                            "prhand", "head", "berd", "hand"
+                        )
+                        val orderedComps = priority.filter {
+                            it in mergeComps
+                        } + mergeComps.filter {
+                            it !in priority
+                        }
+                        fun isEntryFile(e: Rpf7Entry): Boolean =
+                            e.path == entry.path &&
+                                e.name.equals(entry.name, true)
+                        // Maks 16 pilihan per bagian, tetapi
+                        // file yang sedang dibuka selalu ikut
+                        // walau nomornya di atas 16 (mis.
+                        // uppr_020), supaya labelnya tidak
+                        // salah menyebut varian ke-16.
+                        fun candidates(
+                            comp: String
+                        ): List<Rpf7Entry> {
+                            val files = (byComp[comp]
+                                ?: emptyList()).sortedBy {
+                                it.name.lowercase(Locale.US)
+                            }
+                            if (files.size <= 16) return files
+                            val entryFile = files.firstOrNull {
+                                isEntryFile(it)
+                            }
+                            return if (entryFile == null) {
+                                files.take(16)
+                            } else {
+                                (files.take(15) + entryFile)
+                                    .distinctBy {
+                                        it.displayPath
+                                            .lowercase(Locale.US)
+                                    }
+                                    .sortedBy {
+                                        it.name
+                                            .lowercase(Locale.US)
+                                    }
+                            }
+                        }
+                        // .ytd pasangan satu file pakaian/
+                        // prop di foldernya sendiri (termasuk
+                        // folder *_p): lowr_diff_023_*.ytd
+                        // untuk lowr_023_u.ydd,
+                        // p_head_diff_* untuk p_head_*.ydd,
+                        // atau file .ytd senama persis.
+                        // Tanpa ini varian tampil abu-abu
+                        // atau memakai warna varian lain.
+                        fun pairedYtdBytes(
+                            sib: Rpf7Entry
+                        ): List<ByteArray> {
+                            val arch = archiveSnap
+                                ?: return emptyList()
+                            val sibBase = sib.name
+                                .removeSuffix(".ydd")
+                                .removeSuffix(".YDD")
+                            val m = Regex(
+                                "^(.+?)_(\\d{3})(?:_[a-z])?$",
+                                RegexOption.IGNORE_CASE
+                            ).find(sibBase)
+                            val diffPrefix = m?.let {
+                                (it.groupValues[1] + "_diff_" +
+                                    it.groupValues[2] + "_")
+                                    .lowercase(Locale.US)
+                            }
+                            val baseLower = sibBase
+                                .lowercase(Locale.US)
+                            val ytds = arch.entries.filter { e ->
+                                val ln = e.name
+                                    .lowercase(Locale.US)
+                                e.kind !=
+                                    RpfEntryKind.DIRECTORY &&
+                                    e.path == sib.path &&
+                                    ln.endsWith(".ytd") &&
+                                    (e.name.equals(
+                                        "$sibBase.ytd", true) ||
+                                        (diffPrefix != null &&
+                                            ln.startsWith(
+                                                diffPrefix)) ||
+                                        ln.startsWith(baseLower))
+                            }.sortedWith(compareBy(
+                                { e: Rpf7Entry ->
+                                    if (e.name.equals(
+                                            "$sibBase.ytd", true)
+                                    ) 0 else 1
+                                },
+                                { e: Rpf7Entry ->
+                                    e.name.lowercase(Locale.US)
+                                }
+                            )).take(3)
+                            val out = mutableListOf<ByteArray>()
+                            var total = 0L
+                            for (y in ytds) {
+                                if (y.storedSize >
+                                    64L * 1024 * 1024
+                                ) continue
+                                try {
+                                    val bytes = readEntryFrom(
+                                        nestedSource, y,
+                                        currentStaged[
+                                            y.displayPath])
+                                    if (total + bytes.size <=
+                                        96L * 1024 * 1024
+                                    ) {
+                                        out.add(bytes)
+                                        total += bytes.size
+                                    }
+                                } catch (_: Throwable) { }
+                            }
+                            return out
+                        }
+                        // Parse dulu semua kandidat, label
+                        // dibuat sesudahnya hanya untuk file
+                        // yang benar-benar berhasil dimuat.
+                        // File yang gagal/terlewat batas
+                        // tidak meninggalkan urutan kosong
+                        // yang membuat bagian hilang saat
+                        // dipilih di dialog.
+                        data class PedVariant(
+                            val file: Rpf7Entry,
+                            val parsed: VehicleModel?
+                        )
+                        val variants = mutableMapOf<
+                            String, MutableList<PedVariant>>()
+                        var parsedCount = 0
+                        for (comp in orderedComps) {
+                            val list =
+                                mutableListOf<PedVariant>()
+                            for (sib in candidates(comp)) {
+                                if (isEntryFile(sib)) {
+                                    // Varian file yang dibuka:
+                                    // geometrinya model utama.
+                                    list.add(
+                                        PedVariant(sib, null))
+                                    continue
+                                }
+                                if (parsedCount >= 48) continue
+                                try {
+                                    val sibBytes =
+                                        readEntryFrom(
+                                            nestedSource, sib,
+                                            currentStaged[
+                                                sib.displayPath])
+                                    val sibModel =
+                                        YftModel.parse(
+                                            sibBytes,
+                                            pairedYtdBytes(sib))
+                                    // File berisi banyak varian
+                                    // sendiri: lewati supaya
+                                    // varian tidak bertumpuk.
+                                    if ((sibModel.pedComponents[
+                                            comp] ?: 1) > 1
+                                    ) continue
+                                    if (sibModel.geometries
+                                            .isEmpty()
+                                    ) continue
+                                    parsedCount++
+                                    list.add(PedVariant(
+                                        sib, sibModel))
+                                } catch (_: Throwable) { }
+                            }
+                            if (list.isNotEmpty()) {
+                                variants[comp] = list
+                            }
+                        }
+                        if (variants.isNotEmpty()) {
+                            val labels = mutableMapOf<
+                                String, List<String>>()
+                            val initial =
+                                mutableMapOf<String, Int>()
+                            for ((comp, list) in variants) {
+                                labels[comp] = list.map {
+                                    it.file.name
+                                        .removeSuffix(".ydd")
+                                        .removeSuffix(".YDD")
+                                }
+                                val entryIdx = list
+                                    .indexOfFirst {
+                                        isEntryFile(it.file)
+                                    }
+                                initial[comp] =
+                                    if (entryIdx >= 0) entryIdx
+                                    else 0
+                            }
+                            val mergedGeoms =
+                                mutableListOf<ModelGeometry>()
+                            val mergedTex =
+                                LinkedHashMap(model.textures)
+                            val texBudget = longArrayOf(
+                                mergedTex.values.sumOf {
+                                    it.width.toLong() *
+                                        it.height * 4L
+                                })
+                            // Geometri model utama: bagian
+                            // file yang dibuka ditandai ulang
+                            // ke urutan labelnya yang benar
+                            // (termasuk prop p_head/p_eyes
+                            // yang komponen hasil parse-nya
+                            // bisa bernama drawable), bagian
+                            // yang digabung varian sefolder
+                            // diganti varian itu, bagian lain
+                            // apa adanya.
+                            val singleCompModel =
+                                model.pedComponents.size <= 1
+                            for (g in model.geometries) {
+                                val c = g.pedComponent
+                                if (entryComp != null &&
+                                    entryComp in variants &&
+                                    (c == entryComp ||
+                                        singleCompModel ||
+                                        (c != null &&
+                                            c.startsWith(
+                                                "drawable")))
+                                ) {
+                                    mergedGeoms.add(g.withPed(
+                                        entryComp,
+                                        initial[entryComp] ?: 0,
+                                        variants[entryComp]!!
+                                            .size))
+                                } else if (c == null ||
+                                    c !in variants
+                                ) {
+                                    mergedGeoms.add(g)
+                                }
+                            }
+                            for ((comp, list) in variants) {
+                                for ((rank, variant) in
+                                    list.withIndex()) {
+                                    val sibModel =
+                                        variant.parsed
+                                            ?: continue
+                                    val rename =
+                                        mergeVariantTextures(
+                                            mergedTex, texBudget,
+                                            sibModel.textures,
+                                            sibModel.geometries,
+                                            "$comp-$rank")
+                                    for (g in
+                                        sibModel.geometries) {
+                                        val texKey = g
+                                            .textureName
+                                            ?.lowercase(Locale.US)
+                                        mergedGeoms.add(
+                                            g.withPed(
+                                                comp, rank,
+                                                list.size,
+                                                texKey?.let {
+                                                    rename[it]
+                                                } ?: g.textureName))
+                                    }
+                                }
+                            }
+                            // Komponen model utama yang tidak
+                            // digabung tetap jadi pilihan.
+                            for ((c, n) in
+                                model.pedComponents) {
+                                if (c !in labels) {
+                                    labels[c] =
+                                        model.pedVariantLabels[c]
+                                            ?: (1..n).map {
+                                                it.toString() }
+                                    initial[c] =
+                                        model.pedInitial[c] ?: 0
+                                }
+                            }
+                            if (mergedGeoms.isNotEmpty()) {
+                                var mnX = Float.MAX_VALUE
+                                var mnY = Float.MAX_VALUE
+                                var mnZ = Float.MAX_VALUE
+                                var mxX = -Float.MAX_VALUE
+                                var mxY = -Float.MAX_VALUE
+                                var mxZ = -Float.MAX_VALUE
+                                for (g in mergedGeoms) {
+                                    var i = 0
+                                    while (i + 2 <
+                                        g.vertices.size) {
+                                        val x = g.vertices[i]
+                                        val y = g.vertices[i + 1]
+                                        val z = g.vertices[i + 2]
+                                        if (x < mnX) mnX = x
+                                        if (y < mnY) mnY = y
+                                        if (z < mnZ) mnZ = z
+                                        if (x > mxX) mxX = x
+                                        if (y > mxY) mxY = y
+                                        if (z > mxZ) mxZ = z
+                                        i += 8
+                                    }
+                                }
+                                val dx = mxX - mnX
+                                val dy = mxY - mnY
+                                val dz = mxZ - mnZ
+                                model = VehicleModel(
+                                    model.name, mergedGeoms,
+                                    mergedTex,
+                                    floatArrayOf(
+                                        (mnX + mxX) / 2,
+                                        (mnY + mxY) / 2,
+                                        (mnZ + mxZ) / 2),
+                                    maxOf(0.5f,
+                                        kotlin.math.sqrt(
+                                            dx * dx + dy * dy +
+                                                dz * dz
+                                        ) / 2),
+                                    mergedGeoms.sumOf {
+                                        it.vertices.size / 8 },
+                                    model.missingTextures,
+                                    model.liveryTextures,
+                                    isPed = true,
+                                    pedModelCount =
+                                        labels.values
+                                            .maxOfOrNull {
+                                                it.size } ?: 1,
+                                    pedTextureCount =
+                                        model.pedTextureCount,
+                                    visibleParts =
+                                        mergedGeoms.count {
+                                            val c =
+                                                it.pedComponent
+                                            c == null ||
+                                                it.pedVariant ==
+                                                (initial[c] ?: 0)
+                                        },
+                                    ytdTextureCount =
+                                        model.ytdTextureCount,
+                                    pedComponents =
+                                        labels.mapValues {
+                                            it.value.size },
+                                    pedVariantLabels = labels,
+                                    pedInitial = initial
+                                )
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {
+                    // Gagal menggabung pilihan sefolder:
+                    // model utama tetap tampil seperti biasa.
+                }
+                // v0.9.20 part kendaraan per bagian,
+                // diperbaiki v0.9.21: part modifikasi
+                // (spoiler/bumper/knalpot/kap/atap/lampu/
+                // spion/jok/setir/velg/dll) dari folder yang
+                // sama dan arsip vehiclemods di dlc yang
+                // sama ikut dimuat sebagai pilihan varian
+                // tiap kategori, lengkap dengan .ytd
+                // pasangannya dari arsip/folder yang sama
+                // supaya part tidak abu-abu. Pilihan awal
+                // "Tanpa part" supaya bentuk asli kendaraan
+                // tidak tertumpuk part modifikasi. Label
+                // hanya untuk part yang berhasil dimuat.
+                try {
+                    if (!model.isPed) {
+                        val vehBase = base.removeSuffix("_hi")
+                            .lowercase(Locale.US)
+                        fun vehCategory(name: String): String? {
+                            val l = name.lowercase(Locale.US)
+                                .removeSuffix(".yft")
+                            if (!l.startsWith(vehBase + "_") &&
+                                !l.startsWith(vehBase + "-")
+                            ) return null
+                            val rest = l.substring(
+                                vehBase.length + 1)
+                            val cats = listOf(
+                                "spoiler", "spoil", "wing",
+                                "bumperf", "bumperr", "bumper",
+                                "exhaust", "bonnet", "hood",
+                                "roof", "skirt", "grille",
+                                "grill", "light", "mirror",
+                                "seat", "steering", "wheel",
+                                "rim", "fender", "door",
+                                "trunk", "boot", "diffuser",
+                                "splitter", "canard", "livery",
+                                "arch", "cage", "intake",
+                                "filter", "plate", "aerial",
+                                "antenna", "mudflap", "snorkel"
+                            )
+                            return cats.firstOrNull {
+                                rest.startsWith(it)
+                            }?.let {
+                                when (it) {
+                                    "spoil", "wing" -> "spoiler"
+                                    "hood" -> "bonnet"
+                                    "grill" -> "grille"
+                                    else -> it
+                                }
+                            }
+                        }
+                        val catPriority = listOf(
+                            "spoiler", "bumperf", "bumperr",
+                            "bumper", "exhaust", "bonnet",
+                            "roof", "skirt", "grille", "light",
+                            "mirror", "seat", "steering",
+                            "wheel", "rim", "fender", "door",
+                            "trunk", "boot", "diffuser",
+                            "splitter", "canard", "arch",
+                            "cage", "intake", "filter", "plate",
+                            "aerial", "antenna", "mudflap",
+                            "snorkel", "livery"
+                        )
+                        fun partOrder(name: String): Int {
+                            val i = catPriority.indexOf(
+                                vehCategory(name))
+                            return if (i < 0) catPriority.size
+                            else i
+                        }
+                        data class VehPart(
+                            val name: String,
+                            val bytes: ByteArray,
+                            val ytdBytes: List<ByteArray>
+                        )
+                        val found = linkedMapOf<String, VehPart>()
+                        val perCatFound =
+                            mutableMapOf<String, Int>()
+                        fun canAddPart(name: String): Boolean {
+                            val cat = vehCategory(name)
+                                ?: return false
+                            if (name.lowercase(Locale.US) in
+                                found
+                            ) return false
+                            if ((perCatFound[cat] ?: 0) >= 24) {
+                                return false
+                            }
+                            return found.size < 96
+                        }
+                        fun tryAddPart(
+                            name: String, bytes: ByteArray,
+                            ytdBytes: List<ByteArray>
+                        ) {
+                            if (!canAddPart(name)) return
+                            val cat = vehCategory(name)!!
+                            found[name.lowercase(Locale.US)] =
+                                VehPart(name, bytes, ytdBytes)
+                            perCatFound[cat] =
+                                (perCatFound[cat] ?: 0) + 1
+                        }
+                        // Baca daftar .ytd pasangan dari satu
+                        // arsip (folder kendaraan atau arsip
+                        // mods), dibatasi ukuran totalnya.
+                        fun readYtdEntries(
+                            entries: List<Rpf7Entry>,
+                            source: File?,
+                            staged: Map<String, File>
+                        ): List<ByteArray> {
+                            val out = mutableListOf<ByteArray>()
+                            var total = 0L
+                            for (y in entries) {
+                                if (y.storedSize >
+                                    64L * 1024 * 1024
+                                ) continue
+                                try {
+                                    val bytes = readEntryFrom(
+                                        source, y,
+                                        staged[y.displayPath])
+                                    if (total + bytes.size <=
+                                        96L * 1024 * 1024
+                                    ) {
+                                        out.add(bytes)
+                                        total += bytes.size
+                                    }
+                                } catch (_: Throwable) { }
+                            }
+                            return out
+                        }
+                        // .ytd khusus satu part di arsip yang
+                        // sama: senama part-nya atau
+                        // <model>_<kategori>.ytd.
+                        fun partYtdEntries(
+                            arch: Rpf7Archive,
+                            part: Rpf7Entry,
+                            sameFolderOnly: Boolean
+                        ): List<Rpf7Entry> {
+                            val partBase = part.name
+                                .removeSuffix(".yft")
+                                .removeSuffix(".YFT")
+                                .lowercase(Locale.US)
+                            val cat = vehCategory(part.name)
+                            return arch.entries.filter { e ->
+                                val ln = e.name
+                                    .lowercase(Locale.US)
+                                e.kind !=
+                                    RpfEntryKind.DIRECTORY &&
+                                    (!sameFolderOnly ||
+                                        e.path == part.path) &&
+                                    ln.endsWith(".ytd") &&
+                                    (ln.startsWith(partBase) ||
+                                        (cat != null &&
+                                            ln == vehBase + "_" +
+                                            cat + ".ytd"))
+                            }.sortedBy {
+                                it.name.lowercase(Locale.US)
+                            }.take(2)
+                        }
+                        // Part sefolder dengan kendaraan,
+                        // kategori utama dibaca dulu.
+                        val archSnap = archiveSnap
+                        if (archSnap != null) {
+                            var sharedSameFolder:
+                                List<ByteArray>? = null
+                            val sameFolderParts =
+                                archSnap.entries.filter { e ->
+                                    e.kind !=
+                                        RpfEntryKind.DIRECTORY &&
+                                        vehCategory(e.name) != null
+                                }.sortedWith(compareBy(
+                                    { e: Rpf7Entry ->
+                                        partOrder(e.name)
+                                    },
+                                    { e: Rpf7Entry ->
+                                        e.name
+                                            .lowercase(Locale.US)
+                                    }
+                                ))
+                            for (e in sameFolderParts) {
+                                if (!canAddPart(e.name)) continue
+                                try {
+                                    if (sharedSameFolder == null) {
+                                        sharedSameFolder =
+                                            readYtdEntries(
+                                                archSnap.entries
+                                                    .filter { y ->
+                                                        y.kind !=
+                                                            RpfEntryKind
+                                                                .DIRECTORY &&
+                                                            y.path ==
+                                                            e.path &&
+                                                            y.name.equals(
+                                                                vehBase +
+                                                                    "_mods.ytd",
+                                                                true)
+                                                    },
+                                                nestedSource,
+                                                currentStaged)
+                                    }
+                                    val ytdBytes =
+                                        readYtdEntries(
+                                            partYtdEntries(
+                                                archSnap, e, true),
+                                            nestedSource,
+                                            currentStaged) +
+                                            (sharedSameFolder
+                                                ?: emptyList())
+                                    tryAddPart(
+                                        e.name,
+                                        readEntryFrom(
+                                            nestedSource, e,
+                                            currentStaged[
+                                                e.displayPath]),
+                                        ytdBytes)
+                                } catch (_: Throwable) { }
+                            }
+                        }
+                        // Part di arsip vehiclemods dlc ini.
+                        // Arsip yang namanya cocok dengan
+                        // model kendaraan didahulukan, lalu
+                        // vehiclemods/_mods lain; maks 24
+                        // arsip dipindai.
+                        data class ModsCandidate(
+                            val arch: Rpf7Archive,
+                            val source: File?,
+                            val staged: Map<String, File>,
+                            val nested: Rpf7Entry,
+                            val score: Int
+                        )
+                        val modsCandidates =
+                            mutableListOf<ModsCandidate>()
+                        val seenCandidate = mutableSetOf<String>()
+                        for ((arch, source, staged) in
+                            archivesToSearch) {
+                            for (nested in arch.entries) {
+                                val ln = nested.name
+                                    .lowercase(Locale.US)
+                                if (nested.kind ==
+                                    RpfEntryKind.DIRECTORY ||
+                                    !ln.endsWith(".rpf") ||
+                                    nested.uncompressedSize >
+                                        64L * 1024 * 1024 ||
+                                    !(ln.contains(vehBase) ||
+                                        ln.contains("vehiclemods") ||
+                                        ln.contains("_mods") ||
+                                        ln.contains("mods.rpf"))
+                                ) continue
+                                val key = ln + "|" +
+                                    nested.uncompressedSize
+                                if (!seenCandidate.add(key)) {
+                                    continue
+                                }
+                                val score = when {
+                                    ln.contains(
+                                        vehBase + "_mods") -> 0
+                                    ln.contains(vehBase) -> 1
+                                    ln.contains(
+                                        "vehiclemods") -> 2
+                                    ln.contains("_mods") -> 3
+                                    else -> 4
+                                }
+                                modsCandidates.add(
+                                    ModsCandidate(
+                                        arch, source, staged,
+                                        nested, score))
+                            }
+                        }
+                        modsCandidates.sortWith(compareBy(
+                            { c: ModsCandidate -> c.score },
+                            { c: ModsCandidate ->
+                                c.nested.name
+                                    .lowercase(Locale.US)
+                            }
+                        ))
+                        for (cand in modsCandidates.take(24)) {
+                            var tempNested: File? = null
+                            try {
+                                val archBytes = readEntryFrom(
+                                    cand.source, cand.nested,
+                                    cand.staged[
+                                        cand.nested.displayPath])
+                                tempNested = File(
+                                    cacheDir,
+                                    "veh_parts_" +
+                                        System.nanoTime() +
+                                        ".rpf")
+                                tempNested.writeBytes(archBytes)
+                                val parsedNested =
+                                    ParcelFileDescriptor.open(
+                                        tempNested,
+                                        ParcelFileDescriptor
+                                            .MODE_READ_ONLY
+                                    ).use { pfd ->
+                                        Rpf7Archive.parse(
+                                            pfd,
+                                            tempNested.length())
+                                    }
+                                // .ytd bersama arsip mods ini
+                                // (<model>_mods.ytd / <model>
+                                // .ytd) dibaca sekali dan
+                                // dipakai bersama semua part,
+                                // tidak disalin per part.
+                                val sharedEntries =
+                                    parsedNested.entries
+                                        .filter { e ->
+                                            val ln = e.name
+                                                .lowercase(
+                                                    Locale.US)
+                                            e.kind !=
+                                                RpfEntryKind
+                                                    .DIRECTORY &&
+                                                ln.endsWith(".ytd") &&
+                                                ln.contains(vehBase)
+                                        }.sortedWith(compareBy(
+                                            { e: Rpf7Entry ->
+                                                when {
+                                                    e.name.equals(
+                                                        vehBase +
+                                                            "_mods.ytd",
+                                                        true) -> 0
+                                                    e.name.equals(
+                                                        vehBase +
+                                                            ".ytd",
+                                                        true) -> 1
+                                                    else -> 2
+                                                }
+                                            },
+                                            { e: Rpf7Entry ->
+                                                e.name.lowercase(
+                                                    Locale.US)
+                                            }
+                                        )).take(2)
+                                val sharedBytes = readYtdEntries(
+                                    sharedEntries, tempNested,
+                                    emptyMap())
+                                val partEntries =
+                                    parsedNested.entries
+                                        .filter { e ->
+                                            e.kind !=
+                                                RpfEntryKind
+                                                    .DIRECTORY &&
+                                                vehCategory(e.name) !=
+                                                null
+                                        }.sortedWith(compareBy(
+                                            { e: Rpf7Entry ->
+                                                partOrder(e.name)
+                                            },
+                                            { e: Rpf7Entry ->
+                                                e.name.lowercase(
+                                                    Locale.US)
+                                            }
+                                        ))
+                                for (e in partEntries) {
+                                    if (!canAddPart(e.name)) {
+                                        continue
+                                    }
+                                    try {
+                                        val ytdBytes =
+                                            readYtdEntries(
+                                                partYtdEntries(
+                                                    parsedNested, e,
+                                                    false),
+                                                tempNested,
+                                                emptyMap()) +
+                                                sharedBytes
+                                        tryAddPart(
+                                            e.name,
+                                            readEntryFrom(
+                                                tempNested, e,
+                                                null),
+                                            ytdBytes)
+                                    } catch (_: Throwable) { }
+                                }
+                            } catch (_: Throwable) {
+                            } finally {
+                                tempNested?.delete()
+                            }
+                        }
+                        if (found.isNotEmpty()) {
+                            val byCat = found.values.groupBy {
+                                vehCategory(it.name)!!
+                            }
+                            val orderedCats = catPriority
+                                .filter { it in byCat } +
+                                byCat.keys.filter {
+                                    it !in catPriority
+                                }
+                            // Parse dulu, label sesudahnya
+                            // hanya untuk part yang berhasil
+                            // dimuat, kategori utama dulu
+                            // supaya batas 48 part tidak
+                            // menghabiskan jatah spoiler/
+                            // bumper/knalpot.
+                            data class ParsedPart(
+                                val part: VehPart,
+                                val parsed: VehicleModel
+                            )
+                            val parsedByCat = mutableMapOf<
+                                String, List<ParsedPart>>()
+                            var parsedCount = 0
+                            for (cat in orderedCats) {
+                                val sorted = byCat[cat]!!
+                                    .sortedBy {
+                                        it.name
+                                            .lowercase(Locale.US)
+                                    }.take(16)
+                                val list =
+                                    mutableListOf<ParsedPart>()
+                                for (part in sorted) {
+                                    if (parsedCount >= 48) break
+                                    try {
+                                        val partModel =
+                                            YftModel.parse(
+                                                part.bytes,
+                                                part.ytdBytes)
+                                        if (partModel.geometries
+                                                .isEmpty()
+                                        ) continue
+                                        parsedCount++
+                                        list.add(ParsedPart(
+                                            part, partModel))
+                                    } catch (_: Throwable) { }
+                                }
+                                if (list.isNotEmpty()) {
+                                    parsedByCat[cat] = list
+                                }
+                            }
+                            if (parsedByCat.isNotEmpty()) {
+                                val mergedGeoms = model
+                                    .geometries.toMutableList()
+                                val mergedTex = LinkedHashMap(
+                                    model.textures)
+                                val texBudget = longArrayOf(
+                                    mergedTex.values.sumOf {
+                                        it.width.toLong() *
+                                            it.height * 4L
+                                    })
+                                val labels = mutableMapOf<
+                                    String, List<String>>()
+                                val initial =
+                                    mutableMapOf<String, Int>()
+                                for ((cat, list) in
+                                    parsedByCat) {
+                                    labels[cat] =
+                                        listOf("Tanpa part") +
+                                            list.map {
+                                                it.part.name
+                                                    .removeSuffix(
+                                                        ".yft")
+                                                    .removeSuffix(
+                                                        ".YFT")
+                                            }
+                                    initial[cat] = 0
+                                    for ((rank, pp) in
+                                        list.withIndex()) {
+                                        val rename =
+                                            mergeVariantTextures(
+                                                mergedTex,
+                                                texBudget,
+                                                pp.parsed.textures,
+                                                pp.parsed
+                                                    .geometries,
+                                                "$cat-${rank + 1}")
+                                        for (g in pp.parsed
+                                            .geometries) {
+                                            val texKey = g
+                                                .textureName
+                                                ?.lowercase(
+                                                    Locale.US)
+                                            mergedGeoms.add(
+                                                g.withPed(
+                                                    cat, rank + 1,
+                                                    list.size + 1,
+                                                    texKey?.let {
+                                                        rename[it]
+                                                    } ?: g
+                                                        .textureName))
+                                        }
+                                    }
+                                }
+                                model = VehicleModel(
+                                    model.name, mergedGeoms,
+                                    mergedTex, model.center,
+                                    model.radius,
+                                    mergedGeoms.sumOf {
+                                        it.vertices.size / 8 },
+                                    model.missingTextures,
+                                    model.liveryTextures,
+                                    isPed = false,
+                                    pedModelCount = 1,
+                                    pedTextureCount = 1,
+                                    visibleParts =
+                                        model.visibleParts,
+                                    ytdTextureCount =
+                                        model.ytdTextureCount,
+                                    pedComponents =
+                                        labels.mapValues {
+                                            it.value.size },
+                                    pedVariantLabels = labels,
+                                    pedInitial = initial
+                                )
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {
+                    // Gagal memuat part kendaraan: kendaraan
+                    // utama tetap tampil seperti biasa.
+                }
                 runOnUiThread {
                     hideProgress()
                     modelTitle.text = entry.name
@@ -10018,20 +20781,51 @@ class MainActivity : ComponentActivity() {
                     modelPedTextureCount =
                         model.pedTextureCount
                     modelPedTextureIndex = 0
+                    modelPedComponents = model.pedComponents
+                    modelPedLabels = model.pedVariantLabels
+                    modelPedSelected.clear()
+                    modelPedSelected.putAll(model.pedInitial)
                     updateModelColorLiveryButtons()
                     modelStatus.text =
-                        "Geser: putar • Cubit: zoom • " +
-                        "${model.visibleParts} bagian • " +
-                        "${model.ytdTextureCount} tekstur .ytd terbaca" +
+                        "● ${model.ytdTextureCount} tekstur " +
+                        ".ytd terbaca • " +
+                        "${model.visibleParts} bagian" +
                         if (model.missingTextures.isNotEmpty())
-                            " • ${model.missingTextures.size} tekstur bersama polos"
+                            "\n● ${model.missingTextures.size} " +
+                            "tekstur bersama polos"
                         else ""
+                    modelSelectedCategory =
+                        if (model.isPed) "uppr" else "bodi"
+                    modelLiveryHidden = false
+                    modelFullscreen = false
+                    applyModelChromeVisibility()
+                    refreshModelPanels()
+                    modelPanelsScroll?.post {
+                        modelPanelsScroll?.scrollTo(0, 0)
+                    }
                     modelContainer.visibility = View.VISIBLE
                     modelGlView.onResume()
                     modelGlView.showModel(model)
+                    // Seperti contoh: putar otomatis ON
+                    // saat model dibuka, berhenti disentuh.
+                    modelGlView.setAutoRotate(true)
+                    updateModelViewButtons()
                     info.text = "Penampil 3D: ${entry.displayPath}"
+                    // Salin outfit antar karakter: terapkan
+                    // pilihan dari ped asal ke karakter ini
+                    // sejauh slotnya ada, laporkan sisanya.
+                    val pendingOutfit = pendingOutfitApply
+                    if (pendingOutfit != null) {
+                        pendingOutfitApply = null
+                        applyOutfitMix(
+                            pendingOutfit, copied = true
+                        )
+                        pendingOutfitSource = ""
+                    }
                 }
             } catch (e: Throwable) {
+                pendingOutfitApply = null
+                pendingOutfitSource = ""
                 runOnUiThread {
                     hideProgress()
                     val message = describeError(
@@ -10046,7 +20840,10 @@ class MainActivity : ComponentActivity() {
 
     // ---------- EDITOR ISI .YTD (v15) ----------
 
-    private fun openYtdEditor(entry: Rpf7Entry?, stagedPath: String?) {
+    private fun openYtdEditor(
+        entry: Rpf7Entry?, stagedPath: String?,
+        returnToModel: Rpf7Entry? = null
+    ) {
         if (blockedByAutoRebuild()) return
         val displayPath = entry?.displayPath ?: stagedPath ?: return
         val name = entry?.name ?: displayPath.substringAfterLast('/')
@@ -10069,17 +20866,29 @@ class MainActivity : ComponentActivity() {
         val nestedSource = currentArchiveFile
         val topUri = selectedUri
         val cap = 256L * 1024 * 1024
+        ytdReturnToModel = returnToModel
         info.text = "Membuka isi .ytd: $displayPath…"
         showProgress("Membuka $name…")
+        // v1.0.17 hemat RAM: bebaskan model 3D sebelumnya
+        // (teksturnya bisa 96-128 MB) dan thumbnail lama
+        // sebelum .ytd dibuka, supaya heap tidak penuh dan
+        // crash OutOfMemoryError seperti v1.0.16.
+        if (::modelGlView.isInitialized) modelGlView.clearModel()
+        recycleYtdThumbs()
+        ytdColorCache.clear()
+        pendingModelPhoto?.recycle()
+        pendingModelPhoto = null
         worker.execute {
             var temp: File? = null
             try {
-                val bytes = when {
+                // v1.0.17: parse streaming dari file, file
+                // terkompresi tidak dibaca utuh ke RAM dulu.
+                val doc = when {
                     stagedFile != null && stagedFile.isFile -> {
                         require(stagedFile.length() <= cap) {
                             "File .ytd lebih dari 256 MB, terlalu besar untuk editor tekstur."
                         }
-                        stagedFile.readBytes()
+                        YtdFile.parseFile(stagedFile)
                     }
                     entry == null ->
                         throw IllegalStateException("File staged tidak ditemukan.")
@@ -10107,10 +20916,9 @@ class MainActivity : ComponentActivity() {
                                 throw IllegalStateException("Sumber arsip tidak tersedia.")
                             }
                         }
-                        temp.readBytes()
+                        YtdFile.parseFile(temp)
                     }
                 }
-                val doc = YtdFile.parse(bytes)
                 runOnUiThread {
                     hideProgress()
                     ytdEntry = entry
@@ -10132,6 +20940,7 @@ class MainActivity : ComponentActivity() {
             } catch (e: Throwable) {
                 runOnUiThread {
                     hideProgress()
+                    ytdReturnToModel = null
                     val message = describeError("Tidak dapat membuka isi .ytd", e)
                     info.text = message
                     toast(message)
@@ -10142,11 +20951,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Bebaskan bitmap thumbnail kartu yang sedang tampil. */
+    /** Lepaskan referensi thumbnail kartu. Bitmap-nya tidak
+     *  di-recycle karena kartu yang menampilkannya bisa saja
+     *  masih ada di layar; me-recycle-nya crash saat digambar
+     *  (v1.0.17). GC membebaskan sesudah kartunya dibuang. */
     private fun recycleYtdThumbs() {
-        for (bitmap in ytdThumbBitmaps) {
-            if (!bitmap.isRecycled) bitmap.recycle()
-        }
         ytdThumbBitmaps.clear()
     }
 
@@ -10159,11 +20968,89 @@ class MainActivity : ComponentActivity() {
         renderYtdTextures()
     }
 
+    /** Warna dominan satu tekstur (cache), untuk cari warna.
+     *  ASTC di-decode GPU di renderYtdTextures sebelum filter. */
+    private fun textureDominantColor(tex: YtdTexture): String? {
+        val key = tex.name.lowercase(Locale.US) + "|" +
+            tex.width + "x" + tex.height + "|" + tex.dataSize
+        if (ytdColorCache.containsKey(key)) return ytdColorCache[key]
+        val color = try {
+            if (TexCodec.canDecode(tex.format)) {
+                val (_, _, pixels) = TexCodec.decodeThumbnail(
+                    tex.format, tex.width, tex.height, tex.levels,
+                    tex.dataSlice(), 48
+                )
+                TextureSearch.dominantColor(pixels)
+            } else null
+        } catch (_: Throwable) {
+            null
+        }
+        ytdColorCache[key] = color
+        return color
+    }
+
     private fun renderYtdTextures() {
         val doc = ytdDoc ?: return
         val query = ytdSearchQuery
+        // v0.9.25 cari tekstur: kata warna dicocokkan ke warna
+        // dominan tekstur, kata bagian (baju/celana/helm/dll)
+        // ke nama tekstur pasangannya, sisanya nama biasa.
+        // Semua kata harus cocok, mis. "baju merah".
+        val tokens = query.lowercase(Locale.US)
+            .split(Regex("\\s+")).filter { it.isNotBlank() }
+        val colorTokens = tokens.mapNotNull {
+            TextureSearch.colorWords[it]
+        }
+        if (colorTokens.isNotEmpty()) {
+            // Tekstur ASTC asli: decode GPU satu sesi untuk
+            // warna dominannya supaya cari warna tetap ketemu.
+            val needAstc = doc.textures.filter { tex ->
+                tex.format.isAstc && !ytdColorCache.containsKey(
+                    tex.name.lowercase(Locale.US) + "|" +
+                        tex.width + "x" + tex.height + "|" +
+                        tex.dataSize
+                )
+            }
+            if (needAstc.isNotEmpty()) {
+                try {
+                    AstcGpu.Session().use { gpu ->
+                        for (tex in needAstc) {
+                            val key = tex.name.lowercase(Locale.US) +
+                                "|" + tex.width + "x" + tex.height +
+                                "|" + tex.dataSize
+                            ytdColorCache[key] = try {
+                                var level = 0
+                                var w = tex.width; var h = tex.height
+                                while (level < tex.levels - 1 &&
+                                    maxOf(maxOf(1, w / 2),
+                                        maxOf(1, h / 2)) >= 48
+                                ) {
+                                    w = maxOf(1, w / 2)
+                                    h = maxOf(1, h / 2); level++
+                                }
+                                val (_, _, px) = gpu.decodeLevel(
+                                    tex.format, tex.width, tex.height,
+                                    tex.levels, tex.dataSlice(), level
+                                )
+                                TextureSearch.dominantColor(px)
+                            } catch (_: Throwable) {
+                                null
+                            }
+                        }
+                    }
+                } catch (_: Throwable) { }
+            }
+        }
         val visible = doc.textures.withIndex().filter { (_, tex) ->
-            query.isEmpty() || tex.name.contains(query, ignoreCase = true)
+            tokens.all { token ->
+                val color = TextureSearch.colorWords[token]
+                if (color != null) {
+                    textureDominantColor(tex) == color ||
+                        tex.name.contains(token, ignoreCase = true)
+                } else {
+                    TextureSearch.partMatches(token, tex.name)
+                }
+            }
         }
         ytdStatus.text = if (Lang.en) {
             (if (query.isEmpty()) {
@@ -10186,8 +21073,57 @@ class MainActivity : ComponentActivity() {
         ytdListContainer.removeAllViews()
         recycleYtdThumbs()
         val shown = visible.take(ytdVisibleLimit)
+        // Thumbnail ASTC asli di-decode GPU satu sesi untuk
+        // semua kartu yang tampil, supaya kotaknya tidak hitam.
+        val astcThumbs = mutableMapOf<Int, Bitmap>()
+        val astcShown = shown.filter { it.value.format.isAstc }
+        if (astcShown.isNotEmpty()) {
+            try {
+                AstcGpu.Session().use { gpu ->
+                    for ((index, tex) in astcShown) {
+                        try {
+                            var level = 0
+                            var w = tex.width; var h = tex.height
+                            while (level < tex.levels - 1 &&
+                                maxOf(maxOf(1, w / 2),
+                                    maxOf(1, h / 2)) >= 128
+                            ) {
+                                w = maxOf(1, w / 2)
+                                h = maxOf(1, h / 2); level++
+                            }
+                            val (dw, dh, px) = gpu.decodeLevel(
+                                tex.format, tex.width, tex.height,
+                                tex.levels, tex.dataSlice(), level
+                            )
+                            val scale = minOf(
+                                1.0, 128.0 / maxOf(dw, dh)
+                            )
+                            val tw = maxOf(1, (dw * scale).toInt())
+                            val th = maxOf(1, (dh * scale).toInt())
+                            val small = IntArray(tw * th)
+                            for (y in 0 until th) {
+                                val sy = minOf(dh - 1, y * dh / th)
+                                for (x in 0 until tw) {
+                                    val sx = minOf(
+                                        dw - 1, x * dw / tw
+                                    )
+                                    small[y * tw + x] =
+                                        px[sy * dw + sx]
+                                }
+                            }
+                            astcThumbs[index] = Bitmap.createBitmap(
+                                small, tw, th,
+                                Bitmap.Config.ARGB_8888
+                            )
+                        } catch (_: Throwable) { }
+                    }
+                }
+            } catch (_: Throwable) { }
+        }
         shown.forEach { (index, tex) ->
-            ytdListContainer.addView(makeTextureCard(index, tex))
+            ytdListContainer.addView(
+                makeTextureCard(index, tex, astcThumbs[index])
+            )
         }
         if (visible.size > shown.size) {
             val remaining = visible.size - shown.size
@@ -10221,7 +21157,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun makeTextureCard(index: Int, tex: YtdTexture): LinearLayout {
+    private fun makeTextureCard(
+        index: Int, tex: YtdTexture,
+        astcThumb: Bitmap? = null
+    ): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = roundedBg(Theme.c(26, 30, 40), 16, Theme.c(38, 44, 58))
@@ -10236,7 +21175,7 @@ class MainActivity : ComponentActivity() {
             scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = tex.name
         }
-        val bitmap = try {
+        val bitmap = astcThumb ?: try {
             if (TexCodec.canDecode(tex.format)) {
                 // Thumbnail tersampel maks 128px: tekstur 1-mip
                 // 3464x3464 tidak lagi di-decode penuh (48 MB).
@@ -10253,13 +21192,13 @@ class MainActivity : ComponentActivity() {
             thumb.setImageBitmap(bitmap)
             ytdThumbBitmaps.add(bitmap)
         }
-        top.addView(thumb, LinearLayout.LayoutParams(dp(64), dp(64)).apply {
-            marginEnd = dp(11)
+        top.addView(thumb, LinearLayout.LayoutParams(dp(96), dp(96)).apply {
+            marginEnd = dp(13)
         })
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(TrTextView(this).apply {
             text = tex.name
-            textSize = 14.5f
+            textSize = 16.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.text())
             maxLines = 1
@@ -10269,9 +21208,9 @@ class MainActivity : ComponentActivity() {
             text = "${tex.width}×${tex.height} · ${tex.format.label} · " +
                 "${tex.levels} mip · ${formatSize(tex.dataSize.toLong())}" +
                 if (bitmap == null) {
-                    " · " + Lang.tr("Pratinjau tidak tersedia untuk format ini.")
+                    " · " + "Pratinjau tidak tersedia untuk format ini."
                 } else ""
-            textSize = 12f
+            textSize = 13.5f
             setTextColor(Theme.c(139, 148, 167))
             maxLines = 2
         })
@@ -10300,7 +21239,7 @@ class MainActivity : ComponentActivity() {
         }, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ).apply { marginEnd = dp(6) })
-        val pngAvailable = TexCodec.canDecode(tex.format)
+        val pngAvailable = TexCodec.canDecode(tex.format) || tex.format.isAstc
         extractRow.addView(textureButton(
             if (pngAvailable) "⇩ Ekstrak PNG" else "⇩ Ekstrak PNG tidak tersedia",
             accent = false
@@ -10326,11 +21265,3324 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(6) })
+        buttons.addView(textureButton("🎨 Edit bebas: kuas, gambar, tulisan", accent = false) {
+            openPaintEditor(index)
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
         card.addView(buttons)
         card.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(8) }
         return card
+    }
+
+    // ---------- EDITOR TEKSTUR BEBAS (v0.9.11) ----------
+    private fun pushPaintUndo() {
+        paintRedo.forEach { it.recycle() }; paintRedo.clear()
+        val bmp = paintBitmap ?: return
+        paintUndo.add(bmp.copy(Bitmap.Config.ARGB_8888, true))
+        // Batas total RAM urungkan: salinan besar hanya
+        // disimpan sedikit, bukan 10 salinan penuh.
+        val maxUndo = when {
+            bmp.width.toLong() * bmp.height > 1_000_000L -> 2
+            bmp.width.toLong() * bmp.height > 250_000L -> 5
+            else -> 10
+        }
+        while (paintUndo.size > maxUndo) {
+            paintUndo.removeAt(0).recycle()
+        }
+    }
+
+    private fun stampPaintImage(uri: Uri) {
+        val bmp = paintBitmap ?: return
+        worker.execute {
+            try {
+                val bounds = BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
+                }
+                (contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Gambar tidak dapat dibuka.")).use {
+                    BitmapFactory.decodeStream(it, null, bounds)
+                }
+                // Gambar yang di-add dibuat HD mengikuti
+                // ukuran tekstur ASLI (bukan salinan kecil
+                // hemat RAM): resolusi gambar disimpan
+                // sampai 2x sisi tekstur asli, maks 8192,
+                // tidak diturunkan di bawah ukuran tekstur.
+                val texDim = maxOf(paintTexW, paintTexH)
+                    .takeIf { it > 0 }
+                    ?: maxOf(bmp.width, bmp.height)
+                val keepDim = (texDim * 2).coerceIn(1024, 8192)
+                var sample = 1
+                while (bounds.outWidth / sample > keepDim ||
+                    bounds.outHeight / sample > keepDim
+                ) sample *= 2
+                val decoded = (contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Gambar tidak dapat dibuka.")).use {
+                    BitmapFactory.decodeStream(
+                        it, null,
+                        BitmapFactory.Options().apply {
+                            inSampleSize = sample
+                            inPreferredConfig = Bitmap.Config.ARGB_8888
+                        }
+                    )
+                } ?: throw IllegalArgumentException("Gambar tidak valid.")
+                // Hormati orientasi EXIF foto galeri supaya gambar
+                // tidak miring/tertarik.
+                val img = try {
+                    val orientation = (contentResolver
+                        .openInputStream(uri))?.use { input ->
+                        ExifInterface(input).getAttributeInt(
+                            ExifInterface.TAG_ORIENTATION,
+                            ExifInterface.ORIENTATION_NORMAL
+                        )
+                    } ?: ExifInterface.ORIENTATION_NORMAL
+                    val matrix = Matrix()
+                    when (orientation) {
+                        ExifInterface.ORIENTATION_ROTATE_90 ->
+                            matrix.postRotate(90f)
+                        ExifInterface.ORIENTATION_ROTATE_180 ->
+                            matrix.postRotate(180f)
+                        ExifInterface.ORIENTATION_ROTATE_270 ->
+                            matrix.postRotate(270f)
+                        ExifInterface.ORIENTATION_FLIP_HORIZONTAL ->
+                            matrix.postScale(-1f, 1f)
+                        ExifInterface.ORIENTATION_FLIP_VERTICAL ->
+                            matrix.postScale(1f, -1f)
+                    }
+                    if (matrix.isIdentity) decoded else {
+                        val rotated = Bitmap.createBitmap(
+                            decoded, 0, 0, decoded.width,
+                            decoded.height, matrix, true
+                        )
+                        if (rotated !== decoded) decoded.recycle()
+                        rotated
+                    }
+                } catch (_: Throwable) { decoded }
+                runOnUiThread {
+                    // Gambar jadi lapisan: geser satu jari dan
+                    // cubit untuk ukuran di alat Gambar, ditempel
+                    // saat ganti alat atau simpan.
+                    commitPaintLayers()
+                    paintImageLayer?.recycle()
+                    paintImageLayer = img
+                    paintLayerRotation = 0f
+                    paintImageVisible = true
+                    paintLayerCx = bmp.width / 2f
+                    paintLayerCy = bmp.height / 2f
+                    // Jaga rasio: gambar utuh muat di dalam
+                    // tekstur (tekstur kecil 90x90 tidak
+                    // meluber/tertarik).
+                    paintLayerW = minOf(
+                        bmp.width * 0.9f,
+                        bmp.height * 0.9f * img.width / img.height
+                    ).coerceAtLeast(8f)
+                    paintMode = "gambar"
+                    paintView?.invalidate()
+                    paintUiRefresh?.invoke()
+                    toast("Gambar ditambahkan sebagai lapisan aktif. Ketuk gambar untuk menggeser, cubit untuk ubah ukuran.")
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    toast(describeError("Tambah gambar gagal", e))
+                }
+            }
+        }
+    }
+
+    /** Penajaman tepi ringan (unsharp 3x3) untuk gambar
+     *  yang diperkecil ke ukuran tekstur. */
+    private fun sharpenBitmap(src: Bitmap): Bitmap {
+        if (src.width < 3 || src.height < 3) return src
+        val w = src.width; val h = src.height
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        val out = px.copyOf()
+        fun ch(c: Int, shift: Int) = (c ushr shift) and 0xFF
+        for (y in 1 until h - 1) {
+            for (x in 1 until w - 1) {
+                val i = y * w + x
+                val a = px[i] ushr 24
+                if (a == 0) continue
+                var r = 0; var g = 0; var b = 0
+                // kernel: tengah 1.6, tetangga -0.15
+                val center = px[i]
+                r = (ch(center, 16) * 1.6f).toInt()
+                g = (ch(center, 8) * 1.6f).toInt()
+                b = (ch(center, 0) * 1.6f).toInt()
+                for (n in intArrayOf(i - 1, i + 1, i - w, i + w)) {
+                    r -= (ch(px[n], 16) * 0.15f).toInt()
+                    g -= (ch(px[n], 8) * 0.15f).toInt()
+                    b -= (ch(px[n], 0) * 0.15f).toInt()
+                }
+                out[i] = (a shl 24) or
+                    (r.coerceIn(0, 255) shl 16) or
+                    (g.coerceIn(0, 255) shl 8) or
+                    b.coerceIn(0, 255)
+            }
+        }
+        return Bitmap.createBitmap(out, w, h,
+            Bitmap.Config.ARGB_8888)
+    }
+
+    /** Tempel lapisan gambar/tulisan ke tekstur (v0.9.13). */
+    private fun commitPaintLayers() {
+        var bmp = paintBitmap ?: return
+        if (!bmp.isMutable) {
+            // Pengaman: bitmap immutable tidak bisa digambar
+            // Canvas; ganti dengan salinan mutable.
+            val mutable = bmp.copy(Bitmap.Config.ARGB_8888, true)
+            paintBitmap = mutable
+            bmp.recycle()
+            bmp = mutable
+        }
+        val layer = paintImageLayer
+        if (layer != null && paintImageVisible) {
+            pushPaintUndo()
+            // v0.9.16 kualitas gambar: skala tepat ke ukuran
+            // piksel tujuan (dibulatkan), bertahap dari gambar
+            // asli, lalu tempel 1:1 sejajar piksel. Cara lama
+            // menggambar RectF pecahan sehingga gambar blur/
+            // aliasing, apalagi di tekstur kecil.
+            val targetWi = paintLayerW.coerceAtLeast(1f)
+                .let { kotlin.math.round(it).toInt() }
+                .coerceAtLeast(1)
+            val targetHi = kotlin.math.round(
+                layer.height.toFloat() * targetWi / layer.width
+            ).toInt().coerceAtLeast(1)
+            var src: Bitmap = layer
+            var scaled: Bitmap? = null
+            while (src.width > targetWi * 2 &&
+                src.height > targetHi * 2 &&
+                src.width > 2 && src.height > 2
+            ) {
+                val half = Bitmap.createScaledBitmap(
+                    src, maxOf(1, src.width / 2),
+                    maxOf(1, src.height / 2), true)
+                if (scaled != null) scaled.recycle()
+                scaled = half; src = half
+            }
+            val exact = if (src.width == targetWi &&
+                src.height == targetHi
+            ) src else Bitmap.createScaledBitmap(
+                src, targetWi, targetHi, true
+            )
+            // Penajaman ringan hanya bila gambar diperkecil,
+            // mengembalikan ketajaman tepi tanpa halo kasar.
+            val ready = if (layer.width > targetWi ||
+                layer.height > targetHi
+            ) sharpenBitmap(exact) else exact
+            val left = kotlin.math.round(
+                paintLayerCx - targetWi / 2f).toInt()
+            val top = kotlin.math.round(
+                paintLayerCy - targetHi / 2f).toInt()
+            val commitCanvas = Canvas(bmp)
+            commitCanvas.save()
+            commitCanvas.translate(paintLayerCx, paintLayerCy)
+            commitCanvas.rotate(paintLayerRotation)
+            commitCanvas.drawBitmap(
+                ready, -targetWi / 2f, -targetHi / 2f,
+                Paint(Paint.ANTI_ALIAS_FLAG or
+                    Paint.FILTER_BITMAP_FLAG or
+                    Paint.DITHER_FLAG)
+            )
+            commitCanvas.restore()
+            if (ready !== exact) ready.recycle()
+            if (exact !== src) exact.recycle()
+            scaled?.recycle()
+            // Simpan cap gambar HD aslinya untuk ditempel
+            // ulang pada ukuran tekstur penuh saat simpan
+            // (mode hemat RAM / tekstur kecil diperbesar),
+            // supaya gambar tidak blur mengikuti salinan
+            // kecil. Selain itu gambar sudah menempel
+            // persis di bitmap penuh.
+            if (paintProxy ||
+                maxOf(paintTexW, paintTexH) in 16..1024
+            ) {
+                paintStamps.add(PaintStamp(
+                    layer, left.toFloat(), top.toFloat(),
+                    targetWi.toFloat(), targetHi.toFloat(),
+                    bmp.width, bmp.height,
+                    paintLayerRotation,
+                    paintLayerCx, paintLayerCy
+                ))
+            } else {
+                layer.recycle()
+            }
+            paintImageLayer = null
+            paintLayerRotation = 0f
+            paintImageVisible = true
+        }
+        if (paintTextLayer && paintTextVisible &&
+            paintText.isNotBlank()) {
+            pushPaintUndo()
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = paintColor
+                typeface = paintFont
+                textSize = paintBrush * 4f * paintTextScale
+                textSkewX = paintFontSkew
+                if (paintFontStroke > 0f) {
+                    style = Paint.Style.FILL_AND_STROKE
+                    strokeWidth = paintFontStroke * paintTextScale
+                }
+            }
+            Canvas(bmp).drawText(paintText, paintTextX, paintTextY, paint)
+            paintTextLayer = false
+            paintTextVisible = true
+        }
+        paintView?.invalidate()
+    }
+
+    /** Tempel ulang cap gambar HD pada piksel ukuran
+     *  penuh (v1.0.7). Posisi/ukuran cap diskalakan dari
+     *  koordinat salinan kecil ke ukuran tujuan, gambar
+     *  aslinya diskalakan bertahap supaya tetap tajam. */
+    private fun applyPaintStamps(
+        pixels: IntArray, width: Int, height: Int
+    ) {
+        for (stamp in paintStamps) {
+            val sx = width.toFloat() / stamp.proxyW
+            val sy = height.toFloat() / stamp.proxyH
+            val targetW = kotlin.math.round(stamp.w * sx)
+                .toInt().coerceAtLeast(1)
+            val targetH = kotlin.math.round(stamp.h * sy)
+                .toInt().coerceAtLeast(1)
+            val left = kotlin.math.round(stamp.left * sx).toInt()
+            val top = kotlin.math.round(stamp.top * sy).toInt()
+            var src: Bitmap = stamp.bmp
+            var scaled: Bitmap? = null
+            while (src.width > targetW * 2 &&
+                src.height > targetH * 2 &&
+                src.width > 2 && src.height > 2
+            ) {
+                val half = Bitmap.createScaledBitmap(
+                    src, maxOf(1, src.width / 2),
+                    maxOf(1, src.height / 2), true)
+                if (scaled != null) scaled.recycle()
+                scaled = half; src = half
+            }
+            val exact = if (src.width == targetW &&
+                src.height == targetH
+            ) src else Bitmap.createScaledBitmap(
+                src, targetW, targetH, true
+            )
+            val ready = if (stamp.bmp.width > targetW ||
+                stamp.bmp.height > targetH
+            ) sharpenBitmap(exact) else exact
+            val px = IntArray(targetW * targetH)
+            ready.getPixels(px, 0, targetW, 0, 0, targetW, targetH)
+            // v1.0.7: cap HD yang diputar disampel ulang
+            // dengan rotasi terbalik pada kotak tujuan.
+            val rad = Math.toRadians(stamp.rotation.toDouble())
+            val cosR = kotlin.math.cos(rad).toFloat()
+            val sinR = kotlin.math.sin(rad).toFloat()
+            val centerX = stamp.cx * sx
+            val centerY = stamp.cy * sy
+            val diag = kotlin.math.hypot(
+                targetW.toFloat(), targetH.toFloat()) / 2f
+            val x0 = kotlin.math.floor(centerX - diag).toInt()
+            val x1 = kotlin.math.ceil(centerX + diag).toInt()
+            val y0 = kotlin.math.floor(centerY - diag).toInt()
+            val y1 = kotlin.math.ceil(centerY + diag).toInt()
+            for (dy in y0..y1) {
+                if (dy !in 0 until height) continue
+                for (dx in x0..x1) {
+                    if (dx !in 0 until width) continue
+                    val relX = dx - centerX
+                    val relY = dy - centerY
+                    val srcX = (relX * cosR + relY * sinR +
+                        targetW / 2f).toInt()
+                    val srcY = (-relX * sinR + relY * cosR +
+                        targetH / 2f).toInt()
+                    if (srcX !in 0 until targetW ||
+                        srcY !in 0 until targetH) continue
+                    val c = px[srcY * targetW + srcX]
+                    val a = c ushr 24
+                    if (a == 0) continue
+                    val i = dy * width + dx
+                    if (a == 255) {
+                        pixels[i] = c
+                    } else {
+                        val bg = pixels[i]
+                        fun mix(fg: Int, bgc: Int) =
+                            (fg * a + bgc * (255 - a)) / 255
+                        pixels[i] = (255 shl 24) or
+                            (mix((c ushr 16) and 0xFF,
+                                (bg ushr 16) and 0xFF) shl 16) or
+                            (mix((c ushr 8) and 0xFF,
+                                (bg ushr 8) and 0xFF) shl 8) or
+                            mix(c and 0xFF, bg and 0xFF)
+                    }
+                }
+            }
+            if (ready !== exact) ready.recycle()
+            if (exact !== src) exact.recycle()
+            scaled?.recycle()
+        }
+    }
+
+    private fun openPaintEditor(index: Int) {
+        val doc = ytdDoc ?: return
+        val tex = doc.textures.getOrNull(index) ?: return
+        // v1.0.5: tekstur apa pun bisa diedit bebas. Yang
+        // besar dibuka sebagai salinan kecil (proxy maks
+        // sisi 2048 / 4 juta piksel, dari mip yang lebih
+        // kecil bila ada) supaya RAM HP tidak penuh;
+        // simpan tetap ukuran asli (lihat savePaintEditor).
+        val fullPixels = tex.width.toLong() * tex.height
+        val proxy = fullPixels > 4_000_000L ||
+            maxOf(tex.width, tex.height) > 2048
+        showProgress("Membuka tekstur ${tex.name}…")
+        worker.execute {
+            try {
+                var level = 0
+                var lw = tex.width
+                var lh = tex.height
+                while (level < tex.levels - 1 &&
+                    (lw.toLong() * lh > 4_000_000L ||
+                        maxOf(lw, lh) > 2048)
+                ) {
+                    level++
+                    lw = maxOf(1, lw / 2)
+                    lh = maxOf(1, lh / 2)
+                }
+                val stillLarge = lw.toLong() * lh > 4_000_000L ||
+                    maxOf(lw, lh) > 2048
+                val decoded: Triple<Int, Int, IntArray> = when {
+                    tex.format.opaqueBlock -> try {
+                        AstcGpu.decodeLevel(
+                            tex.format, tex.width, tex.height,
+                            tex.levels, tex.dataSlice(), level
+                        )
+                    } catch (e: Throwable) {
+                        if (!tex.format.isAstc) throw e
+                        // Cadangan decode ASTC perangkat lunak
+                        // pada level mip yang dipilih saja.
+                        var off = 0L
+                        var w = tex.width
+                        var h = tex.height
+                        repeat(level) {
+                            off += tex.format.levelSize(w, h)
+                            w = maxOf(1, w / 2)
+                            h = maxOf(1, h / 2)
+                        }
+                        val slice = tex.dataSlice()
+                        val size = tex.format.levelSize(w, h).toInt()
+                        Triple(
+                            w, h,
+                            Astc.decodeLevel(
+                                tex.format, w, h,
+                                slice.bytes.copyOfRange(
+                                    slice.offset + off.toInt(),
+                                    slice.offset + off.toInt() + size
+                                )
+                            )
+                        )
+                    }
+                    stillLarge -> TexCodec.decodeThumbnail(
+                        tex.format, tex.width, tex.height,
+                        tex.levels, tex.dataSlice(), maxDim = 2048
+                    )
+                    else -> TexCodec.decodeLevel(
+                        tex.format, tex.width, tex.height,
+                        tex.levels, tex.dataSlice(), level
+                    )
+                }
+                var pw = decoded.first
+                var ph = decoded.second
+                var pixels = decoded.third
+                if (pw.toLong() * ph > 4_000_000L ||
+                    maxOf(pw, ph) > 2048
+                ) {
+                    val scale = minOf(
+                        2048.0 / pw, 2048.0 / ph,
+                        kotlin.math.sqrt(4_000_000.0 / (pw.toLong() * ph))
+                    )
+                    val nw = maxOf(1, (pw * scale).toInt())
+                    val nh = maxOf(1, (ph * scale).toInt())
+                    pixels = TexCodec.resize(pixels, pw, ph, nw, nh)
+                    pw = nw; ph = nh
+                }
+                // Bitmap harus mutable: createBitmap dari
+                // array piksel menghasilkan bitmap immutable
+                // dan Canvas menolaknya (crash v1.0.5 saat
+                // menempel lapisan/kuas). Buat bitmap kosong
+                // mutable lalu isi pikselnya, tetap satu
+                // salinan saja.
+                val bmp = Bitmap.createBitmap(
+                    pw, ph, Bitmap.Config.ARGB_8888
+                )
+                bmp.setPixels(pixels, 0, pw, 0, 0, pw, ph)
+                runOnUiThread {
+                    hideProgress()
+                    paintProxy = proxy
+                    showPaintDialog(index, tex, bmp)
+                    if (proxy) toast(
+                        "Mode hemat RAM: ${tex.name} " +
+                            "${tex.width}×${tex.height} diedit " +
+                            "lewat salinan ${pw}×${ph}, hasil " +
+                            "simpan tetap ukuran asli."
+                    )
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    toast(
+                        describeError(
+                            "Editor bebas tidak dapat membuka tekstur ini", e
+                        ) + " Gunakan Replace tekstur."
+                    )
+                }
+            }
+        }
+    }
+
+    private fun showPaintDialog(index: Int, tex: YtdTexture, bmp: Bitmap) {
+        paintTexW = tex.width
+        paintTexH = tex.height
+        clearPaintStamps()
+        paintBitmap?.recycle()
+        paintUndo.forEach { it.recycle() }
+        paintUndo.clear()
+        paintImageLayer?.recycle(); paintImageLayer = null
+        paintTextLayer = false
+        paintBitmap = bmp
+        paintOriginal?.recycle()
+        paintOriginal = bmp.copy(Bitmap.Config.ARGB_8888, true)
+        // Alat awal Geser/Zoom: membuka editor tidak langsung
+        // mengecat tekstur.
+        paintMode = "geser"
+        var viewScale = 1f
+        var viewOffX = 0f
+        var viewOffY = 0f
+        var lastX = 0f
+        var lastY = 0f
+        var lastScreenX = 0f
+        var lastScreenY = 0f
+        var pinching = false
+        var lastPinchSpan = 0f
+        var lastPinchCx = 0f
+        var lastPinchCy = 0f
+        var modeStatus: TrTextView? = null
+        val modeButtons = mutableMapOf<String, TrTextView>()
+        // v1.0.0-176: banding sebelum/sesudah. Murni
+        // tampilan kanvas: lapisan gambar/tulisan dan
+        // urungkan/ulangi tidak disentuh sama sekali.
+        var compareOn = false
+        var compareFullOriginal = false
+        var compareSplit = 0.5f
+        var draggingSplit = false
+        var compareSlider: SeekBar? = null
+        // v1.0.7: seret/putar/ubah ukuran lapisan gambar
+        // langsung di kanvas seperti contoh vertikal.
+        var draggingLayer = false
+        var rotatingLayer = false
+        var resizingLayer = false
+        var draggingText = false
+        var lastRotateAngle = 0f
+        var resizeStartDist = 1f
+        var resizeStartW = 1f
+        fun brushLabel(type: String) = when (type) {
+            "lembut" -> "Bulat lembut"
+            "tegas" -> "Bulat tegas"
+            "kotak" -> "Kotak"
+            "pipih" -> "Pipih miring"
+            "semprot" -> "Semprot"
+            "kapur" -> "Kapur kasar"
+            "hapus" -> "Penghapus"
+            else -> "Pulihkan asli"
+        }
+        fun modeLabel(mode: String) = when (mode) {
+            "geser" -> "⤢\nGeser"
+            "kuas" -> "◉\nKuas"
+            "gambar" -> "▣\nGambar"
+            else -> "𝐀\nTulisan"
+        }
+        fun refreshModeUi() {
+            modeButtons.forEach { (mode, button) ->
+                val selected = mode == paintMode
+                button.background = if (selected) {
+                    roundedBg(Theme.accentVariant(0), 14,
+                        Theme.accentVariant(1))
+                } else {
+                    roundedBg(Theme.c(8, 42, 54), 14,
+                        Theme.c(38, 44, 58))
+                }
+                button.setTextColor(
+                    if (selected) Theme.onAccent()
+                    else Theme.text()
+                )
+            }
+            modeStatus?.let { status ->
+                status.text = when (paintMode) {
+                    "geser" ->
+                        "Ketuk gambar: geser • Cubit: ubah ukuran"
+                    "kuas" ->
+                        "Kuas " + brushLabel(paintBrushType) +
+                            " · tebal " + paintBrush.toInt() +
+                            " · pekat " + paintBrushOpacity + "%"
+                    "gambar" ->
+                        "Ketuk gambar: geser • Cubit: ubah ukuran"
+                    else ->
+                        "Geser tulisan • Cubit: ubah ukuran"
+                }
+            }
+        }
+        fun setPaintMode(mode: String) {
+            // v1.0.7: ganti alat TIDAK menempel lapisan.
+            // Gambar/tulisan tetap lapisan aktif di panel
+            // Lapisan sampai pengguna menekan Tempel
+            // lapisan atau Simpan, jadi tetap bisa
+            // digeser dan diubah ukurannya lagi.
+            paintMode = mode
+            refreshModeUi()
+            paintView?.invalidate()
+        }
+        // v0.9.22: satu cap kuas di titik tekstur. Jenis kuas
+        // menentukan bentuk/tekstur capnya; penghapus menghapus
+        // sampai transparan, pulihkan mengecat kembali piksel
+        // tekstur asli di dalam lingkaran kuas.
+        fun stampBrush(b: Bitmap, x: Float, y: Float) {
+            val c = Canvas(b)
+            val r = (paintBrush / 2f).coerceAtLeast(0.5f)
+            val alpha = (paintBrushOpacity * 255 / 100)
+                .coerceIn(1, 255)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = paintColor
+                this.alpha = alpha
+                style = Paint.Style.FILL
+            }
+            when (paintBrushType) {
+                "lembut" -> {
+                    val rgb = paintColor and 0x00FFFFFF
+                    paint.shader = RadialGradient(
+                        x, y, r,
+                        intArrayOf((alpha shl 24) or rgb, rgb),
+                        floatArrayOf(0.55f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    c.drawCircle(x, y, r, paint)
+                }
+                "kotak" -> c.drawRect(x - r, y - r, x + r, y + r, paint)
+                "pipih" -> {
+                    c.save()
+                    c.translate(x, y)
+                    c.rotate(-30f)
+                    c.drawOval(RectF(-r, -r * 0.32f, r, r * 0.32f), paint)
+                    c.restore()
+                }
+                "semprot" -> {
+                    val rnd = kotlin.random.Random.Default
+                    val count = (r * r / 5f).toInt().coerceIn(10, 240)
+                    val dot = (r * 0.05f).coerceAtLeast(0.7f)
+                    repeat(count) {
+                        val ang = rnd.nextFloat() * 6.2832f
+                        val dist = r * kotlin.math.sqrt(rnd.nextFloat())
+                        c.drawCircle(
+                            x + kotlin.math.cos(ang) * dist,
+                            y + kotlin.math.sin(ang) * dist,
+                            dot, paint
+                        )
+                    }
+                }
+                "kapur" -> {
+                    val rnd = kotlin.random.Random.Default
+                    val count = (r * r / 2.5f).toInt().coerceIn(16, 320)
+                    repeat(count) {
+                        val ang = rnd.nextFloat() * 6.2832f
+                        val dist = r * kotlin.math.sqrt(rnd.nextFloat())
+                        if (rnd.nextFloat() < 1f - dist / r * 0.55f) {
+                            paint.alpha = (alpha *
+                                (0.35f + rnd.nextFloat() * 0.65f)).toInt()
+                            val d = (r * 0.09f).coerceAtLeast(0.8f)
+                            c.drawRect(
+                                x + kotlin.math.cos(ang) * dist - d / 2f,
+                                y + kotlin.math.sin(ang) * dist - d / 2f,
+                                x + kotlin.math.cos(ang) * dist + d / 2f,
+                                y + kotlin.math.sin(ang) * dist + d / 2f,
+                                paint
+                            )
+                        }
+                    }
+                }
+                "hapus" -> {
+                    paint.xfermode = PorterDuffXfermode(
+                        PorterDuff.Mode.CLEAR)
+                    c.drawCircle(x, y, r, paint)
+                }
+                "pulihkan" -> {
+                    val orig = paintOriginal
+                    if (orig != null && orig.width == b.width &&
+                        orig.height == b.height
+                    ) {
+                        c.save()
+                        val path = Path().apply {
+                            addCircle(x, y, r, Path.Direction.CW)
+                        }
+                        c.clipPath(path)
+                        c.drawBitmap(orig, 0f, 0f, paint)
+                        c.restore()
+                    }
+                }
+                else -> c.drawCircle(x, y, r, paint)
+            }
+        }
+        fun strokeBrush(
+            b: Bitmap, x0: Float, y0: Float, x1: Float, y1: Float
+        ) {
+            val dx = x1 - x0; val dy = y1 - y0
+            val dist = kotlin.math.hypot(dx, dy)
+            val r = (paintBrush / 2f).coerceAtLeast(0.5f)
+            val spacing = when (paintBrushType) {
+                "semprot" -> (r * 0.8f).coerceAtLeast(2f)
+                "kapur" -> (r * 0.4f).coerceAtLeast(1.5f)
+                else -> (r * 0.35f).coerceAtLeast(1f)
+            }
+            val steps = (dist / spacing).toInt().coerceIn(1, 400)
+            for (i in 1..steps) {
+                val t = i.toFloat() / steps
+                stampBrush(b, x0 + dx * t, y0 + dy * t)
+            }
+        }
+        val canvasView = object : View(this) {
+            private val scaleDetector = ScaleGestureDetector(
+                context,
+                object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    override fun onScaleBegin(
+                        detector: ScaleGestureDetector
+                    ): Boolean {
+                        pinching = true
+                        return true
+                    }
+                    override fun onScale(
+                        detector: ScaleGestureDetector
+                    ): Boolean {
+                        val b = paintBitmap ?: return true
+                        if (paintMode == "tulisan" &&
+                            paintTextLayer
+                        ) {
+                            paintTextScale = (paintTextScale *
+                                detector.scaleFactor)
+                                .coerceIn(0.2f, 8f)
+                        } else if (paintMode == "gambar" &&
+                            paintImageLayer != null
+                        ) {
+                            paintLayerW = (paintLayerW *
+                                detector.scaleFactor)
+                                .coerceIn(8f, b.width * 3f)
+                        } else {
+                            zoomViewAt(
+                                b, detector.scaleFactor,
+                                detector.focusX, detector.focusY
+                            )
+                        }
+                        invalidate()
+                        return true
+                    }
+                    override fun onScaleEnd(
+                        detector: ScaleGestureDetector
+                    ) {
+                        pinching = false
+                    }
+                }
+            )
+            private fun fitScale(b: Bitmap) = minOf(
+                width.toFloat() / b.width,
+                height.toFloat() / b.height
+            ) * viewScale
+            private fun originX(b: Bitmap) =
+                (width - b.width * fitScale(b)) / 2f + viewOffX
+            private fun originY(b: Bitmap) =
+                (height - b.height * fitScale(b)) / 2f + viewOffY
+            // v1.0.1: geser bebas sesudah zoom, tetapi
+            // tekstur tidak boleh hilang dari layar.
+            private fun clampViewOffset(b: Bitmap) {
+                val scale = fitScale(b)
+                val marginX = width * 0.35f
+                val marginY = height * 0.35f
+                val maxOffX = kotlin.math.abs(
+                    width - b.width * scale
+                ) / 2f + marginX
+                val maxOffY = kotlin.math.abs(
+                    height - b.height * scale
+                ) / 2f + marginY
+                viewOffX = viewOffX.coerceIn(-maxOffX, maxOffX)
+                viewOffY = viewOffY.coerceIn(-maxOffY, maxOffY)
+            }
+            // Zoom membesar di titik jari (bukan selalu
+            // tengah), supaya bagian atas/bawah tekstur
+            // yang dicubit tetap di bawah jari.
+            private fun zoomViewAt(
+                b: Bitmap, factor: Float,
+                focusX: Float, focusY: Float
+            ) {
+                val oldScale = fitScale(b)
+                val texX = (focusX - originX(b)) / oldScale
+                val texY = (focusY - originY(b)) / oldScale
+                viewScale = (viewScale * factor)
+                    .coerceIn(0.5f, 8f)
+                val newScale = fitScale(b)
+                viewOffX = focusX - texX * newScale -
+                    (width - b.width * newScale) / 2f
+                viewOffY = focusY - texY * newScale -
+                    (height - b.height * newScale) / 2f
+                clampViewOffset(b)
+            }
+            // Kotak lapisan gambar di koordinat layar.
+            fun layerRect(b: Bitmap): RectF? {
+                val layer = paintImageLayer ?: return null
+                if (!paintImageVisible) return null
+                val scale = fitScale(b)
+                val w = paintLayerW * scale
+                val h = layer.height * w / layer.width
+                val cx = originX(b) + paintLayerCx * scale
+                val cy = originY(b) + paintLayerCy * scale
+                return RectF(cx - w / 2f, cy - h / 2f,
+                    cx + w / 2f, cy + h / 2f)
+            }
+            fun rotateHandle(b: Bitmap): Pair<Float, Float>? {
+                val r = layerRect(b) ?: return null
+                val cx = r.centerX(); val cy = r.centerY()
+                val rad = Math.toRadians(
+                    paintLayerRotation.toDouble())
+                val dist = r.height() / 2f + dp(34)
+                return Pair(
+                    cx + (kotlin.math.sin(rad) * dist).toFloat(),
+                    cy - (kotlin.math.cos(rad) * dist).toFloat()
+                )
+            }
+            fun pointInLayer(b: Bitmap, sx: Float, sy: Float): Boolean {
+                val r = layerRect(b) ?: return false
+                val rad = Math.toRadians(
+                    -paintLayerRotation.toDouble())
+                val dx = sx - r.centerX()
+                val dy = sy - r.centerY()
+                val lx = dx * kotlin.math.cos(rad) -
+                    dy * kotlin.math.sin(rad)
+                val ly = dx * kotlin.math.sin(rad) +
+                    dy * kotlin.math.cos(rad)
+                return kotlin.math.abs(lx) <= r.width() / 2f &&
+                    kotlin.math.abs(ly) <= r.height() / 2f
+            }
+            fun nearHandle(b: Bitmap, sx: Float, sy: Float): Boolean {
+                val r = layerRect(b) ?: return false
+                val rad = Math.toRadians(
+                    paintLayerRotation.toDouble())
+                val cosR = kotlin.math.cos(rad).toFloat()
+                val sinR = kotlin.math.sin(rad).toFloat()
+                val pts = listOf(
+                    -r.width() / 2f to -r.height() / 2f,
+                    r.width() / 2f to -r.height() / 2f,
+                    r.width() / 2f to r.height() / 2f,
+                    -r.width() / 2f to r.height() / 2f,
+                    0f to -r.height() / 2f,
+                    0f to r.height() / 2f,
+                    -r.width() / 2f to 0f,
+                    r.width() / 2f to 0f
+                )
+                return pts.any { (px, py) ->
+                    val hx = r.centerX() + px * cosR - py * sinR
+                    val hy = r.centerY() + px * sinR + py * cosR
+                    kotlin.math.hypot(sx - hx, sy - hy) < dp(26)
+                }
+            }
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                val b = paintBitmap ?: return
+                canvas.drawColor(Color.rgb(7, 32, 42))
+                val scale = fitScale(b)
+                val left = originX(b)
+                val top = originY(b)
+                val right = left + b.width * scale
+                val bottom = top + b.height * scale
+                canvas.drawBitmap(
+                    b, null,
+                    RectF(left, top, right, bottom),
+                    Paint(Paint.FILTER_BITMAP_FLAG)
+                )
+                // Banding: tekstur asli digambar di kiri
+                // garis geser, hasil edit tetap di kanan.
+                val original = if (compareOn) {
+                    paintOriginal
+                } else {
+                    null
+                }
+                val splitX = if (original != null &&
+                    original.width == b.width &&
+                    original.height == b.height
+                ) {
+                    if (compareFullOriginal) {
+                        right
+                    } else {
+                        left + b.width * scale * compareSplit
+                    }
+                } else {
+                    null
+                }
+                if (original != null && splitX != null) {
+                    canvas.save()
+                    canvas.clipRect(left, top, splitX, bottom)
+                    canvas.drawBitmap(
+                        original, null,
+                        RectF(left, top, right, bottom),
+                        Paint(Paint.FILTER_BITMAP_FLAG)
+                    )
+                    canvas.restore()
+                    // Lapisan belum ditempel hanya milik
+                    // sisi sesudah (kanan garis).
+                    canvas.save()
+                    canvas.clipRect(splitX, top, right, bottom)
+                }
+                if (paintImageVisible) paintImageLayer?.let { layer ->
+                    val w = paintLayerW * scale
+                    val h = layer.height * w / layer.width
+                    val cx = left + paintLayerCx * scale
+                    val cy = top + paintLayerCy * scale
+                    canvas.save()
+                    canvas.translate(cx, cy)
+                    canvas.rotate(paintLayerRotation)
+                    canvas.drawBitmap(
+                        layer, null,
+                        RectF(-w / 2f, -h / 2f, w / 2f, h / 2f),
+                        Paint(Paint.ANTI_ALIAS_FLAG or
+                            Paint.FILTER_BITMAP_FLAG)
+                    )
+                    canvas.restore()
+                }
+                if (paintTextLayer && paintTextVisible &&
+                    paintText.isNotBlank()) {
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = paintColor
+                        typeface = paintFont
+                        textSize = paintBrush * 4f * paintTextScale * scale
+                        textSkewX = paintFontSkew
+                        if (paintFontStroke > 0f) {
+                            style = Paint.Style.FILL_AND_STROKE
+                            strokeWidth = paintFontStroke * paintTextScale * scale
+                        }
+                    }
+                    canvas.drawText(
+                        paintText,
+                        left + paintTextX * scale,
+                        top + paintTextY * scale,
+                        paint
+                    )
+                }
+                // Bingkai pilihan lapisan seperti contoh:
+                // garis putus cyan, pegangan sudut/sisi,
+                // pegangan putar, label, dan panah geser.
+                layerRect(b)?.let { r ->
+                    val cx = r.centerX(); val cy = r.centerY()
+                    canvas.save()
+                    canvas.translate(cx, cy)
+                    canvas.rotate(paintLayerRotation)
+                    val dash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Theme.accentVariant(1)
+                        style = Paint.Style.STROKE
+                        strokeWidth = dp(2).toFloat()
+                        pathEffect = DashPathEffect(
+                            floatArrayOf(dp(8).toFloat(),
+                                dp(6).toFloat()), 0f)
+                    }
+                    canvas.drawRect(
+                        -r.width() / 2f, -r.height() / 2f,
+                        r.width() / 2f, r.height() / 2f, dash)
+                    val handlePaint = Paint(
+                        Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE
+                        style = Paint.Style.FILL
+                    }
+                    val hs = dp(7).toFloat()
+                    listOf(
+                        -r.width() / 2f to -r.height() / 2f,
+                        0f to -r.height() / 2f,
+                        r.width() / 2f to -r.height() / 2f,
+                        r.width() / 2f to 0f,
+                        r.width() / 2f to r.height() / 2f,
+                        0f to r.height() / 2f,
+                        -r.width() / 2f to r.height() / 2f,
+                        -r.width() / 2f to 0f
+                    ).forEach { (px, py) ->
+                        canvas.drawRect(px - hs, py - hs,
+                            px + hs, py + hs, handlePaint)
+                    }
+                    // Garis ke pegangan putar di atas.
+                    canvas.drawLine(0f, -r.height() / 2f,
+                        0f, -r.height() / 2f - dp(34), dash)
+                    canvas.restore()
+                    rotateHandle(b)?.let { (hx, hy) ->
+                        val circle = Paint(
+                            Paint.ANTI_ALIAS_FLAG).apply {
+                            color = Color.WHITE
+                            style = Paint.Style.FILL
+                        }
+                        canvas.drawCircle(hx, hy,
+                            dp(17).toFloat(), circle)
+                        val arrow = Paint(
+                            Paint.ANTI_ALIAS_FLAG).apply {
+                            color = Color.rgb(0, 140, 170)
+                            textSize = dp(19).toFloat()
+                            typeface = Typeface.DEFAULT_BOLD
+                            textAlign = Paint.Align.CENTER
+                        }
+                        canvas.drawText("⟳", hx,
+                            hy + dp(7), arrow)
+                    }
+                    // Label di atas gambar.
+                    val label = Lang.tr(
+                        "Gambar • bisa digeser")
+                    val labelPaint = Paint(
+                        Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE
+                        textSize = dp(13).toFloat()
+                        typeface = Typeface.DEFAULT_BOLD
+                    }
+                    val lw = labelPaint.measureText(label) +
+                        dp(24)
+                    val labelTop = (r.top - dp(40))
+                        .coerceAtLeast(dp(6).toFloat())
+                    val bgPaint = Paint(
+                        Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.argb(225, 6, 42, 56)
+                    }
+                    canvas.drawRoundRect(
+                        RectF(cx - lw / 2f, labelTop,
+                            cx + lw / 2f, labelTop + dp(30)),
+                        dp(9).toFloat(), dp(9).toFloat(),
+                        bgPaint)
+                    canvas.drawText(label, cx - lw / 2f +
+                        dp(12), labelTop + dp(20), labelPaint)
+                    // Panah geser di tengah gambar.
+                    val moveBg = Paint(
+                        Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.argb(120, 6, 42, 56)
+                    }
+                    canvas.drawCircle(cx, cy,
+                        dp(27).toFloat(), moveBg)
+                    val movePaint = Paint(
+                        Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color.WHITE
+                        textSize = dp(24).toFloat()
+                        typeface = Typeface.DEFAULT_BOLD
+                        textAlign = Paint.Align.CENTER
+                    }
+                    canvas.drawText("✥", cx,
+                        cy + dp(8), movePaint)
+                }
+                if (original != null && splitX != null) {
+                    canvas.restore()
+                    val linePaint = Paint(
+                        Paint.ANTI_ALIAS_FLAG
+                    ).apply {
+                        color = Color.WHITE
+                        strokeWidth = dp(3).toFloat()
+                    }
+                    canvas.drawLine(
+                        splitX, top, splitX, bottom, linePaint
+                    )
+                    linePaint.color = Color.rgb(25, 118, 210)
+                    canvas.drawCircle(
+                        splitX, (top + bottom) / 2f,
+                        dp(16).toFloat(), linePaint
+                    )
+                    val arrowPaint = Paint(
+                        Paint.ANTI_ALIAS_FLAG
+                    ).apply {
+                        color = Color.WHITE
+                        textSize = dp(15).toFloat()
+                        typeface = Typeface.DEFAULT_BOLD
+                        textAlign = Paint.Align.CENTER
+                    }
+                    canvas.drawText(
+                        "◂▸", splitX,
+                        (top + bottom) / 2f + dp(5),
+                        arrowPaint
+                    )
+                    fun compareLabel(
+                        text: String, x: Float,
+                        alignRight: Boolean
+                    ) {
+                        val labelPaint = Paint(
+                            Paint.ANTI_ALIAS_FLAG
+                        ).apply {
+                            color = Color.WHITE
+                            textSize = dp(13).toFloat()
+                            typeface = Typeface.DEFAULT_BOLD
+                        }
+                        val w = labelPaint.measureText(text) +
+                            dp(16)
+                        val labelLeft = if (alignRight) {
+                            x - w
+                        } else {
+                            x
+                        }
+                        val bgPaint = Paint().apply {
+                            color = Color.argb(190, 10, 14, 20)
+                        }
+                        canvas.drawRoundRect(
+                            RectF(
+                                labelLeft, top + dp(8),
+                                labelLeft + w,
+                                top + dp(8) + dp(26)
+                            ),
+                            dp(8).toFloat(), dp(8).toFloat(),
+                            bgPaint
+                        )
+                        canvas.drawText(
+                            Lang.tr(text),
+                            labelLeft + dp(8),
+                            top + dp(8) + dp(18),
+                            labelPaint
+                        )
+                    }
+                    compareLabel(
+                        "SEBELUM (asli)", left + dp(8),
+                        alignRight = false
+                    )
+                    if (!compareFullOriginal) {
+                        compareLabel(
+                            "SESUDAH (edit)", right - dp(8),
+                            alignRight = true
+                        )
+                    }
+                }
+            }
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                val b = paintBitmap ?: return false
+                // Kanvas di dalam ScrollView dialog: cegah induk
+                // merebut sentuhan, itu yang membuat cubit gambar
+                // tidak bekerja (v0.9.13).
+                parent?.requestDisallowInterceptTouchEvent(true)
+                if (event.pointerCount > 1) {
+                    // Cubit manual dua jari: zoom di titik
+                    // tengah dua jari dan dua jari digeser
+                    // memindah tampilan (pan bebas), bukan
+                    // hanya membesar ke tengah layar.
+                    val cx = (event.getX(0) + event.getX(1)) / 2f
+                    val cy = (event.getY(0) + event.getY(1)) / 2f
+                    val dx = event.getX(0) - event.getX(1)
+                    val dy = event.getY(0) - event.getY(1)
+                    val span = kotlin.math.hypot(dx, dy)
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_POINTER_DOWN -> {
+                            lastPinchSpan = span
+                            lastPinchCx = cx
+                            lastPinchCy = cy
+                        }
+                        MotionEvent.ACTION_POINTER_UP -> {
+                            // Satu jari terangkat: di alat
+                            // Geser jari yang tersisa langsung
+                            // bisa menggeser tampilan bebas,
+                            // tidak perlu angkat semua jari.
+                            lastPinchSpan = 0f
+                            val upIndex = event.actionIndex
+                            val remain = if (upIndex == 0) 1 else 0
+                            lastScreenX = event.getX(remain)
+                            lastScreenY = event.getY(remain)
+                            lastX = (lastScreenX - originX(b)) /
+                                fitScale(b)
+                            lastY = (lastScreenY - originY(b)) /
+                                fitScale(b)
+                            pinching = paintMode != "geser"
+                            return true
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            if (lastPinchSpan <= 0f) {
+                                lastPinchSpan = span
+                                lastPinchCx = cx
+                                lastPinchCy = cy
+                            } else if (span > 0f) {
+                                val factor = span / lastPinchSpan
+                                val moveX = cx - lastPinchCx
+                                val moveY = cy - lastPinchCy
+                                lastPinchSpan = span
+                                lastPinchCx = cx
+                                lastPinchCy = cy
+                                when {
+                                    paintImageLayer != null &&
+                                        paintImageVisible &&
+                                        (paintMode == "gambar" ||
+                                            (paintMode == "geser" &&
+                                                pointInLayer(b,
+                                                    event.getX(0),
+                                                    event.getY(0)) &&
+                                                pointInLayer(b,
+                                                    event.getX(1),
+                                                    event.getY(1)))) -> {
+                                        paintLayerW =
+                                            (paintLayerW * factor)
+                                                .coerceIn(
+                                                    8f,
+                                                    b.width * 3f
+                                                )
+                                        paintLayerCx += moveX /
+                                            fitScale(b)
+                                        paintLayerCy += moveY /
+                                            fitScale(b)
+                                    }
+                                    paintMode == "tulisan" &&
+                                        paintTextLayer ->
+                                        paintTextScale =
+                                            (paintTextScale * factor)
+                                                .coerceIn(0.2f, 8f)
+                                    else -> {
+                                        zoomViewAt(b, factor, cx, cy)
+                                        viewOffX += moveX
+                                        viewOffY += moveY
+                                        clampViewOffset(b)
+                                    }
+                                }
+                                invalidate()
+                            }
+                        }
+                    }
+                    pinching = true
+                    lastScreenX = event.x
+                    lastScreenY = event.y
+                    return true
+                }
+                if (pinching) {
+                    if (event.actionMasked ==
+                        MotionEvent.ACTION_UP ||
+                        event.actionMasked ==
+                        MotionEvent.ACTION_CANCEL
+                    ) {
+                        pinching = false
+                        lastPinchSpan = 0f
+                    }
+                    lastScreenX = event.x
+                    lastScreenY = event.y
+                    return true
+                }
+                val scale = fitScale(b)
+                val x = (event.x - originX(b)) / scale
+                val y = (event.y - originY(b)) / scale
+                // Garis banding bisa digeser langsung;
+                // sentuhan jauh dari garis tetap alat
+                // yang sedang aktif.
+                if (compareOn && !compareFullOriginal) {
+                    val splitScreenX = originX(b) +
+                        b.width * scale * compareSplit
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            if (kotlin.math.abs(
+                                    event.x - splitScreenX
+                                ) < dp(30)
+                            ) {
+                                draggingSplit = true
+                                return true
+                            }
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            if (draggingSplit) {
+                                compareSplit = (
+                                    (event.x - originX(b)) /
+                                        (b.width * scale)
+                                    ).coerceIn(0.02f, 0.98f)
+                                compareSlider?.progress =
+                                    (compareSplit * 100).toInt()
+                                invalidate()
+                                return true
+                            }
+                        }
+                        MotionEvent.ACTION_UP,
+                        MotionEvent.ACTION_CANCEL -> {
+                            if (draggingSplit) {
+                                draggingSplit = false
+                                return true
+                            }
+                        }
+                    }
+                }
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        lastX = x; lastY = y
+                        lastScreenX = event.x
+                        lastScreenY = event.y
+                        draggingLayer = false
+                        rotatingLayer = false
+                        resizingLayer = false
+                        draggingText = false
+                        val rh = rotateHandle(b)
+                        if ((paintMode == "gambar" ||
+                                paintMode == "geser") &&
+                            rh != null &&
+                            kotlin.math.hypot(
+                                event.x - rh.first,
+                                event.y - rh.second) < dp(30)
+                        ) {
+                            rotatingLayer = true
+                            lastRotateAngle = Math.toDegrees(
+                                kotlin.math.atan2(
+                                    (y - paintLayerCy).toDouble(),
+                                    (x - paintLayerCx).toDouble()
+                                )).toFloat()
+                            if (paintMode != "gambar") {
+                                paintMode = "gambar"
+                                paintUiRefresh?.invoke()
+                            }
+                            return true
+                        }
+                        if ((paintMode == "gambar" ||
+                                paintMode == "geser") &&
+                            paintImageLayer != null &&
+                            nearHandle(b, event.x, event.y)
+                        ) {
+                            resizingLayer = true
+                            resizeStartDist = kotlin.math.hypot(
+                                x - paintLayerCx,
+                                y - paintLayerCy).coerceAtLeast(1f)
+                            resizeStartW = paintLayerW
+                            if (paintMode != "gambar") {
+                                paintMode = "gambar"
+                                paintUiRefresh?.invoke()
+                            }
+                            return true
+                        }
+                        if ((paintMode == "gambar" ||
+                                paintMode == "geser") &&
+                            paintImageLayer != null &&
+                            pointInLayer(b, event.x, event.y)
+                        ) {
+                            // Ketuk gambar = geser gambarnya,
+                            // bukan tampilan, dan posisinya
+                            // tidak melompat ke titik ketuk.
+                            draggingLayer = true
+                            if (paintMode != "gambar") {
+                                paintMode = "gambar"
+                                paintUiRefresh?.invoke()
+                            }
+                            invalidate()
+                            return true
+                        }
+                        when (paintMode) {
+                            "kuas" -> {
+                                pushPaintUndo()
+                                stampBrush(b, x, y)
+                                invalidate()
+                            }
+                            "tulisan" -> if (paintText.isNotBlank()) {
+                                if (!paintTextLayer) {
+                                    paintTextLayer = true
+                                    paintTextVisible = true
+                                    paintTextX = x
+                                    paintTextY = y
+                                }
+                                draggingText = true
+                                invalidate()
+                            }
+                        }
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        when {
+                            rotatingLayer -> {
+                                val ang = Math.toDegrees(
+                                    kotlin.math.atan2(
+                                        (y - paintLayerCy)
+                                            .toDouble(),
+                                        (x - paintLayerCx)
+                                            .toDouble()
+                                    )).toFloat()
+                                var delta = ang - lastRotateAngle
+                                while (delta > 180f) delta -= 360f
+                                while (delta < -180f) delta += 360f
+                                paintLayerRotation =
+                                    (paintLayerRotation + delta)
+                                        .rem(360f)
+                                lastRotateAngle = ang
+                                invalidate()
+                            }
+                            resizingLayer -> {
+                                val dist = kotlin.math.hypot(
+                                    x - paintLayerCx,
+                                    y - paintLayerCy)
+                                paintLayerW = (resizeStartW *
+                                    dist / resizeStartDist)
+                                    .coerceIn(8f, b.width * 3f)
+                                invalidate()
+                            }
+                            draggingLayer -> {
+                                paintLayerCx += x - lastX
+                                paintLayerCy += y - lastY
+                                invalidate()
+                            }
+                            paintMode == "geser" ||
+                                paintMode == "gambar" -> {
+                                // Di luar gambar: geser
+                                // tampilan bebas.
+                                viewOffX += event.x - lastScreenX
+                                viewOffY += event.y - lastScreenY
+                                clampViewOffset(b)
+                                invalidate()
+                            }
+                            paintMode == "kuas" -> {
+                                strokeBrush(b, lastX, lastY, x, y)
+                                invalidate()
+                            }
+                            paintMode == "tulisan" &&
+                                draggingText &&
+                                paintTextLayer -> {
+                                paintTextX += x - lastX
+                                paintTextY += y - lastY
+                                invalidate()
+                            }
+                        }
+                        lastX = x; lastY = y
+                        lastScreenX = event.x
+                        lastScreenY = event.y
+                        return true
+                    }
+                    MotionEvent.ACTION_UP,
+                    MotionEvent.ACTION_CANCEL -> {
+                        pinching = false
+                        draggingLayer = false
+                        rotatingLayer = false
+                        resizingLayer = false
+                        draggingText = false
+                        return true
+                    }
+                }
+                return super.onTouchEvent(event)
+            }
+        }
+        paintView = canvasView
+        // v1.0.7 pilihan Yudha: Edit bebas vertikal
+        // sepersis contoh (header ikon kubus kita, kanvas,
+        // panel Lapisan, toolbar dua baris di bawah).
+        requestedOrientation =
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        paintRedo.forEach { it.recycle() }; paintRedo.clear()
+        var freeDialog: AlertDialog? = null
+        fun clearPaintState() {
+            clearPaintStamps()
+            paintUiRefresh = null
+            paintImageLayer?.recycle(); paintImageLayer = null
+            paintLayerRotation = 0f
+            paintImageVisible = true
+            paintTextVisible = true
+            paintTextLayer = false
+            paintBitmap?.recycle(); paintBitmap = null
+            paintOriginal?.recycle(); paintOriginal = null
+            paintUndo.forEach { it.recycle() }; paintUndo.clear()
+            paintRedo.forEach { it.recycle() }; paintRedo.clear()
+        }
+        fun cancelPaint() { clearPaintState(); freeDialog?.dismiss() }
+        fun savePaint() {
+            if ((paintImageLayer != null &&
+                    !paintImageVisible) ||
+                (paintTextLayer && !paintTextVisible)
+            ) toast("Lapisan yang disembunyikan tidak disimpan.")
+            commitPaintLayers(); freeDialog?.dismiss()
+            savePaintEditor(index, tex)
+        }
+        fun darkButton(
+            label: String, blue: Boolean = false,
+            action: () -> Unit
+        ) = TrTextView(this).apply {
+            text = label; textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            maxLines = 2; ellipsize = null
+            minimumHeight = dp(44)
+            includeFontPadding = false
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+            setTextColor(
+                if (blue) Theme.onAccent() else Theme.text())
+            background = roundedBg(
+                if (blue) Theme.accentVariant(0)
+                else Theme.c(8, 42, 54),
+                12, if (blue) Theme.accentVariant(1)
+                else Theme.c(38, 44, 58)
+            )
+            isClickable = true; isFocusable = true
+            contentDescription = label
+            setOnClickListener { action() }
+        }
+        fun doUndo() {
+            if (paintImageLayer != null || paintTextLayer) {
+                paintImageLayer?.recycle(); paintImageLayer = null
+                paintTextLayer = false
+                paintLayerRotation = 0f
+                canvasView.invalidate()
+                paintUiRefresh?.invoke()
+                toast("Lapisan gambar/tulisan diurungkan.")
+                return
+            }
+            clearPaintStamps()
+            val prev = paintUndo.removeLastOrNull()
+            if (prev == null) { toast("Tidak ada yang bisa diurungkan."); return }
+            paintBitmap?.let {
+                paintRedo.add(it.copy(Bitmap.Config.ARGB_8888, true))
+            }
+            paintBitmap?.recycle(); paintBitmap = prev
+            canvasView.invalidate()
+        }
+        fun doRedo() {
+            clearPaintStamps()
+            val next = paintRedo.removeLastOrNull()
+            if (next == null) { toast("Tidak ada yang bisa diulangi."); return }
+            paintBitmap?.let {
+                paintUndo.add(it.copy(Bitmap.Config.ARGB_8888, true))
+            }
+            paintBitmap?.recycle(); paintBitmap = next
+            canvasView.invalidate()
+        }
+        fun doReset() {
+            clearPaintStamps()
+            val orig = paintOriginal
+            if (orig == null) { toast("Tekstur asli tidak tersedia."); return }
+            pushPaintUndo()
+            paintImageLayer?.recycle(); paintImageLayer = null
+            paintTextLayer = false
+            paintBitmap?.recycle()
+            paintBitmap = orig.copy(Bitmap.Config.ARGB_8888, true)
+            canvasView.invalidate()
+            toast("Tekstur direset ke asli. Urungkan untuk kembali.")
+        }
+        fun adjustBrightness(factor: Float) {
+            val b = paintBitmap ?: return
+            pushPaintUndo()
+            // Per baris supaya tekstur besar tidak butuh
+            // array piksel utuh kedua.
+            val px = IntArray(b.width)
+            for (row in 0 until b.height) {
+            b.getPixels(px, 0, b.width, 0, row, b.width, 1)
+            for (i in px.indices) {
+                val c = px[i]; val a = c ushr 24
+                if (a == 0) continue
+                val r = (((c ushr 16) and 0xFF) * factor)
+                    .toInt().coerceIn(0, 255)
+                val g = (((c ushr 8) and 0xFF) * factor)
+                    .toInt().coerceIn(0, 255)
+                val bl = ((c and 0xFF) * factor)
+                    .toInt().coerceIn(0, 255)
+                px[i] = (a shl 24) or (r shl 16) or (g shl 8) or bl
+            }
+            b.setPixels(px, 0, b.width, 0, row, b.width, 1)
+            }
+            canvasView.invalidate()
+            toast(if (factor > 1f) "Tekstur diterangkan."
+                else "Tekstur digelapkan.")
+        }
+        // v1.0.7: panel Lapisan selalu tampil seperti
+        // contoh, bukan dialog. Gambar yang ditambahkan
+        // tetap tercatat aktif di sini sampai ditempel.
+        var currentTool = "geser"
+        val layersPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            // v1.0.9: Lapisan mulai tersembunyi agar
+            // fokus ke isi tekstur; tombol Lapisan di
+            // header memunculkan/menyembunyikannya.
+            visibility = View.GONE
+            background = roundedBg(Theme.c(7, 38, 50), 18,
+                Theme.c(38, 44, 58))
+            setPadding(dp(8), dp(5), dp(8), dp(6))
+        }
+        val layersHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        layersHeader.addView(TrTextView(this).apply {
+            text = "▦  Lapisan"
+            textSize = 14.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Theme.text())
+            maxLines = 1; ellipsize = null
+        }, LinearLayout.LayoutParams(0,
+            ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        layersHeader.addView(TrTextView(this).apply {
+            text = "3 item"
+            textSize = 11f
+            setTextColor(Theme.c(154, 163, 178))
+            maxLines = 1; ellipsize = null
+        })
+        layersPanel.addView(layersHeader)
+        val layersRows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        layersPanel.addView(layersRows)
+        fun refreshLayers() {
+            layersRows.removeAllViews()
+            fun layerRow(
+                thumb: Bitmap?, thumbText: String,
+                label: String, active: Boolean,
+                visible: Boolean, eyeDesc: String,
+                onEye: () -> Unit, onClick: () -> Unit
+            ) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = if (active) roundedBg(
+                        Theme.accentVariant(4), 12,
+                        Theme.accentVariant(1)
+                    ) else roundedBg(
+                        Theme.c(8, 42, 54), 12,
+                        Theme.c(38, 44, 58))
+                    setPadding(dp(6), dp(2), dp(2), dp(2))
+                    isClickable = true; isFocusable = true
+                    contentDescription = label
+                    setOnClickListener { onClick() }
+                }
+                if (thumb != null && !thumb.isRecycled) {
+                    row.addView(ImageView(this).apply {
+                        setImageBitmap(thumb)
+                        scaleType =
+                            ImageView.ScaleType.CENTER_CROP
+                        contentDescription = label
+                    }, LinearLayout.LayoutParams(dp(34), dp(28))
+                        .apply { marginEnd = dp(7) })
+                } else {
+                    row.addView(TrTextView(this).apply {
+                        text = thumbText
+                        textSize = 13f
+                        gravity = Gravity.CENTER
+                        setTextColor(
+                            Theme.c(154, 163, 178))
+                        background = roundedBg(
+                            Theme.c(10, 52, 64), 8,
+                            Theme.c(38, 44, 58))
+                    }, LinearLayout.LayoutParams(dp(34), dp(28))
+                        .apply { marginEnd = dp(7) })
+                }
+                row.addView(TrTextView(this).apply {
+                    text = label
+                    textSize = 12.5f
+                    includeFontPadding = false
+                    if (active) typeface =
+                        Typeface.DEFAULT_BOLD
+                    setTextColor(if (visible) Theme.text()
+                        else Theme.c(139, 148, 167))
+                    maxLines = 2; ellipsize = null
+                }, LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                if (active) {
+                    row.addView(TrTextView(this).apply {
+                        text = "✔ aktif"
+                        textSize = 10.5f
+                        typeface = Typeface.DEFAULT_BOLD
+                        gravity = Gravity.CENTER
+                        setTextColor(
+                            Theme.accentVariant(1))
+                        background = roundedBg(
+                            Theme.accentVariant(4), 999,
+                            Theme.accentVariant(1))
+                        setPadding(dp(6), dp(2), dp(6), dp(2))
+                        maxLines = 1; ellipsize = null
+                    }, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = dp(4) })
+                }
+                row.addView(TrTextView(this).apply {
+                    text = "👁"
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    alpha = if (visible) 1f else 0.35f
+                    isClickable = true; isFocusable = true
+                    contentDescription = eyeDesc
+                    setOnClickListener { onEye() }
+                }, LinearLayout.LayoutParams(dp(34), dp(34)))
+                layersRows.addView(row,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(38)
+                    ).apply { topMargin = dp(4) })
+            }
+            layerRow(
+                paintBitmap, "🖼",
+                "1. Tekstur dasar: ${tex.name}",
+                active = false, visible = true,
+                eyeDesc = "Tekstur dasar selalu tampil",
+                onEye = {
+                    toast("Tekstur dasar selalu tampil.")
+                },
+                onClick = {
+                    currentTool = "geser"
+                    setPaintMode("geser")
+                    paintUiRefresh?.invoke()
+                }
+            )
+            val imgLayer = paintImageLayer
+            layerRow(
+                imgLayer, "🖼",
+                if (imgLayer != null)
+                    "2. Gambar: gambar ditambahkan"
+                else "2. Gambar: tidak ada",
+                active = imgLayer != null &&
+                    paintMode == "gambar",
+                visible = imgLayer == null ||
+                    paintImageVisible,
+                eyeDesc = if (paintImageVisible)
+                    "Sembunyikan lapisan gambar"
+                else "Tampilkan lapisan gambar",
+                onEye = {
+                    if (paintImageLayer == null) {
+                        toast("Belum ada gambar ditambahkan.")
+                    } else {
+                        paintImageVisible =
+                            !paintImageVisible
+                        canvasView.invalidate()
+                        refreshLayers()
+                    }
+                },
+                onClick = {
+                    if (paintImageLayer == null) {
+                        toast("Belum ada gambar. Ketuk " +
+                            "Gambar di bawah untuk menambah.")
+                    } else {
+                        currentTool = "gambar"
+                        setPaintMode("gambar")
+                        paintUiRefresh?.invoke()
+                    }
+                }
+            )
+            layerRow(
+                null, "T",
+                if (paintTextLayer)
+                    "3. Text: \"$paintText\""
+                else "3. Text: tidak ada",
+                active = paintTextLayer &&
+                    paintMode == "tulisan",
+                visible = !paintTextLayer ||
+                    paintTextVisible,
+                eyeDesc = if (paintTextVisible)
+                    "Sembunyikan lapisan text"
+                else "Tampilkan lapisan text",
+                onEye = {
+                    if (!paintTextLayer) {
+                        toast("Belum ada text ditambahkan.")
+                    } else {
+                        paintTextVisible =
+                            !paintTextVisible
+                        canvasView.invalidate()
+                        refreshLayers()
+                    }
+                },
+                onClick = {
+                    if (!paintTextLayer) {
+                        toast("Belum ada text. Ketuk " +
+                            "Text di bawah untuk menambah.")
+                    } else {
+                        currentTool = "tulisan"
+                        setPaintMode("tulisan")
+                        paintUiRefresh?.invoke()
+                    }
+                }
+            )
+        }
+        val layerButtons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        layerButtons.addView(darkButton("＋ Tempel lapisan") {
+            val hasVisible =
+                (paintImageLayer != null &&
+                    paintImageVisible) ||
+                    (paintTextLayer && paintTextVisible)
+            if (!hasVisible) {
+                toast("Belum ada lapisan tampil untuk ditempel.")
+            } else {
+                commitPaintLayers()
+                canvasView.invalidate()
+                refreshLayers()
+                toast("Lapisan ditempel ke tekstur.")
+            }
+        }.apply { textSize = 12f; maxLines = 1; minimumHeight = 0; setPadding(dp(4), dp(2), dp(4), dp(2)) },
+            LinearLayout.LayoutParams(0, dp(36), 1f)
+                .apply { marginEnd = dp(6) })
+        layerButtons.addView(darkButton("🗑 Hapus lapisan") {
+            if (paintImageLayer == null &&
+                !paintTextLayer) {
+                toast("Belum ada lapisan untuk dihapus.")
+            } else {
+                paintImageLayer?.recycle()
+                paintImageLayer = null
+                paintLayerRotation = 0f
+                paintImageVisible = true
+                paintTextLayer = false
+                paintTextVisible = true
+                canvasView.invalidate()
+                refreshLayers()
+                toast("Lapisan dihapus.")
+            }
+        }.apply {
+            textSize = 12f; maxLines = 1; minimumHeight = 0
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+            setTextColor(Color.rgb(255, 110, 110))
+            background = roundedBg(Color.rgb(52, 22, 30),
+                12, Color.rgb(150, 50, 60))
+        }, LinearLayout.LayoutParams(0, dp(36), 1f))
+        layersPanel.addView(layerButtons,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(36)
+            ).apply { topMargin = dp(6) })
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setBackgroundColor(Theme.c(17, 19, 24))
+        }
+        // Header seperti contoh: ikon kubus kebanggaan
+        // kita persis logo_header, judul, credit utuh,
+        // tombol Lapisan dan Simpan cyan.
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(ImageView(this).apply {
+            setImageResource(R.drawable.logo_header)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(
+                    view: View, outline: Outline
+                ) {
+                    outline.setRoundRect(0, 0,
+                        view.width, view.height,
+                        dp(12).toFloat())
+                }
+            }
+            clipToOutline = true
+            contentDescription = "Logo RPF Editor Pro"
+        }, LinearLayout.LayoutParams(dp(40), dp(40))
+            .apply { marginEnd = dp(7) })
+        val titleColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        titleColumn.addView(TrTextView(this).apply {
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            includeFontPadding = false
+            maxLines = 1; ellipsize = null
+            setAutoSizeTextTypeUniformWithConfiguration(
+                11, 17, 1, TypedValue.COMPLEX_UNIT_SP)
+            contentDescription = "RPF Editor Pro"
+            // Warna eksplisit mengikuti tema: span hilang
+            // saat teks diterjemahkan.
+            setTextColor(Theme.text())
+            text = "RPF Editor Pro"
+        })
+        titleColumn.addView(TrTextView(this).apply {
+            text = "Credit by : Yudha Pratama"
+            textSize = 10.5f
+            includeFontPadding = false
+            maxLines = 1; ellipsize = null
+            setAutoSizeTextTypeUniformWithConfiguration(
+                8, 12, 1, TypedValue.COMPLEX_UNIT_SP)
+            setTextColor(Theme.c(154, 163, 178))
+        })
+        header.addView(titleColumn, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        lateinit var layersToggle: TrTextView
+        layersToggle = darkButton("▦ Lapisan") {
+            val show =
+                layersPanel.visibility != View.VISIBLE
+            layersPanel.visibility =
+                if (show) View.VISIBLE else View.GONE
+            layersToggle.text =
+                if (show) "▦ Sembunyi" else "▦ Lapisan"
+            layersToggle.contentDescription =
+                if (show) "Sembunyikan panel Lapisan"
+                else "Munculkan panel Lapisan"
+            if (show) refreshLayers()
+        }.apply {
+            textSize = 12f; maxLines = 1
+            minimumHeight = 0
+            setPadding(dp(9), dp(2), dp(9), dp(2))
+            contentDescription = "Munculkan panel Lapisan"
+        }
+        header.addView(layersToggle, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+        ).apply { marginEnd = dp(6) })
+        header.addView(darkButton("💾 Simpan", blue = true) {
+            savePaint()
+        }.apply {
+            textSize = 12.5f; maxLines = 1
+            minimumHeight = 0
+            setPadding(dp(11), dp(2), dp(11), dp(2))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)))
+        root.addView(header)
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        fun action(label: String, act: () -> Unit) {
+            actionRow.addView(darkButton(label, action = act)
+                .apply {
+                    textSize = 11.5f; maxLines = 1
+                    minimumHeight = 0
+                    setPadding(dp(2), dp(2), dp(2), dp(2))
+                }, LinearLayout.LayoutParams(0, dp(38), 1f)
+                .apply { marginEnd = dp(6) })
+        }
+        action("← Kembali") { cancelPaint() }
+        action("⟳ Reset") { doReset() }
+        action("↩ Urungkan") { doUndo() }
+        actionRow.addView(darkButton("↪ Ulangi") {
+            doRedo()
+        }.apply {
+            textSize = 11.5f; maxLines = 1
+            minimumHeight = 0
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        root.addView(actionRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(38)
+        ).apply { topMargin = dp(6) })
+        canvasView.background = roundedBg(
+            Color.rgb(7, 32, 42), 18,
+            Theme.c(38, 44, 58))
+        canvasView.outlineProvider =
+            object : ViewOutlineProvider() {
+                override fun getOutline(
+                    view: View, outline: Outline
+                ) {
+                    outline.setRoundRect(0, 0,
+                        view.width, view.height,
+                        dp(18).toFloat())
+                }
+            }
+        canvasView.clipToOutline = true
+        root.addView(canvasView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ).apply {
+            topMargin = dp(7); bottomMargin = dp(7)
+        })
+        root.addView(layersPanel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT))
+        modeStatus = TrTextView(this).apply {
+            textSize = 11.5f; gravity = Gravity.CENTER
+            includeFontPadding = false
+            maxLines = 1; ellipsize = null
+            setAutoSizeTextTypeUniformWithConfiguration(
+                9, 12, 1, TypedValue.COMPLEX_UNIT_SP)
+            setTextColor(Color.rgb(200, 240, 248))
+            background = roundedBg(Theme.c(7, 38, 50),
+                12, Theme.c(38, 44, 58))
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+        }
+        root.addView(modeStatus, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
+        // Panel pengaturan alat aktif di atas toolbar.
+        val panel = FrameLayout(this).apply {
+            background = roundedBg(Theme.c(7, 38, 50), 14,
+                Theme.c(38, 44, 58))
+            setPadding(dp(6), dp(3), dp(6), dp(3))
+        }
+        root.addView(panel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+        ).apply { topMargin = dp(6) })
+        fun panelRow(build: LinearLayout.() -> Unit) {
+            panel.removeAllViews()
+            panel.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                build()
+            }, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
+        fun LinearLayout.pBtn(label: String, action: () -> Unit) {
+            addView(darkButton(label, action = action).apply {
+                textSize = 11f; maxLines = 2
+                minimumHeight = 0
+                setPadding(dp(3), dp(1), dp(3), dp(1))
+                setAutoSizeTextTypeUniformWithConfiguration(
+                    8, 11, 1, TypedValue.COMPLEX_UNIT_SP)
+            }, LinearLayout.LayoutParams(0, dp(34), 1f)
+                .apply { marginEnd = dp(5) })
+        }
+        fun LinearLayout.pText(text: String) {
+            addView(TrTextView(this@MainActivity).apply {
+                this.text = text; textSize = 11.5f
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                maxLines = 2; ellipsize = null
+                setTextColor(Theme.text())
+            }, LinearLayout.LayoutParams(0, dp(34), 2f))
+        }
+
+        fun showColorPicker(onDone: () -> Unit = {}) {
+            var r = Color.red(paintColor)
+            var g = Color.green(paintColor)
+            var b = Color.blue(paintColor)
+            val preview = TrTextView(this).apply {
+                gravity = Gravity.CENTER
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                includeFontPadding = false
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+            }
+            var wheelView: View? = null
+            fun refreshPreview() {
+                wheelView?.invalidate()
+                val c = Color.rgb(r, g, b)
+                preview.text = "Warna terpilih\nRGB $r, $g, $b"
+                preview.background = roundedBg(c, 14,
+                    Color.rgb(120, 130, 145))
+                preview.setTextColor(
+                    if (r * 0.299 + g * 0.587 + b * 0.114 > 150)
+                        Color.BLACK else Color.WHITE)
+            }
+            val sliders = mutableListOf<SeekBar>()
+            val values = mutableListOf<TrTextView>()
+            fun rgbRow(label: String, initial: Int,
+                onChange: (Int) -> Unit): LinearLayout {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                row.addView(TrTextView(this).apply {
+                    text = label; textSize = 13f
+                    setTextColor(Theme.text())
+                }, LinearLayout.LayoutParams(dp(52),
+                    ViewGroup.LayoutParams.WRAP_CONTENT))
+                val value = TrTextView(this).apply {
+                    text = initial.toString(); textSize = 13f
+                    gravity = Gravity.END
+                    setTextColor(Theme.c(154, 163, 178))
+                }
+                val slider = SeekBar(this).apply {
+                    max = 255; progress = initial
+                    contentDescription = "Atur warna $label"
+                    minHeight = dp(38)
+                    setOnSeekBarChangeListener(
+                        object : SeekBar.OnSeekBarChangeListener {
+                            override fun onProgressChanged(
+                                bar: SeekBar?, progress: Int,
+                                fromUser: Boolean
+                            ) {
+                                value.text = progress.toString()
+                                onChange(progress); refreshPreview()
+                            }
+                            override fun onStartTrackingTouch(
+                                bar: SeekBar?) { }
+                            override fun onStopTrackingTouch(
+                                bar: SeekBar?) { }
+                        })
+                }
+                sliders.add(slider); values.add(value)
+                row.addView(slider, LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(value, LinearLayout.LayoutParams(dp(38),
+                    ViewGroup.LayoutParams.WRAP_CONTENT))
+                return row
+            }
+            val right = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(preview, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(58)))
+                addView(rgbRow("Merah", r) { r = it })
+                addView(rgbRow("Hijau", g) { g = it })
+                addView(rgbRow("Biru", b) { b = it })
+            }
+            // v0.9.19: palet warna bulat seperti foto Yudha.
+            // Sentuh/geser di lingkaran: arah = warna (hue),
+            // jarak dari tengah = kepekatan. Kecerahan mengikuti
+            // warna sekarang, diatur halus lewat geseran RGB.
+            val wheel = object : View(this) {
+                private var wheelBitmap: Bitmap? = null
+                private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                override fun onDraw(canvas: Canvas) {
+                    super.onDraw(canvas)
+                    val size = minOf(width, height)
+                    if (size <= 0) return
+                    val cx = width / 2f; val cy = height / 2f
+                    val radius = size / 2f - dp(3)
+                    var bmp = wheelBitmap
+                    if (bmp == null || bmp.width != size) {
+                        bmp = Bitmap.createBitmap(size, size,
+                            Bitmap.Config.ARGB_8888)
+                        val px = IntArray(size * size)
+                        val hsv = floatArrayOf(0f, 0f, 1f)
+                        for (y in 0 until size) {
+                            for (x in 0 until size) {
+                                val dx = x - size / 2f
+                                val dy = y - size / 2f
+                                val dist = kotlin.math.sqrt(
+                                    dx * dx + dy * dy)
+                                if (dist <= radius) {
+                                    var hue = Math.toDegrees(
+                                        kotlin.math.atan2(
+                                            dy.toDouble(),
+                                            dx.toDouble())).toFloat()
+                                    if (hue < 0) hue += 360f
+                                    hsv[0] = hue
+                                    hsv[1] = (dist / radius)
+                                        .coerceIn(0f, 1f)
+                                    hsv[2] = 1f
+                                    px[y * size + x] =
+                                        Color.HSVToColor(hsv)
+                                }
+                            }
+                        }
+                        bmp.setPixels(px, 0, size, 0, 0, size, size)
+                        wheelBitmap = bmp
+                    }
+                    canvas.drawBitmap(bmp, cx - size / 2f,
+                        cy - size / 2f, null)
+                    ringPaint.style = Paint.Style.STROKE
+                    ringPaint.strokeWidth = dp(3).toFloat()
+                    ringPaint.color = Color.rgb(200, 210, 220)
+                    canvas.drawCircle(cx, cy, radius, ringPaint)
+                    // Penanda warna terpilih.
+                    val curHsv = floatArrayOf(0f, 0f, 0f)
+                    Color.RGBToHSV(r, g, b, curHsv)
+                    val ang = Math.toRadians(curHsv[0].toDouble())
+                    val selR = curHsv[1] * radius
+                    val sx = cx + (kotlin.math.cos(ang) * selR)
+                        .toFloat()
+                    val sy = cy + (kotlin.math.sin(ang) * selR)
+                        .toFloat()
+                    ringPaint.color = Color.WHITE
+                    ringPaint.strokeWidth = dp(3).toFloat()
+                    canvas.drawCircle(sx, sy, dp(11).toFloat(),
+                        ringPaint)
+                    ringPaint.color = Color.BLACK
+                    ringPaint.strokeWidth = dp(1).toFloat()
+                    canvas.drawCircle(sx, sy, dp(13).toFloat(),
+                        ringPaint)
+                }
+                override fun onTouchEvent(
+                    event: MotionEvent
+                ): Boolean {
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN,
+                        MotionEvent.ACTION_MOVE -> {
+                            parent?.requestDisallowInterceptTouchEvent(
+                                true)
+                            val cx = width / 2f
+                            val cy = height / 2f
+                            val radius = minOf(width, height) / 2f -
+                                dp(3)
+                            if (radius <= 0) return true
+                            val dx = event.x - cx
+                            val dy = event.y - cy
+                            val dist = kotlin.math.sqrt(
+                                dx * dx + dy * dy)
+                            var hue = Math.toDegrees(
+                                kotlin.math.atan2(dy.toDouble(),
+                                    dx.toDouble())).toFloat()
+                            if (hue < 0) hue += 360f
+                            val sat = (dist / radius)
+                                .coerceIn(0f, 1f)
+                            var value = maxOf(r, g, b) / 255f
+                            if (value < 0.05f) value = 1f
+                            val c = Color.HSVToColor(
+                                floatArrayOf(hue, sat, value))
+                            r = Color.red(c); g = Color.green(c)
+                            b = Color.blue(c)
+                            sliders[0].progress = r
+                            sliders[1].progress = g
+                            sliders[2].progress = b
+                            values[0].text = r.toString()
+                            values[1].text = g.toString()
+                            values[2].text = b.toString()
+                            refreshPreview()
+                            return true
+                        }
+                    }
+                    return super.onTouchEvent(event)
+                }
+            }.apply {
+                contentDescription =
+                    "Palet warna bulat, sentuh untuk memilih warna"
+            }
+            wheelView = wheel
+            val left = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                addView(wheel, LinearLayout.LayoutParams(
+                    dp(150), dp(150)))
+                addView(TrTextView(this@MainActivity).apply {
+                    text = "Sentuh/geser palet bulat untuk " +
+                        "memilih warna"
+                    textSize = 11.5f; gravity = Gravity.CENTER
+                    setTextColor(Theme.c(154, 163, 178))
+                    setPadding(0, dp(4), 0, dp(4))
+                })
+            }
+            // Warna netral yang tidak ada di palet bulat.
+            val neutralRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            listOf(Color.WHITE, Color.rgb(128, 128, 128),
+                Color.rgb(121, 85, 72), Color.BLACK)
+                .forEach { c ->
+                    neutralRow.addView(TextView(this).apply {
+                        text = "●"; textSize = 26f
+                        includeFontPadding = false
+                        setTextColor(c); gravity = Gravity.CENTER
+                        contentDescription = "Pilih warna"
+                        background = roundedBg(
+                            Theme.c(26, 30, 40), 12,
+                            Theme.c(38, 44, 58))
+                        setOnClickListener {
+                            r = Color.red(c); g = Color.green(c)
+                            b = Color.blue(c)
+                            sliders[0].progress = r
+                            sliders[1].progress = g
+                            sliders[2].progress = b
+                            values[0].text = r.toString()
+                            values[1].text = g.toString()
+                            values[2].text = b.toString()
+                            refreshPreview()
+                        }
+                    }, LinearLayout.LayoutParams(0, dp(40), 1f)
+                        .apply { marginEnd = dp(6) })
+                }
+            left.addView(neutralRow, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT))
+            refreshPreview()
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(dp(12), dp(8), dp(12), dp(4))
+                addView(left, LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    .apply { marginEnd = dp(10) })
+                addView(right, LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
+            }
+            darkAlertBuilder().setTitle("Pilih warna")
+                .setView(content)
+                .setPositiveButton("PAKAI WARNA") { _, _ ->
+                    paintColor = Color.rgb(r, g, b)
+                    canvasView.invalidate()
+                    onDone()
+                    toast("Warna dipilih: RGB $r, $g, $b")
+                }
+                .setNegativeButton("BATAL", null)
+                .create().showDark()
+        }
+
+        var refreshBrushPanel: () -> Unit = {}
+        // v0.9.22: menu Kuas seperti menu Warna palet /
+        // CorelDraw — jenis kuas di kiri, pratinjau coretan,
+        // ketebalan, kepekatan, dan warna di kanan.
+        fun showBrushPicker() {
+            var selType = paintBrushType
+            var selSize = paintBrush.toInt().coerceIn(1, 300)
+            var selOpacity = paintBrushOpacity.coerceIn(5, 100)
+            val types = listOf(
+                "lembut" to "◐\nLembut",
+                "tegas" to "●\nTegas",
+                "kotak" to "■\nKotak",
+                "pipih" to "╱\nPipih",
+                "semprot" to "⁂\nSemprot",
+                "kapur" to "▦\nKapur",
+                "hapus" to "⌫\nPenghapus",
+                "pulihkan" to "↩\nPulihkan"
+            )
+            val typeButtons = mutableMapOf<String, TrTextView>()
+            fun refreshTypeButtons() {
+                typeButtons.forEach { (type, button) ->
+                    button.background = roundedBg(
+                        if (type == selType) Color.rgb(33, 90, 180)
+                        else Theme.c(26, 30, 40),
+                        14, Theme.c(38, 44, 58))
+                }
+            }
+            val preview = object : View(this) {
+                override fun onDraw(canvas: Canvas) {
+                    super.onDraw(canvas)
+                    // Latar pita warna supaya penghapus dan
+                    // pulihkan terlihat bedanya.
+                    val bands = intArrayOf(
+                        Color.rgb(70, 80, 95), Color.rgb(45, 55, 70),
+                        Color.rgb(85, 70, 55), Color.rgb(40, 65, 60)
+                    )
+                    val bw = width / 4f
+                    bands.forEachIndexed { i, col ->
+                        canvas.drawRect(
+                            i * bw, 0f, (i + 1) * bw,
+                            height.toFloat(),
+                            Paint().apply { color = col })
+                    }
+                    val r = (selSize / 2f).coerceIn(2f, height / 2.4f)
+                    val alpha = selOpacity * 255 / 100
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = paintColor
+                        this.alpha = alpha
+                        style = Paint.Style.FILL
+                    }
+                    val rnd = kotlin.random.Random(42)
+                    var px = r + dp(6)
+                    while (px < width - r - dp(4)) {
+                        val py = height / 2f +
+                            kotlin.math.sin(px / dp(38).toFloat()) *
+                            height * 0.18f
+                        when (selType) {
+                            "lembut" -> {
+                                val rgb = paintColor and 0x00FFFFFF
+                                paint.shader = RadialGradient(
+                                    px, py, r,
+                                    intArrayOf(
+                                        (alpha shl 24) or rgb, rgb),
+                                    floatArrayOf(0.55f, 1f),
+                                    Shader.TileMode.CLAMP)
+                                canvas.drawCircle(px, py, r, paint)
+                                paint.shader = null
+                            }
+                            "kotak" -> canvas.drawRect(
+                                px - r, py - r, px + r, py + r, paint)
+                            "pipih" -> {
+                                canvas.save()
+                                canvas.translate(px, py)
+                                canvas.rotate(-30f)
+                                canvas.drawOval(
+                                    RectF(-r, -r * 0.32f, r, r * 0.32f),
+                                    paint)
+                                canvas.restore()
+                            }
+                            "semprot" -> repeat(60) {
+                                val ang = rnd.nextFloat() * 6.2832f
+                                val dist = r *
+                                    kotlin.math.sqrt(rnd.nextFloat())
+                                canvas.drawCircle(
+                                    px + kotlin.math.cos(ang) * dist,
+                                    py + kotlin.math.sin(ang) * dist,
+                                    (r * 0.05f).coerceAtLeast(0.8f), paint)
+                            }
+                            "kapur" -> repeat(90) {
+                                val ang = rnd.nextFloat() * 6.2832f
+                                val dist = r *
+                                    kotlin.math.sqrt(rnd.nextFloat())
+                                paint.alpha = (alpha * (0.35f +
+                                    rnd.nextFloat() * 0.65f)).toInt()
+                                val d = (r * 0.1f).coerceAtLeast(1f)
+                                canvas.drawRect(
+                                    px + kotlin.math.cos(ang) * dist - d / 2,
+                                    py + kotlin.math.sin(ang) * dist - d / 2,
+                                    px + kotlin.math.cos(ang) * dist + d / 2,
+                                    py + kotlin.math.sin(ang) * dist + d / 2,
+                                    paint)
+                            }
+                            "hapus" -> {
+                                paint.alpha = alpha
+                                paint.color = Color.rgb(18, 20, 25)
+                                canvas.drawCircle(px, py, r, paint)
+                                paint.color = paintColor
+                            }
+                            "pulihkan" -> {
+                                paint.alpha = alpha
+                                paint.color = Color.rgb(190, 200, 210)
+                                canvas.drawCircle(px, py, r, paint)
+                                paint.color = paintColor
+                            }
+                            else -> canvas.drawCircle(px, py, r, paint)
+                        }
+                        px += (r * 0.4f).coerceAtLeast(3f)
+                    }
+                }
+            }.apply {
+                contentDescription = "Pratinjau coretan kuas"
+                background = roundedBg(Theme.c(26, 30, 40), 14,
+                    Theme.c(38, 44, 58))
+            }
+            fun sliderRow(
+                label: String, min: Int, max: Int, initial: Int,
+                suffix: String, onChange: (Int) -> Unit
+            ): LinearLayout {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                row.addView(TrTextView(this).apply {
+                    text = label; textSize = 12.5f
+                    setTextColor(Theme.text())
+                }, LinearLayout.LayoutParams(dp(88),
+                    ViewGroup.LayoutParams.WRAP_CONTENT))
+                val value = TrTextView(this).apply {
+                    text = "$initial$suffix"; textSize = 13f
+                    gravity = Gravity.END
+                    setTextColor(Theme.c(154, 163, 178))
+                }
+                row.addView(SeekBar(this).apply {
+                    this.max = max - min
+                    progress = initial - min
+                    contentDescription = label
+                    minHeight = dp(44)
+                    setOnSeekBarChangeListener(
+                        object : SeekBar.OnSeekBarChangeListener {
+                            override fun onProgressChanged(
+                                bar: SeekBar?, progress: Int,
+                                fromUser: Boolean
+                            ) {
+                                val v = progress + min
+                                value.text = "$v$suffix"
+                                onChange(v)
+                                preview.invalidate()
+                            }
+                            override fun onStartTrackingTouch(
+                                bar: SeekBar?) { }
+                            override fun onStopTrackingTouch(
+                                bar: SeekBar?) { }
+                        })
+                }, LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(value, LinearLayout.LayoutParams(dp(48),
+                    ViewGroup.LayoutParams.WRAP_CONTENT))
+                return row
+            }
+            val left = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TrTextView(this@MainActivity).apply {
+                    text = "Jenis kuas"; textSize = 13f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Theme.text())
+                    setPadding(0, 0, 0, dp(4))
+                })
+                types.chunked(2).forEach { pair ->
+                    val row = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                    }
+                    pair.forEach { (type, label) ->
+                        val button = darkButton(label) {
+                            selType = type
+                            refreshTypeButtons()
+                            preview.invalidate()
+                        }.apply { textSize = 12f; minimumHeight = dp(52) }
+                        typeButtons[type] = button
+                        row.addView(button, LinearLayout.LayoutParams(
+                            0, dp(52), 1f)
+                            .apply { marginEnd = dp(6) })
+                    }
+                    addView(row, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT)
+                        .apply { bottomMargin = dp(5) })
+                }
+            }
+            val right = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(preview, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(56)))
+                addView(sliderRow(
+                    "Ketebalan", 1, 300, selSize, ""
+                ) { selSize = it })
+                addView(sliderRow(
+                    "Kepekatan", 5, 100, selOpacity, "%"
+                ) { selOpacity = it })
+                addView(darkButton("● Warna") {
+                    showColorPicker { preview.invalidate() }
+                }, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(38)))
+                addView(TrTextView(this@MainActivity).apply {
+                    text = "Penghapus: transparan. " +
+                        "Pulihkan asli: tekstur awal."
+                    textSize = 11f
+                    setTextColor(Theme.c(154, 163, 178))
+                    setPadding(0, dp(4), 0, 0)
+                })
+            }
+            refreshTypeButtons()
+            // v0.9.24: dialog kuas layar penuh ringkas, semua
+            // tampil utuh sekaligus tanpa gulir dan tanpa
+            // terpotong (Penghapus/Pulihkan asli di kiri,
+            // pratinjau/geseran/Warna di kanan, Batal dan
+            // Pakai kuas di bar atas).
+            var brushDialog: AlertDialog? = null
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(left, LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f)
+                    .apply { marginEnd = dp(14) })
+                addView(right, LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            val root = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                val header = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(TrTextView(this@MainActivity).apply {
+                        text = "Pilih kuas"; textSize = 17f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(Theme.text())
+                    }, LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(darkButton("Batal") {
+                        brushDialog?.dismiss()
+                    }.apply {
+                        textSize = 13f; minimumHeight = dp(38)
+                    }, LinearLayout.LayoutParams(dp(104), dp(40))
+                        .apply { marginEnd = dp(8) })
+                    addView(darkButton("Pakai kuas", blue = true) {
+                        paintBrushType = selType
+                        paintBrush = selSize.toFloat()
+                        paintBrushOpacity = selOpacity
+                        refreshModeUi()
+                        refreshBrushPanel()
+                        canvasView.invalidate()
+                        toast("Kuas " + brushLabel(selType) +
+                            " · tebal " + selSize +
+                            " · pekat " + selOpacity + "%")
+                        brushDialog?.dismiss()
+                    }.apply {
+                        textSize = 13f; minimumHeight = dp(38)
+                    }, LinearLayout.LayoutParams(dp(136), dp(40)))
+                }
+                addView(header, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+                ).apply { bottomMargin = dp(6) })
+                addView(content, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
+            val dialog = darkAlertBuilder().setView(root).create()
+            brushDialog = dialog
+            dialog.show()
+            dialog.window?.apply {
+                setBackgroundDrawable(roundedBg(
+                    Theme.c(26, 30, 40), 20,
+                    Theme.c(38, 44, 58)))
+                setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT)
+            }
+        }
+        fun showPanel(tool: String) {
+            if (tool != "warna") panel.visibility = View.VISIBLE
+            when (tool) {
+                "warna" -> {
+                    // Baris warna terpotong dihilangkan; pilihan
+                    // warna + RGB dibuka dari menu Warna.
+                    panel.visibility = View.GONE
+                    showColorPicker()
+                }
+                "banding" -> panelRow {
+                    addView(TrTextView(this@MainActivity).apply {
+                        text = "Banding: kiri asli, " +
+                            "kanan hasil edit"
+                        textSize = 12.5f
+                        gravity = Gravity.CENTER
+                        setTextColor(Theme.text())
+                        maxLines = 2
+                    }, LinearLayout.LayoutParams(
+                        0, dp(36), 1.5f
+                    ).apply { marginEnd = dp(6) })
+                    val slider = SeekBar(this@MainActivity)
+                        .apply {
+                            max = 100
+                            progress =
+                                (compareSplit * 100).toInt()
+                            contentDescription =
+                                "Geser garis banding " +
+                                    "sebelum sesudah"
+                            minHeight = dp(36)
+                            setOnSeekBarChangeListener(
+                                object :
+                                    SeekBar
+                                        .OnSeekBarChangeListener {
+                                    override fun onProgressChanged(
+                                        bar: SeekBar?,
+                                        progress: Int,
+                                        fromUser: Boolean
+                                    ) {
+                                        if (fromUser) {
+                                            compareSplit =
+                                                (progress / 100f)
+                                                    .coerceIn(
+                                                        0.02f, 0.98f
+                                                    )
+                                            compareFullOriginal =
+                                                false
+                                            canvasView
+                                                .invalidate()
+                                        }
+                                    }
+
+                                    override fun onStartTrackingTouch(
+                                        bar: SeekBar?
+                                    ) {}
+
+                                    override fun onStopTrackingTouch(
+                                        bar: SeekBar?
+                                    ) {}
+                                }
+                            )
+                        }
+                    compareSlider = slider
+                    addView(slider, LinearLayout.LayoutParams(
+                        0, dp(36), 2f
+                    ).apply { marginEnd = dp(6) })
+                    pBtn(
+                        if (compareFullOriginal) {
+                            "Lihat hasil edit"
+                        } else {
+                            "Lihat asli penuh"
+                        }
+                    ) {
+                        compareFullOriginal =
+                            !compareFullOriginal
+                        canvasView.invalidate()
+                        showPanel("banding")
+                    }
+                    pBtn("Kembali ke edit") {
+                        compareOn = false
+                        compareFullOriginal = false
+                        canvasView.invalidate()
+                        currentTool = "geser"
+                        refreshModeUi()
+                        showPanel("geser")
+                        paintUiRefresh?.invoke()
+                    }
+                }
+                "info" -> panelRow {
+                    pText("${tex.name} · ${tex.width}×${tex.height} · " +
+                        "${tex.format.label}")
+                    pBtn("◐ Banding") {
+                        compareOn = !compareOn
+                        if (!compareOn)
+                            compareFullOriginal = false
+                        canvasView.invalidate()
+                        if (compareOn) {
+                            currentTool = "banding"
+                            showPanel("banding")
+                        } else {
+                            currentTool = "info"
+                            showPanel("info")
+                        }
+                    }
+                }
+                "zoom" -> panelRow {
+                    pText("Zoom tampilan: cubit atau tombol")
+                    pBtn("− Zoom") {
+                        viewScale = (viewScale * 0.8f).coerceAtLeast(0.5f)
+                        canvasView.invalidate()
+                    }
+                    pBtn("+ Zoom") {
+                        viewScale = (viewScale * 1.25f).coerceAtMost(8f)
+                        canvasView.invalidate()
+                    }
+                    pBtn("Pas layar") {
+                        viewScale = 1f; viewOffX = 0f; viewOffY = 0f
+                        canvasView.invalidate()
+                    }
+                }
+                "kuas" -> panelRow {
+                    pText("Kuas " + brushLabel(paintBrushType) +
+                        " · tebal " + paintBrush.toInt() +
+                        " · pekat " + paintBrushOpacity + "%")
+                    pBtn("◉ Pilih kuas") { showBrushPicker() }
+                    pBtn("Kuas −") {
+                        paintBrush = (paintBrush * 0.7f)
+                            .coerceAtLeast(1f)
+                        refreshModeUi()
+                        showPanel("kuas")
+                    }
+                    pBtn("Kuas +") {
+                        paintBrush = (paintBrush * 1.4f)
+                            .coerceAtMost(300f)
+                        refreshModeUi()
+                        showPanel("kuas")
+                    }
+                    pBtn("● Warna") { showColorPicker() }
+                }
+                "gambar" -> panelRow {
+                    pBtn("▣ Tambah gambar") {
+                        choosePaintImage.launch(PickVisualMediaRequest(
+                            ActivityResultContracts.PickVisualMedia
+                                .ImageOnly))
+                    }
+                    pBtn("Gambar −") {
+                        if (paintImageLayer == null)
+                            toast("Belum ada gambar ditambahkan.")
+                        else {
+                            paintLayerW = (paintLayerW * 0.8f)
+                                .coerceAtLeast(8f)
+                            canvasView.invalidate()
+                        }
+                    }
+                    pBtn("Gambar +") {
+                        val bb = paintBitmap
+                        if (paintImageLayer == null || bb == null)
+                            toast("Belum ada gambar ditambahkan.")
+                        else {
+                            paintLayerW = (paintLayerW * 1.25f)
+                                .coerceAtMost(bb.width * 3f)
+                            canvasView.invalidate()
+                        }
+                    }
+                    pBtn("✔ Tempel") {
+                        if (paintImageLayer == null)
+                            toast("Belum ada gambar belum ditempel.")
+                        else { commitPaintLayers()
+                            canvasView.invalidate()
+                            paintUiRefresh?.invoke()
+                            toast("Gambar ditempel.") }
+                    }
+                    pBtn("🗑 Hapus") {
+                        paintImageLayer?.recycle()
+                        paintImageLayer = null
+                        paintLayerRotation = 0f
+                        canvasView.invalidate()
+                        paintUiRefresh?.invoke()
+                        toast("Gambar dihapus.")
+                    }
+                }
+                "tulisan" -> panelRow {
+                    pBtn("𝐀 Tambah text/font") { promptPaintText() }
+                    pBtn("Text −") {
+                        paintBrush = (paintBrush * 0.7f)
+                            .coerceAtLeast(2f)
+                        canvasView.invalidate()
+                    }
+                    pBtn("Text +") {
+                        paintBrush = (paintBrush * 1.4f)
+                            .coerceAtMost(400f)
+                        canvasView.invalidate()
+                    }
+                    pBtn("✔ Tempel") {
+                        if (!paintTextLayer)
+                            toast("Belum ada text belum ditempel.")
+                        else { commitPaintLayers()
+                            canvasView.invalidate()
+                            paintUiRefresh?.invoke()
+                            toast("Text ditempel.") }
+                    }
+                    pBtn("🗑 Hapus") {
+                        paintTextLayer = false
+                        canvasView.invalidate()
+                        paintUiRefresh?.invoke()
+                        toast("Text dihapus.")
+                    }
+                }
+                else -> panelRow {
+                    pText("Geser bebas • Cubit zoom di titik jari")
+                    pBtn("Pas layar") {
+                        viewScale = 1f; viewOffX = 0f; viewOffY = 0f
+                        canvasView.invalidate()
+                    }
+                }
+            }
+        }
+        refreshBrushPanel = { showPanel("kuas") }
+        // Toolbar dua baris sepersis contoh vertikal:
+        // Warna Geser Kuas Gambar / Text Info Zoom Hapus.
+        // Banding tetap ada di panel Info.
+        fun refreshToolButtons() {
+            modeButtons.forEach { (k, b) ->
+                b.background = roundedBg(
+                    if (k == currentTool)
+                        Theme.accentVariant(0)
+                    else Theme.c(8, 42, 54),
+                    14,
+                    if (k == currentTool)
+                        Theme.accentVariant(1)
+                    else Theme.c(38, 44, 58))
+                if (k == "hapus") b.setTextColor(
+                    Color.rgb(255, 110, 110))
+            }
+        }
+        val toolBar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val tools = listOf(
+            "warna" to "🎨 Warna", "geser" to "⤢ Geser",
+            "kuas" to "🖌 Kuas", "gambar" to "🖼 Gambar",
+            "tulisan" to "𝐀 Text", "info" to "ⓘ Info",
+            "zoom" to "⊕ Zoom", "hapus" to "🗑 Hapus"
+        )
+        tools.chunked(4).forEachIndexed { rowIndex, rowTools ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            rowTools.forEachIndexed { i, (tool, label) ->
+                val button = darkButton(label) {
+                    when (tool) {
+                        "hapus" -> {
+                            when {
+                                paintMode == "gambar" &&
+                                    paintImageLayer != null -> {
+                                    paintImageLayer?.recycle()
+                                    paintImageLayer = null
+                                    paintLayerRotation = 0f
+                                    paintImageVisible = true
+                                    toast("Gambar dihapus.")
+                                }
+                                paintMode == "tulisan" &&
+                                    paintTextLayer -> {
+                                    paintTextLayer = false
+                                    paintTextVisible = true
+                                    toast("Text dihapus.")
+                                }
+                                paintImageLayer != null -> {
+                                    paintImageLayer?.recycle()
+                                    paintImageLayer = null
+                                    paintLayerRotation = 0f
+                                    paintImageVisible = true
+                                    toast("Gambar dihapus.")
+                                }
+                                paintTextLayer -> {
+                                    paintTextLayer = false
+                                    paintTextVisible = true
+                                    toast("Text dihapus.")
+                                }
+                                else -> toast(
+                                    "Belum ada lapisan untuk dihapus.")
+                            }
+                            canvasView.invalidate()
+                            refreshLayers()
+                        }
+                        "warna" -> {
+                            currentTool = tool
+                            showPanel(tool)
+                            refreshToolButtons()
+                        }
+                        "info", "zoom" -> {
+                            currentTool = tool
+                            if (tool == "zoom")
+                                setPaintMode("geser")
+                            showPanel(tool)
+                            refreshToolButtons()
+                            refreshLayers()
+                        }
+                        else -> {
+                            currentTool = tool
+                            setPaintMode(tool)
+                            if (tool == "gambar" &&
+                                paintImageLayer == null) {
+                                choosePaintImage.launch(
+                                    PickVisualMediaRequest(
+                                        ActivityResultContracts
+                                            .PickVisualMedia
+                                            .ImageOnly))
+                            }
+                            if (tool == "tulisan" &&
+                                !paintTextLayer) {
+                                promptPaintText()
+                            }
+                            showPanel(tool)
+                            refreshToolButtons()
+                            refreshLayers()
+                        }
+                    }
+                }.apply {
+                    textSize = 12.5f; maxLines = 1
+                    minimumHeight = 0
+                    setPadding(dp(2), dp(2), dp(2), dp(2))
+                    setAutoSizeTextTypeUniformWithConfiguration(
+                        9, 13, 1, TypedValue.COMPLEX_UNIT_SP)
+                    if (tool == "hapus") setTextColor(
+                        Color.rgb(255, 110, 110))
+                }
+                modeButtons[tool] = button
+                row.addView(button,
+                    LinearLayout.LayoutParams(0, dp(40), 1f)
+                        .apply {
+                            if (i < rowTools.lastIndex)
+                                marginEnd = dp(6)
+                        })
+            }
+            toolBar.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+            ).apply {
+                if (rowIndex == 0) bottomMargin = dp(6)
+            })
+        }
+        root.addView(toolBar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
+        paintUiRefresh = {
+            if (paintMode in listOf(
+                    "geser", "kuas", "gambar", "tulisan"))
+                currentTool = paintMode
+            refreshModeUi()
+            refreshLayers()
+            showPanel(currentTool)
+            refreshToolButtons()
+        }
+        refreshModeUi()
+        showPanel("geser")
+        refreshLayers()
+        refreshToolButtons()
+        val dialog = darkAlertBuilder().setView(root).create()
+        freeDialog = dialog
+        dialog.setOnDismissListener {
+            paintUiRefresh = null
+            requestedOrientation =
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(roundedBg(
+                Theme.c(17, 19, 24), 20,
+                Theme.c(38, 44, 58)))
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+    }
+
+    private fun promptPaintText() {
+        val input = TrEditText(this).apply {
+            hint = "Tulis teksnya di sini"
+            setText(paintText)
+            setTextColor(Theme.text())
+            setHintTextColor(Theme.c(139, 148, 167))
+            background = roundedBg(Theme.c(13, 15, 20), 12, Theme.c(38, 44, 58))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+        }
+        // Gaya font diperbanyak (permintaan Yudha): keluarga
+        // font bawaan Android + miring dan garis tepi.
+        data class FontChoice(
+            val name: String, val typeface: Typeface,
+            val skew: Float = 0f, val stroke: Float = 0f
+        )
+        val fonts = listOf(
+            FontChoice("Tebal", Typeface.DEFAULT_BOLD),
+            FontChoice("Biasa", Typeface.DEFAULT),
+            FontChoice("Sans tebal", Typeface.create(
+                "sans-serif", Typeface.BOLD)),
+            FontChoice("Sans ringan", Typeface.create(
+                "sans-serif-light", Typeface.NORMAL)),
+            FontChoice("Sans sedang", Typeface.create(
+                "sans-serif-medium", Typeface.NORMAL)),
+            FontChoice("Sans sempit tebal", Typeface.create(
+                "sans-serif-condensed", Typeface.BOLD)),
+            FontChoice("Sans sempit", Typeface.create(
+                "sans-serif-condensed", Typeface.NORMAL)),
+            FontChoice("Serif", Typeface.SERIF),
+            FontChoice("Serif tebal", Typeface.create(
+                "serif", Typeface.BOLD)),
+            FontChoice("Serif miring", Typeface.create(
+                "serif", Typeface.ITALIC)),
+            FontChoice("Monospace", Typeface.MONOSPACE),
+            FontChoice("Monospace tebal", Typeface.create(
+                "monospace", Typeface.BOLD)),
+            FontChoice("Santai", Typeface.create(
+                "casual", Typeface.NORMAL)),
+            FontChoice("Tulis tangan", Typeface.create(
+                "cursive", Typeface.NORMAL)),
+            FontChoice("Miring tebal", Typeface.DEFAULT_BOLD,
+                skew = -0.25f),
+            FontChoice("Garis tepi tebal", Typeface.DEFAULT_BOLD,
+                stroke = 2f)
+        ) + paintFontsDir().listFiles()
+            ?.filter {
+                it.name.lowercase().endsWith(".ttf") ||
+                    it.name.lowercase().endsWith(".otf")
+            }
+            ?.sortedBy { it.name.lowercase() }
+            ?.mapNotNull { file ->
+                try {
+                    FontChoice(
+                        "⭐ " + file.nameWithoutExtension,
+                        Typeface.createFromFile(file)
+                    )
+                } catch (_: Throwable) { null }
+            }
+            .orEmpty()
+        // v0.9.15: jangan pakai setItems (16 font memenuhi
+        // layar dan kotak tulis terdorong keluar). Kotak
+        // tulis selalu di atas, pratinjau di bawahnya, daftar
+        // font ringkas di ScrollView setinggi tetap.
+        var selected = fonts.indexOfFirst {
+            it.typeface == paintFont && it.skew == paintFontSkew &&
+                it.stroke == paintFontStroke
+        }.coerceAtLeast(0)
+        val preview = TrTextView(this).apply {
+            textSize = 22f
+            setTextColor(Theme.text())
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = roundedBg(
+                Theme.c(13, 15, 20), 12, Theme.c(38, 44, 58))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        fun refreshPreview() {
+            val f = fonts[selected]
+            preview.text = input.text.toString()
+                .ifBlank { "Contoh tulisan" }
+            preview.typeface = f.typeface
+            preview.paint.textSkewX = f.skew
+            preview.paint.style = if (f.stroke > 0f)
+                Paint.Style.STROKE else Paint.Style.FILL
+            preview.paint.strokeWidth = f.stroke
+            preview.invalidate()
+        }
+        input.addTextChangedListener(object :
+            android.text.TextWatcher {
+            override fun beforeTextChanged(
+                s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(
+                s: CharSequence?, a: Int, b: Int, c: Int) {
+                refreshPreview()
+            }
+            override fun afterTextChanged(
+                s: android.text.Editable?) {}
+        })
+        val rows = ArrayList<TrTextView>()
+        val fontList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            fonts.forEachIndexed { i, f ->
+                addView(TrTextView(this@MainActivity).apply {
+                    text = f.name
+                    textSize = 16f
+                    minimumHeight = dp(48)
+                    typeface = f.typeface
+                    paint.textSkewX = f.skew
+                    setTextColor(Theme.text())
+                    setPadding(dp(14), dp(10), dp(14), dp(10))
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "Pilih font ${f.name}"
+                    setOnClickListener {
+                        selected = i
+                        rows.forEachIndexed { j, row ->
+                            row.background = if (j == selected)
+                                roundedBg(Theme.c(13, 84, 84), 10,
+                                    Theme.c(45, 212, 191))
+                            else null
+                            row.setTextColor(
+                                if (j == selected) Color.WHITE
+                                else Theme.text())
+                        }
+                        refreshPreview()
+                    }
+                    rows.add(this)
+                })
+            }
+        }
+        rows[selected].background = roundedBg(
+            Theme.c(13, 84, 84), 10, Theme.c(45, 212, 191))
+        rows[selected].setTextColor(Color.WHITE)
+        refreshPreview()
+        // v0.9.17: layar horizontal pendek, susunan tegak lama
+        // membuat daftar font hanya terlihat sebaris dan sulit
+        // digulir. Dua kolom: kiri kotak tulis/pratinjau/impor,
+        // kanan daftar font setinggi dialog, mudah digulir jari
+        // atau tombol ▲▼, scrollbar selalu terlihat.
+        val fontScroll = ScrollView(this).apply {
+            addView(fontList)
+            isVerticalScrollBarEnabled = true
+            isScrollbarFadingEnabled = false
+            scrollBarStyle = View.SCROLLBARS_OUTSIDE_INSET
+            background = roundedBg(
+                Theme.c(13, 15, 20), 12, Theme.c(38, 44, 58))
+            setPadding(dp(4), dp(4), dp(10), dp(4))
+        }
+        fun scrollFonts(dir: Int) {
+            fontScroll.smoothScrollBy(0, dir * dp(160))
+        }
+        // v1.0.19: Edit bebas kini vertikal, dialog Tulisan
+        // ikut satu kolom tegak (dulu dua kolom ala layar
+        // horizontal: kotak tulis sempit, tombol font
+        // terpotong kanan, daftar font terdorong ke bawah).
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(4))
+            addView(input, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(preview, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) })
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(TrTextView(this@MainActivity).apply {
+                    text = "Gaya font (${fonts.size}) ↕ gulir"
+                    textSize = 13f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Theme.text())
+                }, LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(makeButton("▲ Atas", accent = false) {
+                    scrollFonts(-1)
+                }.apply {
+                    textSize = 12f; maxLines = 1; ellipsize = null
+                    minimumHeight = dp(40)
+                }, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+                ).apply { marginEnd = dp(6) })
+                addView(makeButton("▼ Bawah", accent = false) {
+                    scrollFonts(1)
+                }.apply {
+                    textSize = 12f; maxLines = 1; ellipsize = null
+                    minimumHeight = dp(40)
+                }, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)))
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) })
+            addView(fontScroll, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ).apply { topMargin = dp(6) })
+            addView(makeButton(
+                "＋ Impor font sendiri (TTF/OTF)", accent = false
+            ) {
+                paintFontDialog?.dismiss()
+                choosePaintFont.launch(arrayOf("*/*"))
+            }.apply {
+                textSize = 13f; maxLines = 1; ellipsize = null
+                minimumHeight = dp(44)
+                contentDescription = "Impor font sendiri TTF atau OTF"
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+            ).apply { topMargin = dp(8) })
+        }
+        val dialog = darkAlertBuilder()
+            .setTitle("Tulisan dan font")
+            .setView(body)
+            .setPositiveButton("PAKAI TULISAN") { _, _ ->
+                val f = fonts[selected]
+                paintText = input.text.toString()
+                paintFont = f.typeface
+                paintFontSkew = f.skew
+                paintFontStroke = f.stroke
+                paintMode = "tulisan"
+                paintTextVisible = true
+                val b = paintBitmap
+                if (b != null && paintText.isNotBlank()) {
+                    paintTextLayer = true
+                    paintTextScale = 1f
+                    paintTextX = b.width * 0.2f
+                    paintTextY = b.height * 0.5f
+                }
+                paintView?.invalidate()
+                paintUiRefresh?.invoke()
+                toast("Geser tulisan untuk posisi, cubit untuk ukuran.")
+            }
+            .setNegativeButton("BATAL", null)
+            .create()
+        paintFontDialog = dialog
+        dialog.showDark()
+        dialog.window?.setLayout(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        // Tampilkan font terpilih di daftar sejak awal.
+        fontScroll.post {
+            fontScroll.scrollTo(0, rows[selected].top)
+        }
+        input.requestFocus()
+    }
+
+    private fun savePaintEditor(index: Int, tex: YtdTexture) {
+        val bmp = paintBitmap ?: return
+        val origBmp = paintOriginal
+        val proxy = paintProxy
+        val oldWidth = tex.width
+        val oldHeight = tex.height
+        // Format blok yang belum bisa di-encode sendiri
+        // (BC7/ETC/EAC/ATC) disimpan sebagai ASTC 6x6,
+        // format tekstur port Android, ukuran sama.
+        val format = if (TexCodec.canEncode(tex.format)) {
+            tex.format
+        } else {
+            TexFormat.ASTC_6x6
+        }
+        val formatChanged = format != tex.format
+        // v0.9.25: tekstur kecil diperbesar otomatis 2x.
+        val upscale = !proxy &&
+            maxOf(oldWidth, oldHeight) in 16..1024 &&
+            TexCodec.canEncode(format)
+        val width = if (upscale) oldWidth * 2 else oldWidth
+        val height = if (upscale) oldHeight * 2 else oldHeight
+        val levels = if (upscale) {
+            TexFormat.fullMipCount(width, height)
+        } else tex.levels
+        showProgress("Menyimpan tekstur ${tex.name}…")
+        worker.execute {
+            try {
+                val data: ByteArray
+                if (!proxy && !formatChanged) {
+                    val source = if (upscale) {
+                        Bitmap.createScaledBitmap(bmp, width, height, true)
+                    } else bmp
+                    val pixels = IntArray(width * height)
+                    try {
+                        source.getPixels(pixels, 0, width, 0, 0, width, height)
+                    } finally {
+                        if (source !== bmp) source.recycle()
+                    }
+                    if (upscale) applyPaintStamps(
+                        pixels, width, height
+                    )
+                    data = TexCodec.encodeChain(
+                        format, width, height, levels, pixels
+                    )
+                } else {
+                    // Mode hemat RAM / format berubah: piksel
+                    // salinan kecil yang diedit.
+                    val pw = bmp.width
+                    val ph = bmp.height
+                    val edited = IntArray(pw * ph)
+                    bmp.getPixels(edited, 0, pw, 0, 0, pw, ph)
+                    val fullCount = oldWidth.toLong() * oldHeight
+                    val original = if (origBmp != null &&
+                        origBmp.width == pw && origBmp.height == ph
+                    ) {
+                        IntArray(pw * ph).also {
+                            origBmp.getPixels(it, 0, pw, 0, 0, pw, ph)
+                        }
+                    } else null
+                    data = if (proxy && original != null &&
+                        fullCount <= 20_000_000L
+                    ) {
+                        // Gabungkan ke tekstur asli ukuran
+                        // penuh: hanya daerah yang berubah di
+                        // salinan kecil yang diganti, sisanya
+                        // tetap piksel asli persis.
+                        val full = when {
+                            tex.format.opaqueBlock -> try {
+                                AstcGpu.decodeMip0(
+                                    tex.format, oldWidth, oldHeight,
+                                    tex.levels, tex.dataSlice()
+                                )
+                            } catch (e: Throwable) {
+                                if (!tex.format.isAstc) throw e
+                                val slice = tex.dataSlice()
+                                Astc.decodeLevel(
+                                    tex.format, oldWidth, oldHeight,
+                                    slice.bytes.copyOfRange(
+                                        slice.offset,
+                                        slice.offset + tex.dataSize
+                                    )
+                                )
+                            }
+                            else -> TexCodec.decodeMip0(
+                                tex.format, oldWidth, oldHeight,
+                                tex.dataSlice()
+                            )
+                        }
+                        val changed = BooleanArray(pw * ph)
+                        for (i in edited.indices) {
+                            if (edited[i] != original[i]) changed[i] = true
+                        }
+                        // Lebarkan tanda berubah 1 piksel
+                        // supaya tepi edit tidak bergerigi.
+                        val mask = changed.copyOf()
+                        for (y in 0 until ph) {
+                            for (x in 0 until pw) {
+                                if (!changed[y * pw + x]) continue
+                                for (dy in -1..1) for (dx in -1..1) {
+                                    val nx = x + dx
+                                    val ny = y + dy
+                                    if (nx in 0 until pw && ny in 0 until ph) {
+                                        mask[ny * pw + nx] = true
+                                    }
+                                }
+                            }
+                        }
+                        for (y in 0 until oldHeight) {
+                            val py = (y.toLong() * ph / oldHeight)
+                                .toInt().coerceIn(0, ph - 1)
+                            for (x in 0 until oldWidth) {
+                                val px = (x.toLong() * pw / oldWidth)
+                                    .toInt().coerceIn(0, pw - 1)
+                                if (!mask[py * pw + px]) continue
+                                // Sampel bilinear salinan edit.
+                                val fx = if (oldWidth == 1) 0f else
+                                    x.toFloat() * (pw - 1) / (oldWidth - 1)
+                                val fy = if (oldHeight == 1) 0f else
+                                    y.toFloat() * (ph - 1) / (oldHeight - 1)
+                                val x0 = fx.toInt().coerceIn(0, pw - 1)
+                                val y0 = fy.toInt().coerceIn(0, ph - 1)
+                                val x1 = minOf(pw - 1, x0 + 1)
+                                val y1 = minOf(ph - 1, y0 + 1)
+                                val tx = fx - x0
+                                val ty = fy - y0
+                                fun mix(c00: Int, c10: Int, c01: Int, c11: Int): Int {
+                                    val top = c00 + (c10 - c00) * tx
+                                    val bot = c01 + (c11 - c01) * tx
+                                    return (top + (bot - top) * ty)
+                                        .toInt().coerceIn(0, 255)
+                                }
+                                val p00 = edited[y0 * pw + x0]
+                                val p10 = edited[y0 * pw + x1]
+                                val p01 = edited[y1 * pw + x0]
+                                val p11 = edited[y1 * pw + x1]
+                                fun ch(p: Int, sh: Int) = (p ushr sh) and 0xFF
+                                full[y * oldWidth + x] =
+                                    (mix(ch(p00,24),ch(p10,24),ch(p01,24),ch(p11,24)) shl 24) or
+                                    (mix(ch(p00,16),ch(p10,16),ch(p01,16),ch(p11,16)) shl 16) or
+                                    (mix(ch(p00,8),ch(p10,8),ch(p01,8),ch(p11,8)) shl 8) or
+                                    mix(ch(p00,0),ch(p10,0),ch(p01,0),ch(p11,0))
+                            }
+                        }
+                        // Cap gambar HD ditempel ulang di
+                        // ukuran penuh, tidak mengikuti
+                        // salinan kecil.
+                        applyPaintStamps(full, oldWidth, oldHeight)
+                        TexCodec.encodeChain(
+                            format, oldWidth, oldHeight, levels, full
+                        )
+                    } else {
+                        // Sangat besar: encode per strip dari
+                        // salinan kecil, tanpa piksel penuh.
+                        TexCodec.encodeResizedChain(
+                            format, edited, pw, ph,
+                            oldWidth, oldHeight, levels
+                        )
+                    }
+                }
+                runOnUiThread {
+                    hideProgress()
+                    if (!upscale && !formatChanged && !ytdDirty &&
+                        data.size == tex.dataSize
+                    ) {
+                        ytdInPlaceIndex = index
+                    } else if (upscale || formatChanged) {
+                        ytdInPlaceIndex = -1
+                        if (upscale) {
+                            tex.width = width
+                            tex.height = height
+                            tex.levels = levels
+                        }
+                        if (formatChanged) {
+                            tex.format = format
+                            tex.formatCode = format.code
+                        }
+                        tex.stride = 0
+                    }
+                    tex.data = data
+                    ytdDirty = true
+                    clearPaintStamps()
+                    paintBitmap?.recycle(); paintBitmap = null
+                    paintOriginal?.recycle(); paintOriginal = null
+                    paintProxy = false
+                    paintUndo.forEach { it.recycle() }; paintUndo.clear()
+                    renderYtdTextures()
+                    toast(
+                        when {
+                            upscale ->
+                                "Tekstur ${tex.name} diperbesar otomatis " +
+                                    "${oldWidth}×$oldHeight menjadi " +
+                                    "${width}×$height, format tetap. " +
+                                    "Tekan Simpan di editor .ytd, lalu " +
+                                    "buka modelnya lagi untuk preview 3D."
+                            formatChanged ->
+                                "Tekstur ${tex.name} disimpan ukuran asli " +
+                                    "${oldWidth}×$oldHeight sebagai ASTC 6x6. " +
+                                    "Tekan Simpan di editor .ytd, lalu buka " +
+                                    "modelnya lagi untuk preview 3D."
+                            proxy ->
+                                "Tekstur ${tex.name} disimpan ukuran/format " +
+                                    "asli ${oldWidth}×$oldHeight. Tekan Simpan " +
+                                    "di editor .ytd, lalu buka modelnya lagi " +
+                                    "untuk preview 3D."
+                            else ->
+                                "Tekstur ${tex.name} disimpan ukuran/format asli. " +
+                                    "Tekan Simpan di editor .ytd, lalu buka modelnya " +
+                                    "lagi untuk preview 3D."
+                        }
+                    )
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    toast(describeError("Simpan tekstur bebas gagal", e))
+                }
+            }
+        }
     }
 
     private fun extractTexture(index: Int, asPng: Boolean) {
@@ -10340,10 +24592,18 @@ class MainActivity : ComponentActivity() {
         worker.execute {
             try {
                 val bytes = if (asPng) {
-                    require(TexCodec.canDecode(tex.format)) {
+                    require(
+                        TexCodec.canDecode(tex.format) ||
+                            tex.format.isAstc
+                    ) {
                         "Pratinjau tidak tersedia untuk format ini."
                     }
-                    val pixels = TexCodec.decodeMip0(
+                    val pixels = if (tex.format.isAstc) {
+                        AstcGpu.decodeMip0(
+                            tex.format, tex.width, tex.height,
+                            tex.levels, tex.dataSlice()
+                        )
+                    } else TexCodec.decodeMip0(
                         tex.format, tex.width, tex.height, tex.dataSlice()
                     )
                     val bitmap = Bitmap.createBitmap(
@@ -10686,8 +24946,17 @@ class MainActivity : ComponentActivity() {
         ytdDoc = null
         ytdDirty = false
         ytdInPlaceIndex = -1
-        renderEntries()
-        renderActions()
+        val returnTo = ytdReturnToModel
+        ytdReturnToModel = null
+        if (returnTo != null) {
+            // Kembali ke tampilan model 3D (dimuat ulang,
+            // jadi tekstur hasil edit ikut tampil), bukan
+            // daftar model.
+            openModelViewer(returnTo)
+        } else {
+            renderEntries()
+            renderActions()
+        }
     }
 
     private fun saveYtdEditor() {
@@ -10727,8 +24996,17 @@ class MainActivity : ComponentActivity() {
                     "Verifikasi .ytd gagal: jumlah tekstur berubah."
                 }
                 val stagedFile = staged
+                val originalBackup = if (entry != null) {
+                    captureOriginalBackup(entry)
+                } else null
                 runOnUiThread {
                     hideProgress()
+                    recordInstalledMod(
+                        displayPath,
+                        displayPath.substringAfterLast('/'),
+                        entry != null,
+                        originalBackup
+                    )
                     if (stagedPath != null) {
                         val old = stagedAdditions.put(stagedPath, stagedFile)
                         if (old != null && old != stagedFile) old.delete()
@@ -10774,6 +25052,7 @@ class MainActivity : ComponentActivity() {
             return toast("File ini ditandai untuk dihapus di level ini. Batalkan perubahan dulu untuk membukanya.")
         }
         info.text = "Membuka arsip di dalam " + entry.name + "…"
+        showProgress("Memuat " + entry.name + "…")
         // Jika nested ini sudah pernah di-rebuild dan di-stage ke level
         // ini, buka hasil rebuild itu, bukan data lama di arsip induk.
         val stagedNested = stagedReplacements[entry.displayPath]
@@ -10803,6 +25082,7 @@ class MainActivity : ComponentActivity() {
                     Rpf7Archive.parse(pfd, file.length())
                 }
                 runOnUiThread {
+                    hideProgress()
                     val parent = archive ?: return@runOnUiThread
                     // Staged changes per level: simpan milik parent ke
                     // stack, mulai staged kosong untuk nested ini.
@@ -10838,6 +25118,43 @@ class MainActivity : ComponentActivity() {
                     renderEntries()
                     renderActions()
                     refreshStatus()
+                    if (pendingGlobalTarget != null) {
+                        consumePendingGlobal()
+                        return@runOnUiThread
+                    }
+                    if (pendingEditor3dTarget != null) {
+                        if (pendingEditor3dChain.isNotEmpty()) {
+                            val nextPath = pendingEditor3dChain.first()
+                            pendingEditor3dChain =
+                                pendingEditor3dChain.drop(1)
+                            val next = parsed.entries.firstOrNull {
+                                it.displayPath == nextPath
+                            }
+                            if (next != null) {
+                                openNestedArchive(next)
+                                return@runOnUiThread
+                            }
+                            pendingEditor3dTarget = null
+                            pendingEditor3dChain = emptyList()
+                            toast("Arsip model ini tidak ditemukan lagi.")
+                        } else {
+                            val targetPath = pendingEditor3dTarget
+                            val isYtd = pendingEditor3dIsYtd
+                            pendingEditor3dTarget = null
+                            val target = parsed.entries.firstOrNull {
+                                it.displayPath == targetPath
+                            }
+                            if (target != null) {
+                                if (isYtd) {
+                                    openYtdEditor(target, null)
+                                } else {
+                                    openModelViewer(target)
+                                }
+                                return@runOnUiThread
+                            }
+                            toast("Model ini tidak ditemukan lagi.")
+                        }
+                    }
                     val pendingPart = pendingEditor3dPart
                     if (pendingPart != null) {
                         pendingEditor3dPart = null
@@ -10854,8 +25171,13 @@ class MainActivity : ComponentActivity() {
                 }
             } catch (e: Throwable) {
                 pendingEditor3dPart = null
+                pendingEditor3dTarget = null
+                pendingEditor3dChain = emptyList()
+                pendingOutfitApply = null
+                pendingOutfitSource = ""
                 nestedFile?.delete()
                 runOnUiThread {
+                    hideProgress()
                     info.text = describeError("Tidak dapat membuka RPF di dalam", e)
                     toast("Gagal membuka RPF di dalam arsip.")
                 }
@@ -11299,6 +25621,60 @@ class MainActivity : ComponentActivity() {
      */
     private fun maybeAutoSave() {
         if (!autoRebuildEnabled || autoRebuildRunning) return
+        if (looseMode) {
+            if (!anyStagedChangesInChain()) return
+            if (!autoConsentGiven) {
+                darkAlertBuilder()
+                    .setTitle("Simpan otomatis ke file asli?")
+                    .setMessage(
+                        "Dengan AUTO REBUILD aktif, edit dan " +
+                            "replace .ydd/.ytd akan langsung " +
+                            "ditulis menimpa file aslinya. " +
+                            "Sebaiknya buat salinan cadangan " +
+                            "terlebih dahulu.\n\n" +
+                            "Aktifkan dan simpan perubahan " +
+                            "ini sekarang?"
+                    )
+                    .setCancelable(false)
+                    .setNegativeButton("SIMPAN MANUAL SAJA") { _, _ ->
+                        autoRebuildEnabled = false
+                        autoConsentGiven = false
+                        getSharedPreferences(
+                            "rpf_editor", MODE_PRIVATE
+                        ).edit()
+                            .putBoolean("auto_rebuild", false)
+                            .apply()
+                        info.text =
+                            "Auto rebuild dimatikan. " +
+                            "Perubahan tetap disiapkan; " +
+                            "tekan " + saveLabel() +
+                            " untuk menyimpan manual."
+                        toast(
+                            "Auto rebuild nonaktif. " +
+                            "Perubahan tetap disiapkan.")
+                        renderActions()
+                        refreshStatus()
+                        pendingImportResult?.let { result ->
+                            pendingImportResult = null
+                            showImportResultDialog(
+                                result,
+                                "Perubahan disiapkan. Tekan " +
+                                    saveLabel() +
+                                    " untuk menyimpan ke " +
+                                    "file asli."
+                            )
+                        }
+                    }
+                    .setPositiveButton("AKTIFKAN & SIMPAN") { _, _ ->
+                        autoConsentGiven = true
+                        saveLooseChanges()
+                    }
+                    .create().showDark()
+                return
+            }
+            saveLooseChanges()
+            return
+        }
         if (archive == null || selectedUri == null) return
         if (!anyStagedChangesInChain()) return
         val allArchives = archiveStack.map { it.archive } + listOfNotNull(archive)

@@ -26,6 +26,7 @@ import java.util.zip.DeflaterOutputStream
  * a whole archive or whole entry in memory.
  */
 object Rpf7Writer {
+    val ownerMark: String = "RPF Editor Pro - Yudha Pratama"
     private const val DIR_IDENT = 0x7FFFFF00L
     private const val BLOCK = 512L
     private const val MAX_BLOCK_OFFSET = 0x7FFFFFL
@@ -83,8 +84,14 @@ object Rpf7Writer {
         newFolders: Set<String> = emptySet(),
         renames: Map<String, String> = emptyMap()
     ): Result {
-        require(sourceArchive.encryptionTag == 0L || sourceArchive.encryptionTag == 0x4E45504FL) {
-            "Writer hanya mendukung TOC NONE/OPEN."
+        require(
+            sourceArchive.encryptionTag == 0L ||
+                sourceArchive.encryptionTag == 0x4E45504FL ||
+                sourceArchive.encryptionTag == 0x0FFFFFF9L ||
+                sourceArchive.encryptionTag == 0x0FFFFFF7L ||
+                sourceArchive.encryptionTag == 0x0FEFFFFFL
+        ) {
+            "Writer hanya mendukung TOC NONE/OPEN/AES."
         }
 
         val originalFiles = sourceArchive.entries.filter { it.kind == RpfEntryKind.BINARY || it.kind == RpfEntryKind.RESOURCE }
@@ -344,8 +351,50 @@ object Rpf7Writer {
         Os.ftruncate(outFd, dataStart)
 
         var cursor = dataStart
-        for (node in flat) {
-            if (node.directory) continue
+        // Perbaikan rebuild arsip besar (mis. update.rpf 1,83 GB yang
+        // ditolak melewati batas 4 GiB): arsip port dapat berisi entry
+        // alias yang berbagi rentang data sumber yang sama (mis. pohon
+        // x64 dan android menunjuk data yang sama). Menulis tiap alias
+        // sebagai salinan sendiri menggandakan ukuran hasil rebuild
+        // walau arsip aslinya jauh di bawah 4 GiB. Jadi data ditulis
+        // mengikuti urutan offset asli (alignment asli terpelihara
+        // tanpa padding buangan), entry tak berubah yang rentangnya
+        // sudah tertulis memakai ulang offset hasil yang sama seperti
+        // di arsip asal, dan file pengganti/tambahan ditulis terakhir.
+        // Urutan TOC tetap urutan flat alfabetis di bawah.
+        fun sourceStoredLength(node: Node): Long {
+            val o = node.original ?: return 0L
+            return if (o.kind == RpfEntryKind.RESOURCE) o.storedSize
+                else if (o.storedSize == 0L) o.uncompressedSize else o.storedSize
+        }
+        val writeOrder = flat.filter { !it.directory }.sortedWith(
+            compareBy<Node>(
+                { if (it.replacement == null && it.original != null) 0 else 1 },
+                { it.original?.dataOffset ?: Long.MAX_VALUE },
+                { -sourceStoredLength(it) }
+            )
+        )
+        // Rentang sumber terlebar yang sudah tertulis: [mulai, akhir, offset hasil]
+        var widestWritten: LongArray? = null
+        for (node in writeOrder) {
+            val unchanged = node.replacement == null && node.original != null
+            if (unchanged) {
+                val o = node.original!!
+                val len = sourceStoredLength(node)
+                val w = widestWritten
+                if (len > 0L && w != null && o.dataOffset >= w[0] &&
+                    o.dataOffset + len <= w[1]
+                ) {
+                    node.outputOffset = w[2] + (o.dataOffset - w[0])
+                    node.storedSize = o.storedSize
+                    node.rawSize = o.uncompressedSize
+                    node.systemFlags = o.systemFlags
+                    node.graphicsFlags = o.graphicsFlags
+                    node.resource = o.kind == RpfEntryKind.RESOURCE
+                    node.encryptionType = o.encryptionType
+                    continue
+                }
+            }
             // v0.6.7: pertahankan alignment offset asli entry (cap 64KB).
             // File streaming seperti video Bink (.bik) di update.rpf bisa
             // berada di kelipatan 2048/4096+; menurunkannya ke 512 saat
@@ -415,6 +464,14 @@ object Rpf7Writer {
       copyRangeAt(source, old.dataOffset, storedLength, outFd, cursor)
   }
   val storedLength = if (node.resource || node.storedSize != 0L) node.storedSize else node.rawSize
+            if (unchanged) {
+                val o = node.original!!
+                val end = o.dataOffset + storedLength
+                val w = widestWritten
+                if (storedLength > 0L && (w == null || end > w[1])) {
+                    widestWritten = longArrayOf(o.dataOffset, end, node.outputOffset)
+                }
+            }
             cursor = align512(cursor + storedLength)
             require(cursor / BLOCK <= MAX_BLOCK_OFFSET) {
                 "Rebuild melewati batas offset RPF7 sekitar 4 GiB. Pecah arsip menjadi beberapa pack."
@@ -457,7 +514,14 @@ object Rpf7Writer {
         putU32(header, 0x52504637L)
         putU32(header, flat.size.toLong())
         putU32(header, nameBytes.size.toLong())
-        putU32(header, sourceArchive.encryptionTag)
+        // Arsip asal TOC AES (terbuka dengan kunci impor) atau
+        // bertanda NG tetapi TOC polos ditulis kembali sebagai
+        // OPEN dengan TOC polos, seperti mod OPEN pada umumnya.
+        putU32(
+            header,
+            if (sourceArchive.encryptionTag == 0L) 0L
+            else 0x4E45504FL
+        )
 
         writeAt(outFd, 0L, header.array())
         writeAt(outFd, 16L, toc.array())
@@ -571,8 +635,50 @@ object Rpf7Writer {
         val outFd = destination.fileDescriptor
         Os.ftruncate(outFd, dataStart)
         var cursor = dataStart
-        for (node in flat) {
-            if (node.directory) continue
+        // Perbaikan rebuild arsip besar (mis. update.rpf 1,83 GB yang
+        // ditolak melewati batas 4 GiB): arsip port dapat berisi entry
+        // alias yang berbagi rentang data sumber yang sama (mis. pohon
+        // x64 dan android menunjuk data yang sama). Menulis tiap alias
+        // sebagai salinan sendiri menggandakan ukuran hasil rebuild
+        // walau arsip aslinya jauh di bawah 4 GiB. Jadi data ditulis
+        // mengikuti urutan offset asli (alignment asli terpelihara
+        // tanpa padding buangan), entry tak berubah yang rentangnya
+        // sudah tertulis memakai ulang offset hasil yang sama seperti
+        // di arsip asal, dan file pengganti/tambahan ditulis terakhir.
+        // Urutan TOC tetap urutan flat alfabetis di bawah.
+        fun sourceStoredLength(node: Node): Long {
+            val o = node.original ?: return 0L
+            return if (o.kind == RpfEntryKind.RESOURCE) o.storedSize
+                else if (o.storedSize == 0L) o.uncompressedSize else o.storedSize
+        }
+        val writeOrder = flat.filter { !it.directory }.sortedWith(
+            compareBy<Node>(
+                { if (it.replacement == null && it.original != null) 0 else 1 },
+                { it.original?.dataOffset ?: Long.MAX_VALUE },
+                { -sourceStoredLength(it) }
+            )
+        )
+        // Rentang sumber terlebar yang sudah tertulis: [mulai, akhir, offset hasil]
+        var widestWritten: LongArray? = null
+        for (node in writeOrder) {
+            val unchanged = node.replacement == null && node.original != null
+            if (unchanged) {
+                val o = node.original!!
+                val len = sourceStoredLength(node)
+                val w = widestWritten
+                if (len > 0L && w != null && o.dataOffset >= w[0] &&
+                    o.dataOffset + len <= w[1]
+                ) {
+                    node.outputOffset = w[2] + (o.dataOffset - w[0])
+                    node.storedSize = o.storedSize
+                    node.rawSize = o.uncompressedSize
+                    node.systemFlags = o.systemFlags
+                    node.graphicsFlags = o.graphicsFlags
+                    node.resource = o.kind == RpfEntryKind.RESOURCE
+                    node.encryptionType = o.encryptionType
+                    continue
+                }
+            }
             val file = node.replacement
                 ?: throw IllegalArgumentException("Entry tanpa sumber: ${node.path}")
             cursor = align512(cursor)
