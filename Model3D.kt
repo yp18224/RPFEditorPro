@@ -16,6 +16,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tan
 
 // ===== Penampil 3D .yft (v0.7.92 uji) =====
 // Contoh terbukti jalan: dlc.rpf Grotti VI kiriman Yudha
@@ -80,7 +81,13 @@ internal class ModelGeometry(
     // lowr 2, komponen lain 1.
     val pedComponent: String? = null,
     val pedVariant: Int = 0,
-    val pedVariantCount: Int = 1
+    val pedVariantCount: Int = 1,
+    // v1.0.24: kunci bagian dari nama bahan shader
+    // (head/hair/uppr/clothes/dst), supaya dialog ketuk
+    // bagian memberi label yang benar walau nama part
+    // texture-nya tidak sejalan (Kafka: wajah memakai
+    // hand_diff, pakaian memakai head_diff).
+    val partKey: String? = null
 ) {
     fun withPed(
         component: String, variant: Int, count: Int,
@@ -94,7 +101,7 @@ internal class ModelGeometry(
             transparent, paint, paintChannel, paintColorRgb,
             cutout, emissive, alphaBlend, doubleSided,
             baseColorRgb, specular, brightness,
-            component, variant, count
+            component, variant, count, partKey
         )
 }
 
@@ -948,6 +955,121 @@ internal object YftModel {
             if (empty.isNotEmpty()) ordered.add(empty.first())
             ordered
         }
+        // v1.0.23: tekstur tertanam yang isinya persis
+        // sama dengan diffuse .ytd (Kafka: mantel
+        // tertanam = uppr_diff, pakaian tertanam =
+        // head_diff) memakai nama .ytd-nya, supaya ketuk
+        // bagian model menampilkan nama part texture
+        // yang bisa diedit langsung di .ytd pasangan.
+        val embeddedAlias = mutableMapOf<String, String>()
+        run {
+            val order = listOf(
+                "head", "berd", "hair", "uppr", "lowr",
+                "hand", "feet", "teef", "accs", "task",
+                "decl", "jbib"
+            )
+            val diffuseKeys = textures.keys.filter {
+                it.contains("_diff_") && !isNonDiffuse(it)
+            }.sortedWith(compareBy(
+                { order.indexOf(it.substringBefore("_diff_"))
+                    .let { i -> if (i < 0) 99 else i } },
+                { it }
+            ))
+            for (emb in embedded) {
+                val ek = emb.name.lowercase()
+                val et = textures[ek] ?: continue
+                if (ek.contains("_diff_")) continue
+                if (et.width < 64 || et.height < 64) continue
+                // v1.0.24: bandingkan tanpa peduli ukuran
+                // decode. Contoh Kafka v1.0.23: tekstur
+                // tertanam mantel/pakaian di-decode 2048,
+                // diffuse .ytd pasangannya 1024, jadi
+                // perbandingan ukuran sama selalu gagal,
+                // nama bahan Mandarin tampil di dialog
+                // ketuk bagian, Daftar tekstur menyaring
+                // nama itu jadi 0 hasil, dan head_diff
+                // dianggap belum dipakai lalu dipasang ke
+                // wajah sehingga muka berantakan.
+                // v1.0.25: laporan Yudha muka Kafka masih
+                // sama di v1.0.24. Mantel tertanam dan
+                // uppr_diff sama-sama 2048 jadi cocok,
+                // tetapi pakaian tertanam 2048 sedangkan
+                // head_diff pasangannya 1024: sampel satu
+                // titik di tepi garis atlas yang tajam
+                // selalu meleset, alias gagal, head_diff
+                // dianggap bebas lalu dipasang ke wajah.
+                // Sekarang tiap sel dirata-rata dari 3x3
+                // sub-sampel di dalam selnya (seperti
+                // memperkecil gambar dengan rata-rata),
+                // dan kecocokan terbaik yang jelas lebih
+                // dekat daripada pilihan kedua diterima
+                // walau rata-ratanya belum sangat kecil.
+                var bestKey: String? = null
+                var bestScore = Double.MAX_VALUE
+                var secondScore = Double.MAX_VALUE
+                fun cellAvg(
+                    t: ModelTexture, cx: Int, cy: Int,
+                    steps: Int
+                ): IntArray {
+                    val sums = IntArray(3)
+                    var n = 0
+                    for (oy in 0..2) for (ox in 0..2) {
+                        val x = ((cx * 3 + ox) * t.width /
+                            (steps * 3))
+                            .coerceIn(0, t.width - 1)
+                        val y = ((cy * 3 + oy) * t.height /
+                            (steps * 3))
+                            .coerceIn(0, t.height - 1)
+                        val px = t.argb[y * t.width + x]
+                        sums[0] += (px ushr 16) and 0xFF
+                        sums[1] += (px ushr 8) and 0xFF
+                        sums[2] += px and 0xFF
+                        n++
+                    }
+                    return intArrayOf(
+                        sums[0] / n, sums[1] / n,
+                        sums[2] / n
+                    )
+                }
+                for (dk in diffuseKeys) {
+                    val dt = textures[dk] ?: continue
+                    if (dt.width < 64 || dt.height < 64) {
+                        continue
+                    }
+                    val steps = 40
+                    var diffSum = 0L
+                    var checked = 0
+                    for (sy in 0 until steps) {
+                        for (sx in 0 until steps) {
+                            val a = cellAvg(et, sx, sy, steps)
+                            val b = cellAvg(dt, sx, sy, steps)
+                            for (c in 0..2) {
+                                val d = a[c] - b[c]
+                                diffSum += if (d < 0) -d else d
+                            }
+                            checked++
+                        }
+                    }
+                    if (checked == 0) continue
+                    val mean = diffSum.toDouble() / checked
+                    if (mean < bestScore) {
+                        secondScore = bestScore
+                        bestScore = mean
+                        bestKey = dk
+                    } else if (mean < secondScore) {
+                        secondScore = mean
+                    }
+                }
+                val clearBest = bestKey != null &&
+                    (bestScore < 10.0 ||
+                        (bestScore < 32.0 &&
+                            bestScore < secondScore * 0.5))
+                if (!clearBest) bestKey = null
+                if (bestKey != null) {
+                    embeddedAlias[ek] = bestKey
+                }
+            }
+        }
         // Pilihan tekstur diffuse tiap shader.
         // - Cat bodi: sign yang dirujuk bila berisi, lalu
         //   diffuse yang dirujuk (KR150 "kr150"), lalu
@@ -1007,13 +1129,17 @@ internal object YftModel {
             if (first != null && !isNonDiffuse(first) &&
                 first.lowercase() in textures &&
                 !texBlackEmpty(first)
-            ) return first
+            ) return embeddedAlias[first.lowercase()] ?: first
             val shaderDiffuse = texNames.firstOrNull {
                 !isNonDiffuse(it) &&
                     it.lowercase() in textures &&
                     !texBlackEmpty(it)
             }
-            if (shaderDiffuse != null) return shaderDiffuse
+            if (shaderDiffuse != null) {
+                return embeddedAlias[
+                    shaderDiffuse.lowercase()
+                ] ?: shaderDiffuse
+            }
             val compNum = texNames.firstNotNullOfOrNull { n ->
                 Regex("^([a-z_]+)_diff_(\\d{3})_")
                     .find(n.lowercase())
@@ -1027,19 +1153,169 @@ internal object YftModel {
                         !texBlackEmpty(it)
                 }.sorted().firstOrNull()?.let { return it }
             }
-            if (isYdd) {
-                textures.keys.filter {
-                    it.contains("_diff_") && !isNonDiffuse(it) &&
-                        !texBlackEmpty(it)
-                }.sorted().firstOrNull()?.let { return it }
-            }
-            return first?.takeIf { !isNonDiffuse(it) }
+            // v1.0.23: contoh Kafka kiriman Yudha, shader
+            // wajah/rambut merujuk nama bahan (mis. bahasa
+            // Mandarin "wajah"/"rambut") yang tekstur
+            // tertanamnya hanya placeholder 16x16, sedangkan
+            // tekstur aslinya di .ytd bernama
+            // head_diff_000_a_whi/hair_diff_000_a_uni.
+            // Fallback lama memilih diffuse pertama urutan
+            // abjad untuk SEMUA bagian, jadi wajah dan
+            // rambut kena feet_diff dan tampil merah muda.
+            // Sekarang fallback ditentukan per drawable di
+            // bawah, bukan di sini.
+            return null
         }
         val selectedTex = mutableMapOf<Pair<Int, Int>, String?>()
         for (di in selectedDrawables) {
             for ((si, sh) in shadersPerDrawable[di].withIndex()) {
                 selectedTex[di to si] =
                     selectTexture(sh.hash, sh.texNames)
+            }
+        }
+        if (isYdd) {
+            // Drawable yang shader-nya tidak menemukan
+            // tekstur (nama bahan khusus/placeholder)
+            // diberi diffuse komponen yang belum dipakai
+            // bagian lain, urutan komponen ped yang wajar:
+            // kepala, rambut, atasan, celana, tangan,
+            // sepatu, gigi, dst. Kata kunci nama bahan
+            // (termasuk Mandarin yang dipakai mod Kafka:
+            // wajah/rambut/mantel/pakaian) didahulukan.
+            val compOrder = listOf(
+                "head", "berd", "hair", "uppr", "lowr",
+                "hand", "feet", "teef", "accs", "task",
+                "decl", "jbib", "p_head", "p_eyes",
+                "p_ears", "p_lwrist", "p_rwrist"
+            )
+            fun compOf(key: String): String =
+                key.substringBefore("_diff_")
+            val candidates = textures.keys.filter {
+                it.contains("_diff_") && !isNonDiffuse(it) &&
+                    !texBlackEmpty(it)
+            }.sortedWith(compareBy(
+                { compOrder.indexOf(compOf(it))
+                    .let { i -> if (i < 0) 99 else i } },
+                { it }
+            ))
+            val used = selectedTex.values
+                .mapNotNull { it?.lowercase() }.toMutableSet()
+            val keywordComp = listOf(
+                listOf("脸", "face", "head", "kepala",
+                    "wajah", "眼", "eye") to "head",
+                listOf("头发", "hair", "rambut") to "hair",
+                listOf("胡", "beard", "jenggot") to "berd",
+                listOf("外套", "coat", "jacket", "jaket",
+                    "衣服", "clothes", "shirt", "baju",
+                    "uppr") to "uppr",
+                listOf("裤", "pants", "celana", "lowr")
+                    to "lowr",
+                listOf("手", "hand", "tangan") to "hand",
+                listOf("鞋", "shoes", "sepatu", "feet")
+                    to "feet",
+                listOf("牙", "teeth", "gigi", "teef")
+                    to "teef"
+            )
+            // v1.0.24: dua tahap. Tahap pertama hanya
+            // bagian yang diffuse komponennya sendiri
+            // masih bebas (rambut -> hair_diff), supaya
+            // tidak direbut bagian lain. Tahap kedua
+            // bagian yang diffuse-nya sudah dipakai
+            // bagian lain (Kafka: head_diff dipakai
+            // pakaian, jadi wajah memakai atlas kulit
+            // hand_diff yang berisi wajah/telinga),
+            // mengikuti kedekatan komponen, bukan urutan
+            // abjad/komponen yang memasang hair_diff ke
+            // wajah dan membuat muka berantakan.
+            val affinity = mapOf(
+                "head" to listOf(
+                    "head", "hand", "berd", "teef"),
+                "berd" to listOf("berd", "head", "hand"),
+                "hair" to listOf("hair", "lowr"),
+                "uppr" to listOf(
+                    "uppr", "jbib", "head", "lowr"),
+                "jbib" to listOf(
+                    "jbib", "uppr", "head", "lowr"),
+                "lowr" to listOf(
+                    "lowr", "feet", "uppr", "hand"),
+                "hand" to listOf("hand", "head"),
+                "feet" to listOf("feet", "lowr", "uppr"),
+                "teef" to listOf("teef", "head", "hand"),
+                "accs" to listOf(
+                    "accs", "task", "decl", "uppr"),
+                "task" to listOf(
+                    "task", "accs", "decl", "uppr"),
+                "decl" to listOf(
+                    "decl", "accs", "task", "uppr")
+            )
+            data class Pending(
+                val di: Int, val si: Int,
+                val wanted: String?,
+                val firstName: String?
+            )
+            val pending = mutableListOf<Pending>()
+            for (di in selectedDrawables) {
+                val shaders = shadersPerDrawable[di]
+                for ((si, sh) in shaders.withIndex()) {
+                    if (selectedTex[di to si] != null) continue
+                    val material = sh.texNames
+                        .joinToString(" ").lowercase()
+                    val wanted = keywordComp.firstOrNull {
+                        (words, _) -> words.any {
+                            material.contains(it)
+                        }
+                    }?.second
+                    pending.add(Pending(
+                        di, si, wanted,
+                        sh.texNames.firstOrNull {
+                            !isNonDiffuse(it)
+                        }
+                    ))
+                }
+            }
+            fun assign(p: Pending, pick: String?) {
+                if (pick != null) {
+                    selectedTex[p.di to p.si] = pick
+                    used.add(pick)
+                } else {
+                    // Tidak ada diffuse sama sekali:
+                    // pertahankan nama rujukan shader
+                    // supaya tercatat sebagai hilang.
+                    selectedTex[p.di to p.si] = p.firstName
+                }
+            }
+            val remaining = mutableListOf<Pending>()
+            for (p in pending) {
+                val exact = candidates.firstOrNull {
+                    it !in used && compOf(it) == p.wanted
+                }
+                if (exact != null) assign(p, exact)
+                else remaining.add(p)
+            }
+            for (p in remaining) {
+                val order = affinity[p.wanted].orEmpty()
+                val pick = order.firstNotNullOfOrNull { comp ->
+                    candidates.firstOrNull {
+                        it !in used && compOf(it) == comp
+                    }
+                } ?: candidates.firstOrNull {
+                    it !in used
+                } ?: candidates.firstOrNull {
+                    compOf(it) == p.wanted
+                } ?: candidates.firstOrNull()
+                assign(p, pick)
+            }
+        } else {
+            for (di in selectedDrawables) {
+                for ((si, sh) in
+                    shadersPerDrawable[di].withIndex()) {
+                    if (selectedTex[di to si] == null) {
+                        selectedTex[di to si] =
+                            sh.texNames.firstOrNull {
+                                !isNonDiffuse(it)
+                            }
+                    }
+                }
             }
         }
 
@@ -1218,7 +1494,22 @@ internal object YftModel {
                             (shader?.paintChannel ?: 0) else 0,
                         cutout = isAlphaShader(hash) || run {
                             val tn = (texName ?: "").lowercase()
-                            tn.contains("grille") ||
+                            // v1.0.23: alpha diffuse rambut
+                            // adalah cakupan helai (Kafka
+                            // hair_diff DXT1), tanpa cutout
+                            // rambut tampil blok pekat.
+                            // Hanya rambut: alpha diffuse
+                            // pakaian adalah peta spec, bukan
+                            // lubang.
+                            tn.startsWith("hair_diff") ||
+                                (shader?.texNames ?: emptyList())
+                                    .any {
+                                        val l = it.lowercase()
+                                        "头发" in l ||
+                                            "hair" in l ||
+                                            "rambut" in l
+                                    } ||
+                                tn.contains("grille") ||
                                 tn.contains("grill") ||
                                 tn.contains("mesh") ||
                                 tn.contains("badge") ||
@@ -1252,7 +1543,32 @@ internal object YftModel {
                         pedVariant =
                             pedDrawables[di]?.variant ?: 0,
                         pedVariantCount =
-                            pedDrawables[di]?.variantCount ?: 1
+                            pedDrawables[di]?.variantCount ?: 1,
+                        partKey = run {
+                            val material = (shader?.texNames
+                                ?: emptyList())
+                                .joinToString(" ")
+                                .lowercase()
+                            when {
+                                "衣服" in material ||
+                                    "clothes" in material ->
+                                    "clothes"
+                                "脸" in material ||
+                                    "face" in material ||
+                                    "wajah" in material ->
+                                    "head"
+                                "头发" in material ||
+                                    "hair" in material ||
+                                    "rambut" in material ->
+                                    "hair"
+                                "外套" in material ||
+                                    "coat" in material ||
+                                    "jacket" in material ->
+                                    "uppr"
+                                else ->
+                                    pedDrawables[di]?.component
+                            }
+                        }
                     )
                 )
                 totalVerts += vertexCount
@@ -2348,6 +2664,16 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
     private var lastX = 0f
     private var lastY = 0f
     private var lastDist = 0f
+    private var downX = 0f
+    private var downY = 0f
+    private var downTime = 0L
+    private var touchMoved = false
+
+    /** v1.0.23 permintaan Yudha: ketuk bagian model 3D
+     *  memunculkan nama part texture-nya (hair_diff,
+     *  head_diff, dst) supaya bisa diedit langsung tanpa
+     *  mencari manual. Argumen: nama tekstur, komponen. */
+    var onPartTapped: ((String?, String?, String?) -> Unit)? = null
 
     /** Putar otomatis (v1.0.0-176): model berputar sendiri
      *  sampai disentuh, dimatikan, atau keluar penampil.
@@ -2423,6 +2749,7 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
         renderer.pedModelIndex = 0
         renderer.pedComponentIndex = m.pedInitial
         renderer.pedTextureIndex = 0
+        renderer.pedTextureIndexByComponent = emptyMap()
         renderer.resetCamera()
         queueEvent { renderer.upload() }
         requestRender()
@@ -2470,12 +2797,31 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
     fun setPedOutfit(modelIndex: Int, textureIndex: Int) {
         renderer.pedModelIndex = modelIndex
         renderer.pedTextureIndex = textureIndex
+        // Pilihan warna global menggantikan pilihan per
+        // bagian dari Edit .ymt.
+        renderer.pedTextureIndexByComponent = emptyMap()
+        requestRender()
+    }
+
+    // v1.0.20 Edit .ymt: warna/tekstur tiap bagian sendiri
+    // (baju warna a, celana warna b, dan seterusnya).
+    fun setPedComponentTexture(component: String, texture: Int) {
+        renderer.pedTextureIndexByComponent =
+            renderer.pedTextureIndexByComponent +
+                (component to texture)
         requestRender()
     }
 
     // v0.9.20: varian satu komponen saja (baju/celana/
     // sepatu/rambut/helm/jam/kalung/aksesori), komponen
     // lain tidak ikut berganti.
+    fun setPedComponentHidden(component: String, hidden: Boolean) {
+        renderer.hiddenPedComponents =
+            if (hidden) renderer.hiddenPedComponents + component
+            else renderer.hiddenPedComponents - component
+        requestRender()
+    }
+
     fun setPedComponent(component: String, variant: Int) {
         renderer.pedComponentIndex =
             renderer.pedComponentIndex + (component to variant)
@@ -2487,8 +2833,12 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
             MotionEvent.ACTION_DOWN -> {
                 stopAutoRotateFromTouch()
                 lastX = event.x; lastY = event.y
+                downX = event.x; downY = event.y
+                downTime = event.eventTime
+                touchMoved = false
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
+                touchMoved = true
                 if (event.pointerCount >= 2) {
                     val dx = event.getX(0) - event.getX(1)
                     val dy = event.getY(0) - event.getY(1)
@@ -2506,6 +2856,11 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                     }
                     lastDist = dist
                 } else {
+                    val movedX = event.x - downX
+                    val movedY = event.y - downY
+                    if (movedX * movedX + movedY * movedY >
+                        24f * 24f
+                    ) touchMoved = true
                     renderer.yaw += (event.x - lastX) * 0.35f
                     renderer.pitch += (event.y - lastY) * 0.25f
                     renderer.pitch = renderer.pitch.coerceIn(-80f, 80f)
@@ -2513,8 +2868,166 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                 }
                 requestRender()
             }
+            MotionEvent.ACTION_UP -> {
+                // Ketukan singkat tanpa geser = pilih bagian.
+                if (!touchMoved &&
+                    event.eventTime - downTime < 400L &&
+                    onPartTapped != null
+                ) {
+                    pickPart(event.x, event.y)?.let { geom ->
+                        onPartTapped?.invoke(
+                            effectiveTextureName(geom),
+                            geom.pedComponent,
+                            geom.partKey
+                        )
+                    }
+                }
+            }
         }
         return true
+    }
+
+    /** Nama tekstur yang sedang tampil pada geometri ini,
+     *  mengikuti pilihan warna/livery penampil. */
+    private fun effectiveTextureName(
+        geom: ModelGeometry
+    ): String? {
+        val m = model ?: return geom.textureName
+        val base = geom.textureName ?: return null
+        if (geom.paint && renderer.liveryOverride != null) {
+            val l = base.lowercase()
+            if (l.contains("_sign") || l.contains("livery") ||
+                geom.shaderHash == 0xE029BF8E.toInt() ||
+                geom.shaderHash == 0xC0CB80D2.toInt()
+            ) return renderer.liveryOverride
+        }
+        val compIndex = geom.pedComponent?.let {
+            renderer.pedTextureIndexByComponent[it]
+        }
+        val index = compIndex ?: renderer.pedTextureIndex
+        if (geom.pedComponent != null && index > 0) {
+            val prefix = Regex(
+                "^([a-z]+(?:_[a-z]+)?_diff_\\d{3}_)[a-z](?:_|$)"
+            ).find(base.lowercase())?.groupValues?.get(1)
+            if (prefix != null) {
+                val variants = m.textures.keys.filter {
+                    it.startsWith(prefix)
+                }.sorted()
+                if (variants.isNotEmpty()) {
+                    return variants[
+                        min(index, variants.size - 1)
+                    ]
+                }
+            }
+        }
+        return base
+    }
+
+    /** Ray-picking CPU: segitiga terdekat dari titik
+     *  ketukan, memakai kamera yang sama dengan renderer. */
+    private fun pickPart(x: Float, y: Float): ModelGeometry? {
+        val m = model ?: return null
+        if (width <= 0 || height <= 0) return null
+        val aspect = width.toFloat() / height
+        val dist = m.radius * 3.2f * renderer.zoom /
+            min(1f, max(0.55f, aspect))
+        val yawR = Math.toRadians(renderer.yaw.toDouble())
+        val pitchR = Math.toRadians(renderer.pitch.toDouble())
+        val eye = floatArrayOf(
+            m.center[0] +
+                (dist * cos(pitchR) * sin(yawR)).toFloat(),
+            m.center[1] + (dist * sin(pitchR)).toFloat(),
+            m.center[2] +
+                (dist * cos(pitchR) * cos(yawR)).toFloat()
+        )
+        fun norm(v: FloatArray): FloatArray {
+            val len = sqrt(
+                v[0] * v[0] + v[1] * v[1] + v[2] * v[2]
+            ).takeIf { it > 0f } ?: 1f
+            return floatArrayOf(v[0] / len, v[1] / len, v[2] / len)
+        }
+        fun cross(a: FloatArray, b: FloatArray) = floatArrayOf(
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0]
+        )
+        val forward = norm(floatArrayOf(
+            m.center[0] - eye[0],
+            m.center[1] - eye[1],
+            m.center[2] - eye[2]
+        ))
+        val right = norm(cross(forward, floatArrayOf(0f, 1f, 0f)))
+        val up = cross(right, forward)
+        val tanHalf = tan(Math.toRadians(22.5)).toFloat()
+        val ndcX = 2f * x / width - 1f
+        val ndcY = 1f - 2f * y / height
+        val dir = norm(floatArrayOf(
+            forward[0] + right[0] * ndcX * tanHalf * aspect +
+                up[0] * ndcY * tanHalf,
+            forward[1] + right[1] * ndcX * tanHalf * aspect +
+                up[1] * ndcY * tanHalf,
+            forward[2] + right[2] * ndcX * tanHalf * aspect +
+                up[2] * ndcY * tanHalf
+        ))
+        var best: ModelGeometry? = null
+        var bestT = Float.MAX_VALUE
+        for (geom in m.geometries) {
+            if (geom.transparent) continue
+            if (geom.pedComponent != null &&
+                geom.pedComponent in
+                    renderer.hiddenPedComponents
+            ) continue
+            if (geom.pedComponent != null &&
+                geom.pedVariant != min(
+                    renderer.pedComponentIndex[
+                        geom.pedComponent
+                    ] ?: renderer.pedModelIndex,
+                    geom.pedVariantCount - 1
+                )
+            ) continue
+            val v = geom.vertices
+            val idx = geom.indices
+            var i = 0
+            while (i + 2 < idx.size) {
+                val a = (idx[i].toInt() and 0xFFFF) * 8
+                val b = (idx[i + 1].toInt() and 0xFFFF) * 8
+                val c = (idx[i + 2].toInt() and 0xFFFF) * 8
+                i += 3
+                if (a + 2 >= v.size || b + 2 >= v.size ||
+                    c + 2 >= v.size
+                ) continue
+                // Möller–Trumbore, dua sisi.
+                val e1x = v[b] - v[a]
+                val e1y = v[b + 1] - v[a + 1]
+                val e1z = v[b + 2] - v[a + 2]
+                val e2x = v[c] - v[a]
+                val e2y = v[c + 1] - v[a + 1]
+                val e2z = v[c + 2] - v[a + 2]
+                val px = dir[1] * e2z - dir[2] * e2y
+                val py = dir[2] * e2x - dir[0] * e2z
+                val pz = dir[0] * e2y - dir[1] * e2x
+                val det = e1x * px + e1y * py + e1z * pz
+                if (det > -1e-9f && det < 1e-9f) continue
+                val invDet = 1f / det
+                val tx = eye[0] - v[a]
+                val ty = eye[1] - v[a + 1]
+                val tz = eye[2] - v[a + 2]
+                val u = (tx * px + ty * py + tz * pz) * invDet
+                if (u < 0f || u > 1f) continue
+                val qx = ty * e1z - tz * e1y
+                val qy = tz * e1x - tx * e1z
+                val qz = tx * e1y - ty * e1x
+                val w = (dir[0] * qx + dir[1] * qy +
+                    dir[2] * qz) * invDet
+                if (w < 0f || u + w > 1f) continue
+                val t = (e2x * qx + e2y * qy + e2z * qz) * invDet
+                if (t > 0.001f && t < bestT) {
+                    bestT = t
+                    best = geom
+                }
+            }
+        }
+        return best
     }
 
     private class ModelRenderer : Renderer {
@@ -2526,6 +3039,10 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
         @Volatile var pedComponentIndex: Map<String, Int> =
             emptyMap()
         @Volatile var pedTextureIndex: Int = 0
+        @Volatile var pedTextureIndexByComponent:
+            Map<String, Int> = emptyMap()
+        @Volatile var hiddenPedComponents: Set<String> =
+            emptySet()
         // Varian warna diffuse ped per awalan
         // komponen_diff_NNN_, terurut hurufnya.
         private var pedTexVariants: Map<String, List<String>> =
@@ -2904,6 +3421,9 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                 // variannya lebih sedikit berhenti di
                 // varian terakhirnya.
                 if (geom.pedComponent != null &&
+                    geom.pedComponent in hiddenPedComponents
+                ) continue
+                if (geom.pedComponent != null &&
                     geom.pedVariant != min(
                         pedComponentIndex[geom.pedComponent]
                             ?: pedModelIndex,
@@ -2930,8 +3450,11 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                 // Warna baju ped: huruf varian diffuse
                 // diganti sesuai tombol Warna, berhenti di
                 // huruf terakhir komponen itu.
+                val compTexIndex = geom.pedComponent?.let {
+                    pedTextureIndexByComponent[it]
+                }
                 val pedTexName = if (geom.pedComponent != null &&
-                    pedTextureIndex > 0
+                    (compTexIndex != null || pedTextureIndex > 0)
                 ) {
                     val base = (geom.textureName ?: "").lowercase()
                     val prefix = Regex(
@@ -2942,7 +3465,10 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                     } ?: pedTexVariants[base]
                     if (variants.isNullOrEmpty()) geom.textureName
                     else variants[
-                        min(pedTextureIndex, variants.size - 1)
+                        min(
+                            compTexIndex ?: pedTextureIndex,
+                            variants.size - 1
+                        )
                     ]
                 } else geom.textureName
                 // v0.9.3: tombol Livery juga berlaku pada
