@@ -23,7 +23,7 @@ jobs:
           test -f RPFEditorPro/app/build.gradle.kts
           test -f RPFEditorPro/settings.gradle.kts
 
-      - name: Apply latest v1.0.29 source
+      - name: Apply latest v1.0.29 source (main)
         run: |
           # MainActivity.kt dan modul-modul di root adalah sumber terbaru.
           # Ini memastikan cloud build memakai source yang sama dengan
