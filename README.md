@@ -5,40 +5,24 @@ Credit by : Yudha Pratama
 Aplikasi Android untuk mengedit file RPF GTA V (RPF7 Legacy NONE/OPEN)
 langsung dari HP, tanpa PC.
 
-**Unduh APK v0.9.9:**
-https://github.com/yp18224/RPFEditorPro/releases/download/v0.9.9/RPFEditorPro-v0.9.9.apk
+**Unduh APK v1.0.19:**
+https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.19/RPFEditorPro-v1.0.19.apk
 
 ▶️ **YouTube: [RPF Editor Pro](https://www.youtube.com/@RPFEditorPro)**
 — tutorial pemasangan mod GTA V Android:
 
-
-- [Editor 3D Kendaraan & Ped Langsung dari dlc.rpf!](https://youtu.be/tvzXwD3R8S0)
--  [Cara Pasang Mod Kendaraan Add-On GTA V Android](https://youtu.be/Y5TMByhGC-c)
+- [Cara Pasang Mod Helm Franklin GTA V Android](https://youtu.be/6IchePQuvAM)
+- [Cara Pasang Mod Kendaraan Add-On GTA V Android](https://youtu.be/Y5TMByhGC-c)
 - [Cara Pasang Mod Kepala Franklin GTA V Android](https://youtu.be/e0oAbSbjGKw)
 - [Cara Pasang Mod Sound Kendaraan GTA V Android](https://youtu.be/89aDlCygoOQ)
 - [Cara Ganti Livery Kendaraan GTA V Android](https://youtu.be/BEW7VSs2Lec)
 
 ☕ **Saweria: [Yudhapratama18224](https://saweria.co/Yudhapratama18224)**
-— dukung pengembangan RPF Editor Pro  
-
-Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android. Fitur penyempurnaan konversi untuk beberapa mod masih terus berjalan perbaikannya. Mohon dukungan kopi penyemangat link Saweria di atas terimakasih🫡
+— dukung pengembangan RPF Editor Pro
 
 ## Fitur
 
-
-- File .ytd dan .ydd yang model atau formatnya belum dikenal aplikasi kini dipasang apa adanya dan tidak lagi dilewati, walaupun konversi ON, dan di hasil import ditandai “Model belum dikenal dipasang apa adanya”; file yang sudah dikenal tetap dikonversi seperti biasa. Contoh mod pakaian Ghost terbukti aman dipasang tanpa konversi; dengan konversi ON, bidang putih di sisi pinggang hoodie-nya masih bisa muncul, jadi coba tanpa konversi dulu. Editor 3D masih tahap pengembangan, jadi beberapa file mod mungkin belum tampil sempurna (v0.9.9).
-- Tampilan baru modern gelap teal (v0.8.8): ikon navigasi lebih jelas, logo di header, dan status bar teal.
-- Konversi ped jadi dlc.rpf (v0.8.0): menu di tab dlc.rpf / Add-on untuk membuat dlc.rpf ped siap pakai dari file .ydd + .ytd (+ .yft opsional) atau satu folder ped utuh, lengkap dengan content.xml, setup2.xml, dan peds.meta.
-- Editor 3D ped tombol Baju dan Warna (v0.8.0): ganti baju per komponen (atas, bawah, sepatu, topi, kacamata, aksesoris) dan ganti warna tekstur baju langsung di pratinjau 3D.
-- Editor 3D semua isi .ytd (v0.8.0): tekstur yang tidak terpetakan ke model tetap ditampilkan sebagai pratinjau, lengkap dengan tombol Warna/Livery.
-- Ban dan velg kendaraan mengikuti diameter roda asli dari data model (v0.8.0), tidak lagi selalu sama untuk semua kendaraan.
-- Editor 3D (v0.8.0): buka dlc.rpf lalu ketuk file .yft (kendaraan/motor) atau .ydd (ped) — model tampil utuh bersama teksturnya; ketuk bagian tekstur mana pun untuk menggantinya, pratinjau 3D langsung diperbarui sebelum disimpan.
-- Varian warna ekstra: file tekstur tambahan (mis. *_01.ytd) ikut terbawa saat replace kendaraan, tidak lagi hilang.
-- Konversi .ytd dan .ydd OFF: replace apa adanya tanpa konversi untuk PC mod yang sudah pas, lebih cepat dan tidak ada file yang terlewati.
-- Perbaikan file yang dilewati: file yang sebelumnya tidak ikut saat replace kini ikut terbawa, termasuk deteksi p_head.
-- Deteksi prop helm PC asli: prop helm PC native (pola seperti Shark) dikenali dan dipasang apa adanya, tanpa diubah menjadi .ydd. Kaca pada helm tertentu mungkin masih tampak hitam atau berkedip, perbaikannya masih terus berjalan
-- Background foto dan warna aksen tampilan aplikasi bisa diganti, dan pop up apa yang baru tampil setelah update
-   - Buka file RPF besar di atas 400MB
+- Buka file RPF besar di atas 400MB
 - Replace, tambah, hapus, dan ekstrak file `.ydd`, `.ytd`, `.ymt`, `.yft`,
   termasuk di dalam nested RPF
 - Replace/tambah banyak file sekaligus dengan pencocokan nama otomatis
@@ -54,8 +38,11 @@ Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android.
   terenkripsinya dipertahankan apa adanya saat rebuild
 - Auto rebuild: perubahan langsung tersimpan ke file aslinya
 - Pencarian file, breadcrumb folder, dan keterangan teks pada semua tombol
-- Pilihan bahasa Indonesia/English (ID/EN) yang tersimpan dan langsung
-  mengganti seluruh teks tampilan tanpa restart
+- Enam bahasa: Bahasa Indonesia, English, Español, Português,
+  Русский, dan العربية, dipilih lewat ikon globe di pojok kanan
+  atas, tersimpan dan langsung mengganti teks tampilan tanpa
+  restart. Teks Arab tampil dari kanan ke kiri, susunan layar
+  tidak dibalik
 - Editor isi `.ytd`: lihat daftar tekstur beserta pratinjaunya, ekstrak
   DDS/PNG, replace tekstur dari DDS atau PNG/JPG, dan tambah tekstur
   baru, termasuk tekstur ASTC versi Android (ekstrak/replace dari DDS
@@ -98,10 +85,16 @@ Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android.
   aktifkan konversi ytd dan yddnya. Pilihan konversi `.ydd` dan
   `.ytd` terpisah, keduanya OFF saat aplikasi dibuka; Auto rebuild
   langsung ON. Baca kesimpulan pratinjau sebelum replace
-- Layar awal bersih fokus ke isi file; Auto rebuild dan pilihan
-  konversi ON/OFF ada di Menu pilihan
-- Tema gelap dan tema terang, tombol pengubah tema di pojok kanan
-  atas, pilihan tersimpan
+- Layar awal berisi menu besar RPF Editor, Konversi DLC, Radio
+  Konverter, dan Editor 3D, ditambah kartu lebar Konversi FiveM
+  dan Riwayat file terakhir; setiap menu hanya menampilkan isi
+  menu itu. Auto rebuild dan pilihan konversi ON/OFF ada di Menu
+  pilihan
+- Header dua baris agar judul dan keterangan tidak terpotong,
+  ikon bahasa globe dan ikon tema di pojok kanan atas
+- Tema Carbon Emas untuk mode malam dan Terang Krem untuk mode
+  terang, lengkap dengan ikon menu 3D; semua fitur mengikuti
+  tema yang dipilih dan pilihan tema tersimpan
 - Cache file sementara dibersihkan otomatis agar penyimpanan tidak
   membengkak; ukuran cache dan tombol Bersihkan cache di Menu
   pilihan
@@ -120,11 +113,81 @@ Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android.
   geser satu jari untuk bergerak tanpa garis kursor muncul, ketuk
   tombol Edit / salin teks untuk edit dan menyalin, lalu tombol
   Lihat bebas untuk kembali menggeser tampilan
-- Logo di sebelah kiri tulisan RPF Editor Pro sama persis foto
-  profil YouTube
+- Logo kubus cyan-ungu di sebelah kiri tulisan RPF Editor Pro
 - Di Menu pilihan bagian kunci AES ada keterangan abaikan jika
   tidak memiliki kunci, aplikasi tetap berjalan, dan tombol
   Lepaskan kunci AES kalau kunci sudah terimpor
+- Background aplikasi bisa dipilih dari foto galeri, dan warna
+  aksen bisa diubah bebas di Menu pilihan
+- Pop up apa yang baru muncul sekali saat pertama membuka versi
+  baru, berisi perubahan versi itu, peringatan backup, panduan
+  ON/OFF konversi, dan link Saweria; tekan nomor versi untuk
+  membukanya lagi
+- Editor 3D: menu khusus terpisah dari RPF Editor untuk melihat
+  model kendaraan, motor, dan ped dalam 3D dari .rpf apa pun,
+  file .ydd/.ytd lepas, atau folder, lengkap dengan livery dan
+  tekstur .ytd-nya. Model bisa diputar dan di-zoom cubit, part
+  tampil per bagian dengan label Bagian Texture, dan dari
+  tampilan 3D bisa ekstrak, replace, serta edit isi tekstur
+  .ytd. Edit dari Editor 3D tersimpan menimpa file aslinya,
+  jadi buat backup dulu. Editor 3D masih tahap pengembangan,
+  jadi beberapa file mod mungkin belum bisa tampil sempurna;
+  tekstur vehshare yang tidak ada di dlc tampil polos dan
+  outfit bawaan dari .ymt belum dibaca
+- Editor 3D memuat semua isi .ytd, tombol Warna dan Livery,
+  ban dan velg pengganti mengikuti tekstur .ytd
+- Untuk ped di Editor 3D ada tombol Baju untuk mengganti model
+  baju dan tombol Warna untuk mengganti warna bajunya
+- Menu Konversi di antara RPF Editor dan Editor 3D: file ped
+  .ydd, .ytd, .ymt, dan .yft dijadikan dlc.rpf untuk folder
+  dlcpacks, lengkap dengan baris dlclist.xml-nya
+- Prop helm PC native seperti Shark terdeteksi otomatis dan
+  dipasang apa adanya tanpa konversi .ydd; tekstur .ytd tetap
+  mengikuti pilihan konversinya. Mod helm karakter MP seperti
+  Nexx disesuaikan otomatis mengikuti slot topi karakter utama
+  saat konversi .ytd dan .ydd ON. Lapisan kaca helm tertentu
+  mungkin masih tampil hitam dan berkedip
+
+- Pemasangan mod lebih aman: bila konversi ON dan ada file
+  .ytd/.ydd yang modelnya belum dikenal atau gagal dikonversi,
+  muncul satu dialog untuk memilih Lewati (aman, file asli
+  tetap utuh, aman seperti v0.7.87) atau Tetap pasang apa
+  adanya. Bila kedua konversi OFF tidak ada dialog dan file
+  dipasang apa adanya. Yang sudah dikenal tetap dikonversi
+  seperti biasa
+- Perbaikan rebuild file RPF besar yang datanya dipakai
+  bersama, misalnya update.rpf di atas 4 GiB, agar hasil
+  rebuild tidak membengkak melewati batas
+- Aplikasi lebih hemat RAM, termasuk saat membuka tekstur
+  .ytd dari Editor 3D. Kembali dari daftar tekstur .ytd yang
+  dibuka dari model 3D kembali ke tampilan model itu dan
+  hasil edit langsung terlihat
+- Editor 3D: campuran outfit ped, cek mod, Favorit, dan Foto
+  preview
+- Edit bebas tekstur vertikal: 8 jenis kuas, lapisan gambar
+  dan tulisan yang bisa digeser, dicubit, dan dihapus, 16
+  font bawaan plus font TTF/OTF sendiri, menu Warna dengan
+  palet dan RGB, Lapisan disembunyikan secara bawaan, semua
+  tekstur bisa diedit termasuk 4096 lewat tampilan perantara
+  yang lebih ringan, dan gambar yang ditambahkan tetap HD
+- File mod .zip/.rar bisa dimasukkan ke RPF yang sedang
+  terbuka, ada Daftar mod dan Hapus mod kembali asli,
+  pencarian tekstur menurut bagian dan warna, serta perbesar
+  tekstur kecil
+- Ekstrak banyak file sekaligus, Cari di semua RPF, dan
+  Riwayat file terakhir sampai 12 file
+- Radio Konverter: ganti lagu radio dengan file MP3
+  disesuaikan per codec, cadangan lagu asli di folder
+  radio_backup, dan Impor kunci AWC dari instalasi sendiri
+  saja untuk lagu yang terkunci (kunci jangan dibagikan,
+  tanpa kunci aplikasi tetap berjalan). Pratinjau lagu
+  terkunci dan pemutaran penuh lagu hasil ganti yang
+  terkunci belum terbukti di semua perangkat
+- Konversi FiveM: file .zip mod FiveM menjadi add-on DLC
+  untuk dlcpacks, lengkap dengan baris dlclist.xml yang bisa
+  disalin. Hasil konversi belum terbukti bisa di-spawn di
+  dalam game, .zip yang isinya hanya sound tidak bisa menjadi
+  kendaraan, dan script fxmanifest tidak berjalan di Android
 
 ## Cara pakai
 
@@ -155,7 +218,34 @@ Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android.
 
 ## Versi terakhir
 
-v0.9.9 — File .ytd dan .ydd yang model atau formatnya belum dikenal aplikasi kini dipasang apa adanya dan tidak lagi dilewati, walaupun konversi ON, dan di hasil import ditandai “Model belum dikenal dipasang apa adanya”; file yang sudah dikenal tetap dikonversi seperti biasa. Contoh mod pakaian Ghost terbukti aman dipasang tanpa konversi; dengan konversi ON, bidang putih di sisi pinggang hoodie-nya masih bisa muncul, jadi coba tanpa konversi dulu. Editor 3D masih tahap pengembangan, jadi beberapa file mod mungkin belum tampil sempurna. Sebelumnya v0.9.3 — Editor 3D livery jelas, ped tidak abu-abu, memori aman, dan livery Skyline tampil. Sebelumnya v0.8.8 — Tampilan baru modern gelap teal, ikon navigasi lebih jelas, logo di header, dan status bar teal. Sebelumnya v0.8.0 — Editor 3D kendaraan, motor, dan ped dari dlc.rpf: buka dlc.rpf lalu ketuk file .yft (kendaraan/motor) atau .ydd (ped), model tampil utuh bersama teksturnya. Ketuk bagian tekstur mana pun untuk menggantinya, pratinjau 3D langsung diperbarui, jadi hasil edit terlihat sebelum disimpan. Contoh: dlc.rpf → zentorno.yft atau Dyfurai.ydd.
+Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android. Fitur penyempurnaan konversi untuk beberapa mod masih terus berjalan perbaikannya. Mohon dukungan kopi penyemangat link Saweria di atas terimakasih🫡
+
+v1.0.19 — Yang baru sejak v0.9.9: layar awal menu besar
+RPF Editor, Konversi DLC, Radio Konverter, dan Editor 3D
+ditambah kartu lebar Konversi FiveM dan Riwayat file
+terakhir; tema Carbon Emas dan Terang Krem dengan ikon
+menu 3D; header dua baris dan enam bahasa lewat ikon
+globe; dialog Lewati (aman) atau Tetap pasang apa adanya
+bila konversi ON bertemu file .ytd/.ydd yang belum dikenal
+atau gagal dikonversi, aman seperti v0.7.87; perbaikan
+rebuild RPF besar berdata bersama dan aplikasi lebih hemat
+RAM; Editor 3D membuka .rpf apa pun, file .ydd/.ytd lepas,
+atau folder dengan Bagian Texture per bagian, cek mod,
+Favorit, dan Foto preview; Edit bebas tekstur vertikal
+dengan kuas, lapisan gambar dan tulisan, font sendiri, dan
+palet Warna RGB; mod .zip/.rar masuk ke RPF yang terbuka,
+Daftar mod, Hapus mod kembali asli, ekstrak banyak, dan
+Cari di semua RPF; Radio Konverter MP3 per codec dengan
+radio_backup dan Impor kunci AWC dari instalasi sendiri;
+Konversi FiveM .zip menjadi add-on DLC dengan baris
+dlclist.xml yang bisa disalin.
+Jujur saja: hasil Konversi FiveM belum terbukti bisa
+di-spawn di dalam game, pratinjau dan pemutaran penuh lagu
+radio terkunci hasil ganti belum terbukti di semua
+perangkat, contoh mod pakaian Ghost aman tanpa konversi
+tetapi bidang putih di sisi pinggang hoodie-nya masih bisa
+muncul dengan konversi ON, dan Editor 3D masih tahap
+pengembangan.
 
 🧍 Panduan skin ped utuh:
 ➡️ Skin ped utuh tidak perlu konversi .ydd. Aplikasi otomatis mendeteksinya dan memasang file .ydd apa adanya, walaupun pilihan konversi .ydd sedang ON.
@@ -171,7 +261,8 @@ v0.9.9 — File .ytd dan .ydd yang model atau formatnya belum dikenal aplikasi k
 ➡️ Import file mod tanpa aktifkan konversi.
 ➡️ Jika mod gagal memuat/crash/terpotong gunakan file backup rpf yang belum di mod kemudian import mod dan aktifkan konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v0.9.9/RPFEditorPro-v0.9.9.apk
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.19/RPFEditorPro-v1.0.19.apk
+
 
 
 
