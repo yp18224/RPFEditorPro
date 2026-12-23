@@ -5,8 +5,8 @@ Credit by : Yudha Pratama
 Aplikasi Android untuk mengedit file RPF GTA V (RPF7 Legacy NONE/OPEN)
 langsung dari HP, tanpa PC.
 
-**Unduh APK v1.0.19:**
-https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.19/RPFEditorPro-v1.0.19.apk
+**Unduh APK v1.0.29:**
+https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.29/RPFEditorPro-v1.0.29.apk
 
 ▶️ **YouTube: [RPF Editor Pro](https://www.youtube.com/@RPFEditorPro)**
 — tutorial pemasangan mod GTA V Android:
@@ -22,7 +22,7 @@ https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.19/RPFEditorPro-v
 
 ## Fitur
 
-- Buka file RPF besar di atas 400MB
+- **Baru di v1.0.29:** edit file `.ymt` (komponen, variasi, prop mask, audio hash), menu **Buat Ped** (import ZIP ped, tambah bagian, simpan ZIP), dan peningkatan Editor 3D kendaraan/ped; buka file RPF besar di atas 400MB
 - Replace, tambah, hapus, dan ekstrak file `.ydd`, `.ytd`, `.ymt`, `.yft`,
   termasuk di dalam nested RPF
 - Replace/tambah banyak file sekaligus dengan pencocokan nama otomatis
@@ -220,7 +220,7 @@ https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.19/RPFEditorPro-v
 
 Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android. Fitur penyempurnaan konversi untuk beberapa mod masih terus berjalan perbaikannya. Mohon dukungan kopi penyemangat link Saweria di atas terimakasih🫡
 
-v1.0.19 — Yang baru sejak v0.9.9: layar awal menu besar
+v1.0.29 — Yang baru sejak v0.9.9: layar awal menu besar
 RPF Editor, Konversi DLC, Radio Konverter, dan Editor 3D
 ditambah kartu lebar Konversi FiveM dan Riwayat file
 terakhir; tema Carbon Emas dan Terang Krem dengan ikon
@@ -261,7 +261,7 @@ pengembangan.
 ➡️ Import file mod tanpa aktifkan konversi.
 ➡️ Jika mod gagal memuat/crash/terpotong gunakan file backup rpf yang belum di mod kemudian import mod dan aktifkan konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.19/RPFEditorPro-v1.0.19.apk
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.29/RPFEditorPro-v1.0.29.apk
 
 
 
