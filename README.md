@@ -221,7 +221,7 @@ https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.30/RPFEditorPro-v
 
 Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android. Fitur penyempurnaan konversi untuk beberapa mod masih terus berjalan perbaikannya. Mohon dukungan kopi penyemangat link Saweria di atas terimakasih🫡
 
-v1.0.29 — Yang baru sejak v0.9.9: layar awal menu besar
+v1.0.30 — Yang baru sejak v0.9.9: layar awal menu besar
 RPF Editor, Konversi DLC, Radio Konverter, dan Editor 3D
 ditambah kartu lebar Konversi FiveM dan Riwayat file
 terakhir; tema Carbon Emas dan Terang Krem dengan ikon
