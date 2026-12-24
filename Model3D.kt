@@ -87,7 +87,11 @@ internal class ModelGeometry(
     // bagian memberi label yang benar walau nama part
     // texture-nya tidak sejalan (Kafka: wajah memakai
     // hand_diff, pakaian memakai head_diff).
-    val partKey: String? = null
+    val partKey: String? = null,
+    // v1.0.39: ambang alpha cutout. Rambut memakai
+    // ambang lebih tinggi supaya tepi helai semi-
+    // transparan tidak jadi bercak kasar (Trevor).
+    val cutoutThreshold: Float = 0.08f
 ) {
     fun withPed(
         component: String, variant: Int, count: Int,
@@ -101,7 +105,8 @@ internal class ModelGeometry(
             transparent, paint, paintChannel, paintColorRgb,
             cutout, emissive, alphaBlend, doubleSided,
             baseColorRgb, specular, brightness,
-            component, variant, count, partKey
+            component, variant, count, partKey,
+            cutoutThreshold
         )
 }
 
@@ -1485,6 +1490,21 @@ internal object YftModel {
                 if (texName != null &&
                     !textures.containsKey(texName.lowercase())
                 ) missing.add(texName)
+                val texLowerName = (texName ?: "").lowercase()
+                val hairCutout =
+                    texLowerName.startsWith("hair_diff") ||
+                        (shader?.texNames ?: emptyList()).any {
+                            val l = it.lowercase()
+                            "头发" in l || "hair" in l ||
+                                "rambut" in l
+                        }
+                val geometryCutout = isAlphaShader(hash) ||
+                    hairCutout ||
+                    texLowerName.contains("grille") ||
+                    texLowerName.contains("grill") ||
+                    texLowerName.contains("mesh") ||
+                    texLowerName.contains("badge") ||
+                    texLowerName.contains("logo")
                 geometries.add(
                     ModelGeometry(
                         verts, indices, hash, texName,
@@ -1492,28 +1512,11 @@ internal object YftModel {
                         paint = paint,
                         paintChannel = if (paint)
                             (shader?.paintChannel ?: 0) else 0,
-                        cutout = isAlphaShader(hash) || run {
-                            val tn = (texName ?: "").lowercase()
-                            // v1.0.23: alpha diffuse rambut
-                            // adalah cakupan helai (Kafka
-                            // hair_diff DXT1), tanpa cutout
-                            // rambut tampil blok pekat.
-                            // Hanya rambut: alpha diffuse
-                            // pakaian adalah peta spec, bukan
-                            // lubang.
-                            tn.startsWith("hair_diff") ||
-                                (shader?.texNames ?: emptyList())
-                                    .any {
-                                        val l = it.lowercase()
-                                        "头发" in l ||
-                                            "hair" in l ||
-                                            "rambut" in l
-                                    } ||
-                                tn.contains("grille") ||
-                                tn.contains("grill") ||
-                                tn.contains("mesh") ||
-                                tn.contains("badge") ||
-                                tn.contains("logo")
+                        cutout = geometryCutout,
+                        cutoutThreshold = if (hairCutout) {
+                            0.42f
+                        } else {
+                            0.08f
                         },
                         emissive = hash == 0xE515A6E7.toInt() ||
                             hash == 0x0F8BD089.toInt(),
@@ -3392,6 +3395,8 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
             val uColor = GLES20.glGetUniformLocation(program, "uColor")
             val uAlpha = GLES20.glGetUniformLocation(program, "uAlpha")
             val uCutout = GLES20.glGetUniformLocation(program, "uCutout")
+            val uCutoutThreshold = GLES20.glGetUniformLocation(
+                program, "uCutoutThreshold")
             val uGlass = GLES20.glGetUniformLocation(program, "uGlass")
             val uEmissive =
                 GLES20.glGetUniformLocation(program, "uEmissive")
@@ -3516,6 +3521,9 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                 GLES20.glUniform1f(uBright, geom.brightness)
                 GLES20.glUniform1f(
                     uCutout, if (geom.cutout) 1f else 0f
+                )
+                GLES20.glUniform1f(
+                    uCutoutThreshold, geom.cutoutThreshold
                 )
                 GLES20.glUniform1f(
                     uGlass, if (geom.transparent) 1f else 0f
@@ -3652,6 +3660,7 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                 uniform vec3 uColor;
                 uniform float uAlpha;
                 uniform float uCutout;
+                uniform float uCutoutThreshold;
                 uniform float uGlass;
                 uniform float uEmissive;
                 uniform float uAlphaBlend;
@@ -3714,7 +3723,8 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                                 // Alpha bahan biasa adalah peta
                                 // bayangan/spec, bukan lubang.
                                 alpha = 1.0;
-                                if (uCutout > 0.5 && tex.a < 0.08) {
+                                if (uCutout > 0.5 &&
+                                    tex.a < uCutoutThreshold) {
                                     discard;
                                 }
                             }

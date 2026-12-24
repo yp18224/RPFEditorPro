@@ -23,9 +23,9 @@ jobs:
           test -f RPFEditorPro/app/build.gradle.kts
           test -f RPFEditorPro/settings.gradle.kts
 
-      - name: Apply latest v1.0.36 source
+      - name: Apply latest v1.0.41 source
         run: |
-          # MainActivity.kt dan modul-modul di root adalah sumber terbaru v1.0.36.
+          # MainActivity.kt dan modul-modul di root adalah sumber terbaru v1.0.41.
           # Ini memastikan cloud build memakai source yang sama dengan
           # source yang diuji/diupload dari HP, bukan source lama di ZIP.
           test -f MainActivity.kt
@@ -129,10 +129,10 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Set app version v1.0.36
+      - name: Set app version v1.0.41
         run: |
-          sed -i 's/versionCode = [0-9]*/versionCode = 212/' RPFEditorPro/app/build.gradle.kts
-          sed -i 's/versionName = "[^"]*"/versionName = "1.0.36"/' RPFEditorPro/app/build.gradle.kts
+          sed -i 's/versionCode = [0-9]*/versionCode = 217/' RPFEditorPro/app/build.gradle.kts
+          sed -i 's/versionName = "[^"]*"/versionName = "1.0.41"/' RPFEditorPro/app/build.gradle.kts
           grep -n "versionCode\|versionName" RPFEditorPro/app/build.gradle.kts
 
       - name: Align JVM target to 17
@@ -153,14 +153,14 @@ jobs:
         run: |
           APK=$(find RPFEditorPro/app/build/outputs/apk/debug -name '*.apk' | head -1)
           test -n "$APK"
-          cp "$APK" RPFEditorPro-v1.0.36.apk
-          ls -lh RPFEditorPro-v1.0.36.apk
+          cp "$APK" RPFEditorPro-v1.0.41.apk
+          ls -lh RPFEditorPro-v1.0.41.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RPFEditorPro-v1.0.36-debug-apk
-          path: RPFEditorPro-v1.0.36.apk
+          name: RPFEditorPro-v1.0.41-debug-apk
+          path: RPFEditorPro-v1.0.41.apk
           if-no-files-found: error
 
       - name: Publish APK to GitHub Release
@@ -168,4 +168,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create v1.0.36 RPFEditorPro-v1.0.36.apk --title "RPF Editor Pro v1.0.36" --notes "Rilis v1.0.36: cari semua RPF, foto galeri, Buat Ped dlc.rpf, favorit, dan riwayat yang lebih jelas. Termasuk perlindungan isi aplikasi dan pembacaan arsip RPF bersarang." || gh release upload v1.0.36 RPFEditorPro-v1.0.36.apk --clobber
+          gh release create v1.0.41 RPFEditorPro-v1.0.41.apk --title "RPF Editor Pro v1.0.41" --notes "Rilis v1.0.41: cari semua RPF, foto galeri, Buat Ped dlc.rpf, favorit, dan riwayat yang lebih jelas. Termasuk perlindungan isi aplikasi dan pembacaan arsip RPF bersarang." || gh release upload v1.0.41 RPFEditorPro-v1.0.41.apk --clobber
