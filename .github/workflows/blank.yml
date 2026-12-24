@@ -26,13 +26,15 @@ jobs:
       - name: Apply latest v1.0.36 source
         run: |
           # MainActivity.kt dan modul-modul di root adalah sumber terbaru v1.0.36.
+          # Ini memastikan cloud build memakai source yang sama dengan
+          # source yang diuji/diupload dari HP, bukan source lama di ZIP.
           test -f MainActivity.kt
           test -f Rpf7Archive.kt
           test -f Rpf7Writer.kt
           test -f RpfHeader.kt
           test -f Ytd.kt
           test -f Ydd.kt && test -f Ymt.kt
-          DEST=RPFEditorPro/app/src/main/java/com/rpfeditor/pro
+          DEST=RPFEditorPro/app/src/main/java/com/example/rpfeditor
           mkdir -p "$DEST"
           cp MainActivity.kt "$DEST/MainActivity.kt"
           cp Rpf7Archive.kt "$DEST/Rpf7Archive.kt"
@@ -47,6 +49,66 @@ jobs:
           if [ -f AndroidManifest.xml ]; then
             cp AndroidManifest.xml RPFEditorPro/app/src/main/AndroidManifest.xml
           fi
+          if [ -f file_paths.xml ]; then
+            mkdir -p RPFEditorPro/app/src/main/res/xml
+            cp file_paths.xml RPFEditorPro/app/src/main/res/xml/file_paths.xml
+          fi
+          if [ -d res ]; then
+            mkdir -p RPFEditorPro/app/src/main/res
+            cp -R res/. RPFEditorPro/app/src/main/res/
+          fi
+          if [ -d assets ]; then
+            mkdir -p RPFEditorPro/app/src/main/assets
+            cp -R assets/. RPFEditorPro/app/src/main/assets/
+          fi
+          # Salin ikon aplikasi bila tersedia di root repo.
+          for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi drawable; do
+            if [ -d "$d" ]; then
+              mkdir -p "RPFEditorPro/app/src/main/res/$d"
+              cp -R "$d"/. "RPFEditorPro/app/src/main/res/$d"/
+            fi
+          done
+          # Beberapa ikon juga diupload sebagai file lepas di root.
+          for f in ic_launcher.png ic_launcher_round.png ic_launcher.webp ic_launcher_round.webp ic_launcher_foreground.png ic_launcher_background.png; do
+            if [ -f "$f" ]; then
+              mkdir -p RPFEditorPro/app/src/main/res/mipmap-xxxhdpi
+              cp "$f" "RPFEditorPro/app/src/main/res/mipmap-xxxhdpi/$f"
+            fi
+          done
+          if [ -f ic_launcher.xml ]; then
+            mkdir -p RPFEditorPro/app/src/main/res/mipmap-anydpi-v26
+            cp ic_launcher.xml RPFEditorPro/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          fi
+          if [ -f ic_launcher_round.xml ]; then
+            mkdir -p RPFEditorPro/app/src/main/res/mipmap-anydpi-v26
+            cp ic_launcher_round.xml RPFEditorPro/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          fi
+          if [ -f ic_launcher_foreground.xml ]; then
+            mkdir -p RPFEditorPro/app/src/main/res/drawable
+            cp ic_launcher_foreground.xml RPFEditorPro/app/src/main/res/drawable/ic_launcher_foreground.xml
+          fi
+          if [ -f ic_launcher_background.xml ]; then
+            mkdir -p RPFEditorPro/app/src/main/res/drawable
+            cp ic_launcher_background.xml RPFEditorPro/app/src/main/res/drawable/ic_launcher_background.xml
+          fi
+          if [ -f colors.xml ]; then
+            mkdir -p RPFEditorPro/app/src/main/res/values
+            cp colors.xml RPFEditorPro/app/src/main/res/values/colors.xml
+          fi
+          if [ -f strings.xml ]; then
+            mkdir -p RPFEditorPro/app/src/main/res/values
+            cp strings.xml RPFEditorPro/app/src/main/res/values/strings.xml
+          fi
+          if [ -f themes.xml ]; then
+            mkdir -p RPFEditorPro/app/src/main/res/values
+            cp themes.xml RPFEditorPro/app/src/main/res/values/themes.xml
+          fi
+          if [ -f styles.xml ]; then
+            mkdir -p RPFEditorPro/app/src/main/res/values
+            cp styles.xml RPFEditorPro/app/src/main/res/values/styles.xml
+          fi
+          # Pastikan file_paths.xml hasil salinan benar-benar ada.
+          test -f RPFEditorPro/app/src/main/res/xml/file_paths.xml
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -55,14 +117,12 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
-      - name: Install Android platform 34
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Install Android platform 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -70,15 +130,24 @@ jobs:
           gradle-version: '8.9'
 
       - name: Set app version v1.0.36
-        working-directory: RPFEditorPro
         run: |
-          sed -i 's/versionCode = [0-9]*/versionCode = 212/' app/build.gradle.kts
-          sed -i 's/versionName = "[^"]*"/versionName = "1.0.36"/' app/build.gradle.kts
-          grep -n "versionCode\|versionName" app/build.gradle.kts
+          sed -i 's/versionCode = [0-9]*/versionCode = 212/' RPFEditorPro/app/build.gradle.kts
+          sed -i 's/versionName = "[^"]*"/versionName = "1.0.36"/' RPFEditorPro/app/build.gradle.kts
+          grep -n "versionCode\|versionName" RPFEditorPro/app/build.gradle.kts
+
+      - name: Align JVM target to 17
+        run: |
+          if ! grep -q "jvmTarget" RPFEditorPro/app/build.gradle.kts; then
+            cat >> RPFEditorPro/app/build.gradle.kts <<'EOF'
+
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+          }
+          EOF
+          fi
 
       - name: Build debug APK
-        working-directory: RPFEditorPro
-        run: gradle assembleDebug --stacktrace
+        run: gradle -p RPFEditorPro assembleDebug --no-daemon --stacktrace
 
       - name: Rename APK
         run: |
