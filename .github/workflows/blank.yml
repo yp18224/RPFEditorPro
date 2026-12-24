@@ -26,8 +26,6 @@ jobs:
       - name: Apply latest v1.0.36 source
         run: |
           # MainActivity.kt dan modul-modul di root adalah sumber terbaru v1.0.36.
-          # Ini memastikan cloud build memakai source yang sama dengan
-          # source yang diuji/diupload dari HP, bukan source lama di ZIP.
           test -f MainActivity.kt
           test -f Rpf7Archive.kt
           test -f Rpf7Writer.kt
@@ -57,7 +55,11 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        run: |           echo "ANDROID_HOME=$ANDROID_HOME"           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Install Android platform 34
         run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
