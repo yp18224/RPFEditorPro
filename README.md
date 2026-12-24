@@ -5,8 +5,8 @@ Credit by : Yudha Pratama
 Aplikasi Android untuk mengedit file RPF GTA V (RPF7 Legacy NONE/OPEN)
 langsung dari HP, tanpa PC.
 
-**Unduh APK v1.0.30:**
-https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.30/RPFEditorPro-v1.0.30.apk
+**Unduh APK v1.0.33:**
+https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.33/RPFEditorPro-v1.0.33.apk
 
 ▶️ **YouTube: [RPF Editor Pro](https://www.youtube.com/@RPFEditorPro)**
 — tutorial pemasangan mod GTA V Android:
@@ -22,6 +22,7 @@ https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.30/RPFEditorPro-v
 
 ## Fitur
 
+- **Baru di v1.0.33:** batas impor folder 10000 file dan keterangan versi baru dengan tombol update
 - **Baru di v1.0.30:** `dlclist.xml` dan file XML biasa lain yang masih membawa tanda enkripsi lama dikenali dari isinya dan langsung dibuka sebagai teks biasa, tidak lagi salah dibaca terenkripsi; XML yang memang terenkripsi tetap didekripsi
 - **Baru di v1.0.29:** edit file `.ymt` (komponen, variasi, prop mask, audio hash), menu **Buat Ped** (import ZIP ped, tambah bagian, simpan ZIP), dan peningkatan Editor 3D kendaraan/ped; buka file RPF besar di atas 400MB
 - Replace, tambah, hapus, dan ekstrak file `.ydd`, `.ytd`, `.ymt`, `.yft`,
@@ -262,7 +263,7 @@ pengembangan.
 ➡️ Import file mod tanpa aktifkan konversi.
 ➡️ Jika mod gagal memuat/crash/terpotong gunakan file backup rpf yang belum di mod kemudian import mod dan aktifkan konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.30/RPFEditorPro-v1.0.30.apk
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.33/RPFEditorPro-v1.0.33.apk
 
 
 
