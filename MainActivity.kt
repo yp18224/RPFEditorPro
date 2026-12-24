@@ -644,6 +644,10 @@ internal object Lang {
         "Versi 1.0.29 — lihat apa yang baru" to
             "Version 1.0.29 — see what's new",
         "✨ Apa yang baru di v1.0.29" to "✨ What's new in v1.0.29",
+        "Versi 1.0.30" to "Version 1.0.30",
+        "Versi 1.0.30 — lihat apa yang baru" to
+            "Version 1.0.30 — see what's new",
+        "✨ Apa yang baru di v1.0.30" to "✨ What's new in v1.0.30",
         "⬢ Lihat model 3D" to "⬢ View 3D model",
         "Kepala / wajah" to "Head / face",
         "Rambut" to "Hair",
@@ -4837,7 +4841,7 @@ class MainActivity : ComponentActivity() {
         themeColumn.addView(controlLabels)
         refreshLanguageButton()
         val versionText = TrTextView(this).apply {
-            text = "1.0.29"
+            text = "1.0.30"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -4845,7 +4849,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(6), dp(4), dp(6), dp(4))
             isClickable = true
             isFocusable = true
-            contentDescription = "Versi 1.0.29 — lihat apa yang baru"
+            contentDescription = "Versi 1.0.30 — lihat apa yang baru"
             setOnClickListener { showWhatsNewDialog() }
         }
         optionsButton = makeButton("☰ Pilihan", accent = false) {
@@ -7016,10 +7020,10 @@ class MainActivity : ComponentActivity() {
     private fun maybeShowWhatsNew() {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
         if (prefs.getString("whats_new_seen_version", null) ==
-            "1.0.29"
+            "1.0.30"
         ) return
         prefs.edit()
-            .putString("whats_new_seen_version", "1.0.29")
+            .putString("whats_new_seen_version", "1.0.30")
             .apply()
         showWhatsNewDialog()
     }
@@ -7039,7 +7043,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(bodyText(
-                "• Tulisan di semua dialog diperbaiki supaya terbaca di kedua tema: daftar pilihan dialog seperti Pilih latar Editor 3D tidak lagi putih di atas latar krem mode terang, warna teks dan tanda centangnya mengikuti tema Carbon Emas / Terang Krem. Status Edit bebas dan tulisan merah lain juga dipasangkan warnanya dengan tema."
+                "• dlclist.xml dan file XML biasa lain yang masih membawa tanda enkripsi lama sekarang dikenali dari isinya dan bisa dibuka serta diedit, termasuk bila ukuran di arsipnya tidak persis sama dengan isi sebenarnya. File yang benar-benar terenkripsi tetap memerlukan kunci AES dari instalasimu sendiri atau diganti file yang tidak terenkripsi."
             ))
             addView(bodyText("⚠️ Selalu backup file RPF", bold = true))
             addView(bodyText(
@@ -7073,7 +7077,7 @@ class MainActivity : ComponentActivity() {
         }
         val scroll = ScrollView(this).apply { addView(content) }
         darkAlertBuilder()
-            .setTitle("✨ Apa yang baru di v1.0.29")
+            .setTitle("✨ Apa yang baru di v1.0.30")
             .setView(scroll)
             .setPositiveButton("TUTUP", null)
             .create().showDark()
