@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -144,3 +144,11 @@ jobs:
           path: RPFEditorPro/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish APK to release v1.0.29
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp RPFEditorPro/app/build/outputs/apk/debug/app-debug.apk RPFEditorPro-v1.0.29.apk
+          gh release upload v1.0.29 RPFEditorPro-v1.0.29.apk --clobber || gh release create v1.0.29 RPFEditorPro-v1.0.29.apk --title "RPF Editor Pro v1.0.29" --notes "RPF Editor Pro v1.0.29" --latest
