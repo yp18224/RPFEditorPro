@@ -52,9 +52,20 @@ data class Rpf7Archive(
         // (Os.pread) dan hanya header + TOC + tabel nama yang dimuat ke RAM.
         // Data entry tidak pernah dimuat utuh — ekstraksi memakai streaming.
         // fileLength harus ukuran sebenarnya (Long, dari fstat), bukan dari SAF.
-        fun parse(pfd: ParcelFileDescriptor, fileLength: Long): Rpf7Archive {
+        fun parse(pfd: ParcelFileDescriptor, fileLength: Long): Rpf7Archive =
+            parseAt(pfd, 0L, fileLength)
+
+        // v1.0.35: baca TOC arsip .rpf yang tersimpan polos di
+        // dalam arsip induk langsung di tempatnya (baseOffset =
+        // posisi arsip dalam di file induk), tanpa mengekstrak
+        // seluruh arsip dalam ke cache dulu. Entry hasil parse
+        // offsetnya tetap relatif terhadap awal arsip dalam.
+        fun parseAt(
+            pfd: ParcelFileDescriptor, baseOffset: Long,
+            fileLength: Long
+        ): Rpf7Archive {
             require(fileLength >= 16L) { "Header RPF tidak lengkap atau ukuran file tidak valid: $fileLength." }
-            val header = readAt(pfd, 0L, 16).order(ByteOrder.LITTLE_ENDIAN)
+            val header = readAt(pfd, baseOffset, 16).order(ByteOrder.LITTLE_ENDIAN)
             val magic = u32(header)
             require(magic == MAGIC_RPF7) {
                 "Format belum didukung. Parser tahap ini hanya mendukung RPF7 (GTA V Legacy)."
@@ -77,8 +88,8 @@ data class Rpf7Archive(
                 "Metadata arsip terlalu besar untuk parser tahap ini."
             }
 
-            var tableBytes = readAt(pfd, 16L, tableBytesLong.toInt()).array()
-            var names = readAt(pfd, namesOffset, namesLength.toInt()).array()
+            var tableBytes = readAt(pfd, baseOffset + 16L, tableBytesLong.toInt()).array()
+            var names = readAt(pfd, baseOffset + namesOffset, namesLength.toInt()).array()
             if (encryption != ENC_NONE && encryption != ENC_OPEN) {
                 // v0.9.31: TOC AES dibuka dengan kunci AES yang
                 // diimpor pengguna sendiri (Menu pilihan), sama
@@ -196,7 +207,7 @@ data class Rpf7Archive(
               val offset = offsetBlocks * BLOCK_SIZE
               require(offset <= fileLength) { "Offset resource entry $i di luar arsip." }
               val resourceSize = if (encodedSize == 0xFFFFFFL) {
-                  val h = readAt(pfd, offset, 16).array()
+                  val h = readAt(pfd, baseOffset + offset, 16).array()
                   (h[7].toLong() and 0xFFL) or
                       ((h[14].toLong() and 0xFFL) shl 8) or
                       ((h[5].toLong() and 0xFFL) shl 16) or
