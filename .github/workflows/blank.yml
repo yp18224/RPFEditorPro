@@ -23,7 +23,7 @@ jobs:
           test -f RPFEditorPro/app/build.gradle.kts
           test -f RPFEditorPro/settings.gradle.kts
 
-      - name: Apply latest v1.0.29 source (main)
+      - name: Apply latest v1.0.33 source
         run: |
           # MainActivity.kt dan modul-modul di root adalah sumber terbaru.
           # Ini memastikan cloud build memakai source yang sama dengan
@@ -56,7 +56,7 @@ jobs:
           cp res/values/ic_launcher_background.xml res/values/ownership.xml RPFEditorPro/app/src/main/res/values/
           test -f assets/ownership.txt
           mkdir -p RPFEditorPro/app/src/main/assets
-          cp assets/ownership.txt RPFEditorPro/app/src/main/assets/ownership.txt
+          cp assets/ownership.txt RPFEditorPro/app/src/main/assets/ownership.txt && test -f res/xml/file_paths.xml && mkdir -p RPFEditorPro/app/src/main/res/xml && mkdir -p RPFEditorPro/app/src/main/res/xml && mkdir -p RPFEditorPro/app/src/main/res/xml && cp res/xml/file_paths.xml RPFEditorPro/app/src/main/res/xml/file_paths.xml          mkdir -p RPFEditorPro/app/src/main/res/xml          cp res/xml/file_paths.xml RPFEditorPro/app/src/main/res/xml/file_paths.xml
           mkdir -p RPFEditorPro/app/src/main/res/drawable-nodpi
           for icon in menu_rpf_dark menu_rpf_light menu_dlc_dark menu_dlc_light menu_radio_dark menu_radio_light menu_editor3d_dark menu_editor3d_light menu_fivem_dark menu_fivem_light; do
             test -f "res/drawable-nodpi/$icon.png.b64"
@@ -84,14 +84,14 @@ jobs:
           test -f RPFEditorPro/app/src/main/java/com/example/rpfeditor/FiveMConvert.kt
           test -f RPFEditorPro/app/src/main/java/com/example/rpfeditor/OwnershipMark.kt
 
-      - name: Set app version to 1.0.29 (versionCode 205)
+      - name: Set app version to 1.0.33 (versionCode 209)
         run: |
           # Versi di ZIP 0.5.2 adalah versi lama. Tetapkan versi final
           # langsung pada hasil build agar About dan Android settings sama.
-          sed -i -E 's/versionCode = [0-9]+/versionCode = 205/' RPFEditorPro/app/build.gradle.kts
-          sed -i -E 's/versionName = "[^"]*"/versionName = "1.0.29"/' RPFEditorPro/app/build.gradle.kts
-          grep -q 'versionCode = 205' RPFEditorPro/app/build.gradle.kts
-          grep -q 'versionName = "1.0.29"' RPFEditorPro/app/build.gradle.kts
+          sed -i -E 's/versionCode = [0-9]+/versionCode = 209/' RPFEditorPro/app/build.gradle.kts
+          sed -i -E 's/versionName = "[^"]*"/versionName = "1.0.33"/' RPFEditorPro/app/build.gradle.kts
+          grep -q 'versionCode = 209' RPFEditorPro/app/build.gradle.kts
+          grep -q 'versionName = "1.0.33"' RPFEditorPro/app/build.gradle.kts
 
       - name: Align Java and Kotlin JVM targets
         run: |
@@ -145,10 +145,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish APK to release v1.0.29
+      - name: Publish APK to release v1.0.33
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp RPFEditorPro/app/build/outputs/apk/debug/app-debug.apk RPFEditorPro-v1.0.29.apk
-          gh release upload v1.0.29 RPFEditorPro-v1.0.29.apk --clobber || gh release create v1.0.29 RPFEditorPro-v1.0.29.apk --title "RPF Editor Pro v1.0.29" --notes "RPF Editor Pro v1.0.29" --latest
+          cp RPFEditorPro/app/build/outputs/apk/debug/app-debug.apk RPFEditorPro-v1.0.33.apk
+          gh release upload v1.0.33 RPFEditorPro-v1.0.33.apk --clobber || gh release create v1.0.33 RPFEditorPro-v1.0.33.apk --title "RPF Editor Pro v1.0.33" --notes "RPF Editor Pro v1.0.33" --latest

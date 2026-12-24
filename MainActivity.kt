@@ -11,6 +11,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.Settings
 import android.view.PixelCopy
 import android.net.Uri
 import android.os.Bundle
@@ -69,6 +70,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.core.content.FileProvider
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -89,6 +91,9 @@ import java.util.Collections
 import java.util.Locale
 import java.util.WeakHashMap
 import java.util.concurrent.Executors
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
 
 
 // ===== Pilihan bahasa Indonesia/Inggris (v14) =====
@@ -648,6 +653,37 @@ internal object Lang {
         "Versi 1.0.30 — lihat apa yang baru" to
             "Version 1.0.30 — see what's new",
         "✨ Apa yang baru di v1.0.30" to "✨ What's new in v1.0.30",
+        "Versi 1.0.31" to "Version 1.0.31",
+        "Versi 1.0.31 — lihat apa yang baru" to
+            "Version 1.0.31 — see what's new",
+        "✨ Apa yang baru di v1.0.31" to "✨ What's new in v1.0.31",
+        "Versi 1.0.32" to "Version 1.0.32",
+        "Versi 1.0.32 — lihat apa yang baru" to
+            "Version 1.0.32 — see what's new",
+        "✨ Apa yang baru di v1.0.32" to "✨ What's new in v1.0.32",
+        "Versi 1.0.33" to "Version 1.0.33",
+        "Versi 1.0.33 — lihat apa yang baru" to
+            "Version 1.0.33 — see what's new",
+        "✨ Apa yang baru di v1.0.33" to "✨ What's new in v1.0.33",
+        "• Update makin mudah: tombol Periksa update kini juga ada di halaman awal. Keterangan versi baru hanya muncul sekali, dengan pilihan Nanti (diingatkan lagi besok) dan Lewati versi ini. Tekan UPDATE dan APK versi barunya langsung terdownload di dalam aplikasi, lalu muncul tombol Pasang untuk memasangnya menimpa aplikasi lama tanpa uninstall, jadi riwayat file terakhir tetap ada sesudah update. Popup versi baru juga berisi panduan ON/OFF konversi .ytd dan .ydd." to
+            "• Updating is easier: the Check for updates button is now also on the home screen. The new-version notice appears only once, with Later (remind me tomorrow) and Skip this version choices. Tap UPDATE and the new APK downloads right inside the app, then an Install button appears to install it over the old app without uninstalling, so your recent file history stays after updating. The new-version popup also includes the .ytd and .ydd conversion ON/OFF guide.",
+        "LEWATI VERSI INI" to "SKIP THIS VERSION",
+        "PASANG" to "INSTALL",
+        "⬇ UPDATE — download di aplikasi" to
+            "⬇ UPDATE — download in the app",
+        "📦 PASANG versi baru" to "📦 INSTALL new version",
+        "• Aplikasi kini memeriksa versi terbaru di GitHub saat dibuka. Kalau ada versi baru, muncul keterangan dengan tombol Update; tekan tombol itu untuk download APK versi barunya, lalu pasang menimpa aplikasi lama tanpa uninstall. Pemeriksaan juga bisa dilakukan sendiri lewat Menu pilihan → Periksa update." to
+            "• The app now checks GitHub for the latest version when it opens. If a new version is available, a notice appears with an Update button; tap it to download the new APK, then install it over the old app without uninstalling. You can also check yourself in Options menu → Check for updates.",
+        "🔔 Versi baru tersedia" to "🔔 New version available",
+        "UPDATE" to "UPDATE",
+        "NANTI" to "LATER",
+        "LIHAT RILIS" to "VIEW RELEASE",
+        "🔔 Periksa update" to "🔔 Check for updates",
+        "Memeriksa versi terbaru…" to "Checking for the latest version…",
+        "Sudah versi terbaru" to "Already up to date",
+        "Gagal memeriksa update" to "Could not check for updates",
+        "• Batas impor folder kini 10.000 file sekali jalan, naik dari 2.000 file, jadi folder data baju berisi sekitar 3.000 file bisa dipindahkan sekaligus. Batas total ukurannya tetap 2 GiB per impor folder." to
+            "• The folder import limit is now 10,000 files at once, up from 2,000 files, so a clothing data folder with about 3,000 files can be moved in one go. The total size limit stays 2 GiB per folder import.",
         "⬢ Lihat model 3D" to "⬢ View 3D model",
         "Kepala / wajah" to "Head / face",
         "Rambut" to "Hair",
@@ -3777,6 +3813,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var sectionSubtitle: TrTextView
     private lateinit var homeRecentScroll: ScrollView
     private lateinit var homeRecentContainer: LinearLayout
+    // v1.0.33: tombol Periksa update juga di halaman awal.
+    private lateinit var homeUpdateButton: TextView
+    private var pendingUpdateTag: String? = null
     // v0.8.0 permintaan Yudha: menu Konversi ped jadi
     // dlc.rpf di antara RPF Editor dan Editor 3D, sesudah
     // dlc Misaki buatan tangan terbukti aman di game.
@@ -4841,7 +4880,7 @@ class MainActivity : ComponentActivity() {
         themeColumn.addView(controlLabels)
         refreshLanguageButton()
         val versionText = TrTextView(this).apply {
-            text = "1.0.30"
+            text = "1.0.33"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -4849,7 +4888,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(6), dp(4), dp(6), dp(4))
             isClickable = true
             isFocusable = true
-            contentDescription = "Versi 1.0.30 — lihat apa yang baru"
+            contentDescription = "Versi 1.0.33 — lihat apa yang baru"
             setOnClickListener { showWhatsNewDialog() }
         }
         optionsButton = makeButton("☰ Pilihan", accent = false) {
@@ -5015,6 +5054,21 @@ class MainActivity : ComponentActivity() {
         )
         main.addView(menuGrid)
         main.addView(menuCompactRow)
+        // v1.0.33 permintaan Yudha: Periksa update juga di
+        // halaman awal, tidak hanya di Menu pilihan, supaya
+        // pengguna mudah memperbarui tanpa download manual
+        // ke GitHub. Labelnya berubah bila versi baru
+        // terdeteksi saat aplikasi dibuka.
+        homeUpdateButton = makeButton(
+            "🔔 Periksa update", accent = false
+        ) { checkForUpdate(manual = true) }.apply {
+            textSize = 14f
+            minimumHeight = dp(46)
+            contentDescription = "Periksa update aplikasi"
+        }
+        main.addView(homeUpdateButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+        ).apply { topMargin = dp(8) })
         sectionHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -6914,7 +6968,9 @@ class MainActivity : ComponentActivity() {
         // Pop up apa yang baru hanya sekali per versi; bila dialog
         // crash diagnostik sedang tampil, tunda ke pembukaan
         // berikutnya agar tidak bertumpuk dan tidak terlewat.
-        if (!showPreviousCrashIfAny()) maybeShowWhatsNew()
+        if (!showPreviousCrashIfAny()) {
+            if (!maybeShowWhatsNew()) checkForUpdate(manual = false)
+        }
     }
 
     private fun describeError(prefix: String, e: Throwable): String {
@@ -7017,18 +7073,19 @@ class MainActivity : ComponentActivity() {
      * tidak memunculkannya lagi. Isi pop up bisa dilihat lagi
      * kapan pun dengan menekan nomor versi di tampilan utama.
      */
-    private fun maybeShowWhatsNew() {
+    private fun maybeShowWhatsNew(): Boolean {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
         if (prefs.getString("whats_new_seen_version", null) ==
-            "1.0.30"
-        ) return
+            "1.0.33"
+        ) return false
         prefs.edit()
-            .putString("whats_new_seen_version", "1.0.30")
+            .putString("whats_new_seen_version", "1.0.33")
             .apply()
-        showWhatsNewDialog()
+        showWhatsNewDialog(checkUpdateAfter = true)
+        return true
     }
 
-    private fun showWhatsNewDialog() {
+    private fun showWhatsNewDialog(checkUpdateAfter: Boolean = false) {
         fun bodyText(text: String, bold: Boolean = false) =
             TrTextView(this).apply {
                 this.text = text
@@ -7043,7 +7100,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(bodyText(
-                "• dlclist.xml dan file XML biasa lain yang masih membawa tanda enkripsi lama sekarang dikenali dari isinya dan bisa dibuka serta diedit, termasuk bila ukuran di arsipnya tidak persis sama dengan isi sebenarnya. File yang benar-benar terenkripsi tetap memerlukan kunci AES dari instalasimu sendiri atau diganti file yang tidak terenkripsi."
+                "• Update makin mudah: tombol Periksa update kini juga ada di halaman awal. Keterangan versi baru hanya muncul sekali, dengan pilihan Nanti (diingatkan lagi besok) dan Lewati versi ini. Tekan UPDATE dan APK versi barunya langsung terdownload di dalam aplikasi, lalu muncul tombol Pasang untuk memasangnya menimpa aplikasi lama tanpa uninstall, jadi riwayat file terakhir tetap ada sesudah update. Popup versi baru juga berisi panduan ON/OFF konversi .ytd dan .ydd."
             ))
             addView(bodyText("⚠️ Selalu backup file RPF", bold = true))
             addView(bodyText(
@@ -7077,10 +7134,476 @@ class MainActivity : ComponentActivity() {
         }
         val scroll = ScrollView(this).apply { addView(content) }
         darkAlertBuilder()
-            .setTitle("✨ Apa yang baru di v1.0.30")
+            .setTitle("✨ Apa yang baru di v1.0.33")
             .setView(scroll)
             .setPositiveButton("TUTUP", null)
+            .setOnDismissListener {
+                if (checkUpdateAfter) checkForUpdate(manual = false)
+            }
             .create().showDark()
+    }
+
+
+    /**
+     * v1.0.32 permintaan Yudha: keterangan versi baru.
+     * Saat aplikasi dibuka, periksa rilis Latest resmi di
+     * GitHub (yp18224/RPFEditorPro). Bila tag rilisnya lebih
+     * baru dari versi aplikasi ini, tampilkan dialog dengan
+     * tombol UPDATE yang langsung download APK rilis resmi
+     * itu; pengguna tinggal memasangnya menimpa aplikasi
+     * lama tanpa uninstall. Tombol NANTI menunda keterangan
+     * untuk versi itu saja (versi berikutnya tetap muncul),
+     * dan pemeriksaan manual lewat Menu pilihan selalu
+     * menampilkan hasil apa pun (terbaru/gagal/ada versi baru).
+     * Pemeriksaan berjalan di thread sendiri, timeout pendek,
+     * dan kegagalan jaringan tidak mengganggu aplikasi.
+     */
+    private fun checkForUpdate(manual: Boolean) {
+        if (manual) toast("Memeriksa versi terbaru…")
+        Thread {
+            var latestTag: String? = null
+            var apkUrl: String? = null
+            var releaseUrl: String? = null
+            var failed = false
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL(
+                    "https://api.github.com/repos/yp18224/" +
+                        "RPFEditorPro/releases/latest"
+                ).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    setRequestProperty("Accept",
+                        "application/vnd.github+json")
+                    setRequestProperty("User-Agent",
+                        "RPFEditorPro-Android")
+                }
+                if (conn.responseCode != 200) {
+                    failed = true
+                } else {
+                    val body = conn.inputStream
+                        .bufferedReader(Charsets.UTF_8).readText()
+                    val json = JSONObject(body)
+                    latestTag = json.optString("tag_name")
+                        .trim().removePrefix("v")
+                    releaseUrl = json.optString("html_url")
+                        .ifBlank { null }
+                    val assets = json.optJSONArray("assets")
+                    if (assets != null) {
+                        for (i in 0 until assets.length()) {
+                            val asset = assets.optJSONObject(i)
+                                ?: continue
+                            val name = asset.optString("name")
+                            val url = asset.optString(
+                                "browser_download_url")
+                            if (name.endsWith(".apk", true) &&
+                                url.startsWith("https://")
+                            ) {
+                                apkUrl = url
+                                break
+                            }
+                        }
+                    }
+                    if (latestTag.isNullOrBlank()) failed = true
+                }
+            } catch (_: Throwable) {
+                failed = true
+            } finally {
+                try { conn?.disconnect() } catch (_: Throwable) {}
+            }
+            val tag = latestTag
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (failed || tag.isNullOrBlank()) {
+                    if (manual) {
+                        darkAlertBuilder()
+                            .setTitle("Gagal memeriksa update")
+                            .setMessage(
+                                "Versi terbaru belum bisa diperiksa. " +
+                                    "Periksa koneksi internetmu, lalu " +
+                                    "coba lagi lewat Menu pilihan → " +
+                                    "Periksa update."
+                            )
+                            .setPositiveButton("TUTUP", null)
+                            .create().showDark()
+                    }
+                    return@runOnUiThread
+                }
+                val current = "1.0.33"
+                if (!isVersionNewer(tag, current)) {
+                    if (manual) {
+                        darkAlertBuilder()
+                            .setTitle("Sudah versi terbaru")
+                            .setMessage(
+                                "Aplikasi kamu sudah versi terbaru " +
+                                    "(v$current). Versi terbaru di " +
+                                    "GitHub v$tag."
+                            )
+                            .setPositiveButton("TUTUP", null)
+                            .create().showDark()
+                    }
+                    return@runOnUiThread
+                }
+                val prefs = getSharedPreferences(
+                    "rpf_editor", MODE_PRIVATE)
+                // v1.0.33: keterangan versi baru hanya muncul
+                // sekali. NANTI menunda pengingat versi itu
+                // sampai besok, LEWATI VERSI INI tidak
+                // mengingatkan versi itu lagi (versi
+                // berikutnya tetap muncul). Pemeriksaan manual
+                // selalu menampilkan dialognya. Tombol di
+                // halaman awal tetap menandai versi baru
+                // walau keterangan otomatisnya ditunda/dilewati.
+                pendingUpdateTag = tag
+                if (::homeUpdateButton.isInitialized) {
+                    homeUpdateButton.text =
+                        "🔔 Versi baru v$tag tersedia — Update"
+                }
+                if (!manual) {
+                    val skipped = prefs.getString(
+                        "update_skipped_version", null)
+                    val legacyDismissed = prefs.getString(
+                        "update_dismissed_version", null)
+                    if (skipped == tag || legacyDismissed == tag) {
+                        return@runOnUiThread
+                    }
+                    val snoozeVersion = prefs.getString(
+                        "update_snooze_version", null)
+                    val snoozeUntil = prefs.getLong(
+                        "update_snooze_until", 0L)
+                    if (snoozeVersion == tag &&
+                        System.currentTimeMillis() < snoozeUntil
+                    ) return@runOnUiThread
+                }
+                showUpdateDialog(tag, current, apkUrl, releaseUrl)
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+
+    /**
+     * v1.0.33: popup versi baru lengkap. UPDATE men-download
+     * APK rilis resmi langsung di dalam aplikasi (dengan
+     * progres), sesudah selesai muncul tombol Pasang untuk
+     * memasangnya menimpa aplikasi lama tanpa uninstall,
+     * jadi riwayat file terakhir tetap ada. Popup ini juga
+     * berisi panduan ON/OFF konversi .ytd dan .ydd.
+     */
+    private fun showUpdateDialog(
+        tag: String, current: String,
+        apkUrl: String?, releaseUrl: String?
+    ) {
+        val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
+        fun body(text: String, bold: Boolean = false) =
+            TrTextView(this).apply {
+                this.text = text
+                textSize = 14f
+                if (bold) typeface = Typeface.DEFAULT_BOLD
+                setTextColor(
+                    if (bold) Theme.text() else Theme.c(203, 213, 225)
+                )
+                setPadding(0, dp(4), 0, dp(4))
+            }
+        val status = body("")
+        status.visibility = View.GONE
+        val progress = ProgressBar(
+            this, null, android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = 100
+            visibility = View.GONE
+        }
+        lateinit var dialog: AlertDialog
+        lateinit var updateButton: TextView
+        lateinit var installButton: TextView
+        var downloadedApk: File? = null
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(body(
+                "RPF Editor Pro v$tag sudah tersedia. " +
+                    "Versi kamu sekarang v$current, " +
+                    "sebaiknya diperbarui."
+            ))
+            addView(body(
+                "Tekan UPDATE, APK versi barunya langsung " +
+                    "terdownload di dalam aplikasi ini. " +
+                    "Sesudah selesai, tekan Pasang dan pasang " +
+                    "menimpa aplikasi lama tanpa uninstall, " +
+                    "jadi riwayat file terakhir tetap ada " +
+                    "sesudah update."
+            ))
+            addView(body(
+                "📌 Panduan ON/OFF konversi .ytd dan .ydd:",
+                bold = true
+            ))
+            addView(body(
+                "➡️ Import file mod tanpa aktifkan konversi."
+            ))
+            addView(body(
+                "➡️ Jika mod gagal memuat/crash/terpotong " +
+                    "gunakan file backup rpf yang belum di mod " +
+                    "kemudian import mod dan aktifkan konversi " +
+                    "ytd dan yddnya."
+            ))
+            addView(status)
+            addView(progress, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4); bottomMargin = dp(4) })
+            updateButton = makeButton(
+                "⬇ UPDATE — download di aplikasi", accent = true
+            ) {
+                val url = apkUrl
+                if (url == null) {
+                    openLink(releaseUrl ?: ("https://github.com/" +
+                        "yp18224/RPFEditorPro/releases/latest"))
+                } else {
+                    downloadUpdateApk(tag, url, status, progress,
+                        updateButton) { file ->
+                        downloadedApk = file
+                        installButton.visibility = View.VISIBLE
+                    }
+                }
+            }.apply { textSize = 15f }
+            addView(updateButton, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+            ).apply { topMargin = dp(8) })
+            installButton = makeButton(
+                "📦 PASANG versi baru", accent = true
+            ) {
+                downloadedApk?.let { installUpdateApk(it) }
+            }.apply {
+                textSize = 15f
+                visibility = View.GONE
+            }
+            addView(installButton, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+            ).apply { topMargin = dp(8) })
+            val row = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            row.addView(makeButton("NANTI", accent = false) {
+                prefs.edit()
+                    .putString("update_snooze_version", tag)
+                    .putLong("update_snooze_until",
+                        System.currentTimeMillis() +
+                            24L * 60L * 60L * 1000L)
+                    .apply()
+                dialog.dismiss()
+            }.apply { textSize = 13f }, LinearLayout.LayoutParams(
+                0, dp(48), 1f
+            ).apply { marginEnd = dp(8); topMargin = dp(8) })
+            row.addView(makeButton(
+                "LEWATI VERSI INI", accent = false
+            ) {
+                prefs.edit()
+                    .putString("update_skipped_version", tag)
+                    .apply()
+                dialog.dismiss()
+            }.apply { textSize = 13f }, LinearLayout.LayoutParams(
+                0, dp(48), 1f
+            ).apply { topMargin = dp(8) })
+            addView(row)
+            if (releaseUrl != null) {
+                addView(makeButton("LIHAT RILIS", accent = false) {
+                    openLink(releaseUrl)
+                }.apply { textSize = 13f },
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+                    ).apply { topMargin = dp(8) })
+            }
+        }
+        val scroll = ScrollView(this).apply { addView(content) }
+        dialog = darkAlertBuilder()
+            .setTitle("🔔 Versi baru tersedia")
+            .setView(scroll)
+            .create()
+        dialog.showDark()
+    }
+
+    /** Download APK update di dalam aplikasi dengan progres. */
+    private fun downloadUpdateApk(
+        tag: String, url: String, status: TextView,
+        progress: ProgressBar, updateButton: TextView,
+        onDone: (File) -> Unit
+    ) {
+        updateButton.isEnabled = false
+        updateButton.alpha = 0.55f
+        status.visibility = View.VISIBLE
+        status.text = "Men-download update v$tag…"
+        progress.visibility = View.VISIBLE
+        progress.isIndeterminate = true
+        Thread {
+            var conn: HttpURLConnection? = null
+            var partFile: File? = null
+            try {
+                val base = getExternalFilesDir(null) ?: filesDir
+                val dir = File(base, "update").apply { mkdirs() }
+                val target = File(dir, "RPFEditorPro-v$tag.apk")
+                val part = File(dir, "RPFEditorPro-v$tag.apk.part")
+                partFile = part
+                if (part.exists()) part.delete()
+                conn = (URL(url).openConnection()
+                    as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent",
+                        "RPFEditorPro-Android")
+                }
+                if (conn.responseCode !in 200..299) {
+                    throw IllegalStateException(
+                        "HTTP " + conn.responseCode)
+                }
+                val total = conn.contentLengthLong
+                var done = 0L
+                conn.inputStream.use { input ->
+                    FileOutputStream(part).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            done += read
+                            val doneNow = done
+                            runOnUiThread {
+                                if (total > 0) {
+                                    progress.isIndeterminate = false
+                                    progress.progress =
+                                        (doneNow * 100 / total)
+                                            .toInt().coerceIn(0, 100)
+                                    status.text =
+                                        "Men-download update v$tag… " +
+                                            formatSize(doneNow) +
+                                            " dari " +
+                                            formatSize(total) +
+                                            " (" + progress.progress +
+                                            "%)"
+                                } else {
+                                    status.text =
+                                        "Men-download update v$tag… " +
+                                            formatSize(doneNow)
+                                }
+                            }
+                        }
+                    }
+                }
+                // APK adalah zip: periksa tanda PK dan ukuran
+                // masuk akal sebelum tombol Pasang dimunculkan.
+                val head = ByteArray(2)
+                FileInputStream(part).use { it.read(head) }
+                if (part.length() < 1024L * 1024L ||
+                    head[0] != 'P'.code.toByte() ||
+                    head[1] != 'K'.code.toByte()
+                ) {
+                    throw IllegalStateException(
+                        "file hasil download tidak utuh")
+                }
+                if (target.exists()) target.delete()
+                if (!part.renameTo(target)) {
+                    part.copyTo(target, overwrite = true)
+                    part.delete()
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) {
+                        return@runOnUiThread
+                    }
+                    progress.isIndeterminate = false
+                    progress.progress = 100
+                    status.text = "Download selesai (" +
+                        formatSize(target.length()) +
+                        "). Tekan Pasang untuk memasang " +
+                        "v$tag menimpa aplikasi lama tanpa " +
+                        "uninstall."
+                    updateButton.isEnabled = true
+                    updateButton.alpha = 1f
+                    onDone(target)
+                }
+            } catch (e: Throwable) {
+                try { partFile?.delete() } catch (_: Throwable) {}
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) {
+                        return@runOnUiThread
+                    }
+                    progress.visibility = View.GONE
+                    status.text = "Download update gagal: " +
+                        (e.message ?: e.javaClass.simpleName) +
+                        ". Periksa koneksi internetmu, lalu " +
+                        "tekan UPDATE lagi, atau buka LIHAT " +
+                        "RILIS untuk download manual."
+                    updateButton.isEnabled = true
+                    updateButton.alpha = 1f
+                }
+            } finally {
+                try { conn?.disconnect() } catch (_: Throwable) {}
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    /** Pasang APK update yang sudah terdownload. */
+    private fun installUpdateApk(file: File) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26 &&
+                !packageManager.canRequestPackageInstalls()
+            ) {
+                darkAlertBuilder()
+                    .setTitle("Izinkan pasang aplikasi")
+                    .setMessage(
+                        "Supaya tombol Pasang bisa berjalan, " +
+                            "izinkan RPF Editor Pro memasang " +
+                            "aplikasi dari sumber ini di " +
+                            "pengaturan yang akan terbuka, lalu " +
+                            "kembali dan tekan Pasang lagi. " +
+                            "APK-nya sudah terdownload, tidak " +
+                            "perlu download ulang."
+                    )
+                    .setPositiveButton("BUKA PENGATURAN") { _, _ ->
+                        try {
+                            startActivity(Intent(
+                                Settings
+                                    .ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName")
+                            ))
+                        } catch (_: Throwable) {
+                            toast("Buka Pengaturan > Aplikasi > " +
+                                "RPF Editor Pro > Pasang " +
+                                "aplikasi tidak dikenal.")
+                        }
+                    }
+                    .setNegativeButton("NANTI", null)
+                    .create().showDark()
+                return
+            }
+            val uri = FileProvider.getUriForFile(
+                this, "$packageName.fileprovider", file
+            )
+            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri,
+                    "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+        } catch (e: Throwable) {
+            toast("Tidak dapat membuka pemasang: " +
+                (e.message ?: e.javaClass.simpleName) +
+                ". APK tersimpan di " + file.absolutePath)
+        }
+    }
+
+    /** Bandingkan versi angka bertitik, mis. 1.0.33 > 1.0.32. */
+    private fun isVersionNewer(latest: String,
+                               current: String): Boolean {
+        fun parts(v: String) = v.split('.').map {
+            it.takeWhile { ch -> ch.isDigit() }
+                .toIntOrNull() ?: 0
+        }
+        val a = parts(latest)
+        val b = parts(current)
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val x = a.getOrElse(i) { 0 }
+            val y = b.getOrElse(i) { 0 }
+            if (x != y) return x > y
+        }
+        return false
     }
 
     /**
@@ -8086,9 +8609,33 @@ class MainActivity : ComponentActivity() {
     // ---------- v0.9.26: RIWAYAT, EKSTRAK BANYAK,
     // CARI SEMUA RPF, FAVORIT, FOTO PREVIEW ----------
 
+    // v1.0.33: riwayat file terakhir dicerminkan ke file
+    // cadangan di folder aplikasi, jadi tetap ada sesudah
+    // update (pasang menimpa tanpa uninstall) dan bisa
+    // dipulihkan bila preferensinya kosong.
+    private fun recentMirrorFile(): File {
+        val baseDir = try { getExternalFilesDir(null) }
+            catch (_: Throwable) { null }
+        return File(baseDir ?: filesDir, "recent-rpf-backup.txt")
+    }
+
     private fun loadRecentRpf(): List<RecentRpf> {
-        val raw = getSharedPreferences("rpf_editor", MODE_PRIVATE)
+        var raw = getSharedPreferences("rpf_editor", MODE_PRIVATE)
             .getString("recent_rpf", "") ?: ""
+        if (raw.isBlank()) {
+            try {
+                val mirror = recentMirrorFile()
+                if (mirror.isFile && mirror.length() > 0L) {
+                    raw = mirror.readText()
+                    if (raw.isNotBlank()) {
+                        getSharedPreferences(
+                            "rpf_editor", MODE_PRIVATE
+                        ).edit().putString("recent_rpf", raw)
+                            .apply()
+                    }
+                }
+            } catch (_: Throwable) { }
+        }
         return raw.lineSequence().mapNotNull { line ->
             val parts = line.split('\t')
             if (parts.size < 3) null else RecentRpf(
@@ -8113,6 +8660,8 @@ class MainActivity : ComponentActivity() {
             }
             getSharedPreferences("rpf_editor", MODE_PRIVATE)
                 .edit().putString("recent_rpf", raw).apply()
+            try { recentMirrorFile().writeText(raw) }
+            catch (_: Throwable) { }
         } catch (_: Throwable) { }
     }
 
@@ -8170,6 +8719,8 @@ class MainActivity : ComponentActivity() {
             .setNeutralButton("HAPUS RIWAYAT") { _, _ ->
                 getSharedPreferences("rpf_editor", MODE_PRIVATE)
                     .edit().remove("recent_rpf").apply()
+                try { recentMirrorFile().delete() }
+                catch (_: Throwable) { }
                 toast("Riwayat file dihapus.")
                 renderEntries()
                 renderHomeRecent()
@@ -8229,6 +8780,8 @@ class MainActivity : ComponentActivity() {
                     getSharedPreferences(
                         "rpf_editor", MODE_PRIVATE
                     ).edit().remove("recent_rpf").apply()
+                    try { recentMirrorFile().delete() }
+                    catch (_: Throwable) { }
                     toast("Riwayat file dihapus.")
                     renderEntries()
                     renderHomeRecent()
@@ -9927,6 +10480,15 @@ class MainActivity : ComponentActivity() {
         ) {
             optionsDialog?.dismiss()
             showWhatsNewDialog()
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) })
+        container.addView(makeButton(
+            "🔔 Periksa update", accent = false
+        ) {
+            optionsDialog?.dismiss()
+            checkForUpdate(manual = true)
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -12660,7 +13222,11 @@ class MainActivity : ComponentActivity() {
         info.text = ""
         showPrepareProgress("Menyiapkan folder dari penyimpanan…", 0, 0)
         worker.execute {
-            val maxFiles = 2000
+            // v1.0.31 (saran pengguna 2026-12-24): folder data
+            // baju sekitar 3.000 file / 700 MB gagal di batas lama
+            // 2.000 file. Batas jumlah file naik ke 10.000; batas
+            // total ukuran tetap 2 GiB per impor folder.
+            val maxFiles = 10000
             val maxBytes = 2_147_483_648L // 2 GiB total per impor folder
             val maxDepth = 32
             val itemsByKey = linkedMapOf<String, FolderImportItem>()
@@ -17717,6 +18283,10 @@ class MainActivity : ComponentActivity() {
             homeRecentScroll.visibility =
                 if (mode == -1) View.VISIBLE else View.GONE
             if (mode == -1) renderHomeRecent()
+        }
+        if (::homeUpdateButton.isInitialized) {
+            homeUpdateButton.visibility =
+                if (mode == -1) View.VISIBLE else View.GONE
         }
         editor3dMode = mode == 2
         convertMode = mode == 1
