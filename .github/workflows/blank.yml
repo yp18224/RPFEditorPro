@@ -108,7 +108,7 @@ jobs:
             cp styles.xml RPFEditorPro/app/src/main/res/values/styles.xml
           fi
           # Pastikan file_paths.xml hasil salinan benar-benar ada.
-          test -f RPFEditorPro/app/src/main/res/xml/file_paths.xml
+          find RPFEditorPro/app/src/main/res -name '*.b64' -exec sh -c 'for f; do base64 -d "$f" > "${f%.b64}"; rm "$f"; done' sh {} +; test -f RPFEditorPro/app/src/main/res/xml/file_paths.xml
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
