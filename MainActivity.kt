@@ -675,6 +675,12 @@ internal object Lang {
         "Versi 1.0.36 — lihat apa yang baru" to
             "Version 1.0.36 — see what's new",
         "✨ Apa yang baru di v1.0.36" to "✨ What's new in v1.0.36",
+        "Versi 1.0.41" to "Version 1.0.41",
+        "Versi 1.0.41 — lihat apa yang baru" to
+            "Version 1.0.41 — see what's new",
+        "✨ Apa yang baru di v1.0.41" to "✨ What's new in v1.0.41",
+        "• Menu RPF Editor kini tidak lagi memuat model 3D: membuka arsip dan melihat daftar file di RPF Editor tidak memunculkan popup Memuat model 3D dan tidak memindai model. Melihat model 3D hanya lewat menu Editor 3D." to
+            "• The RPF Editor menu no longer loads 3D models: opening an archive and browsing its file list in RPF Editor no longer shows the Loading 3D models popup or scans for models. Viewing 3D models is only through the 3D Editor menu.",
         "• Halaman awal kini lebih ringkas: kartu menu dibuat lebih pendek supaya bagian Riwayat file terakhir di bawahnya terlihat jelas, tidak terpotong di tepi bawah layar. Judul riwayat, tombol Hapus riwayat, dan file terakhirnya kini tampil utuh; daftar riwayat tetap bisa digulir untuk melihat file lainnya." to
             "• The home screen is now more compact: the menu cards are shorter so the Recent files section below them is clearly visible, not cut off at the bottom edge of the screen. The history title, Clear history button, and your recent files now show in full; the history list can still be scrolled to see the rest.",
         "• Cari di semua RPF jauh lebih cepat: beberapa RPF dipindai bersamaan dan arsip .rpf di dalamnya dibaca langsung di tempatnya tanpa diekstrak dulu. Ketuk hasil pencarian dan filenya langsung dibuka: .ytd ke isi tekstur, .ydd/.yft ke preview 3D, .ymt ke Edit .ymt, .xml/.meta ke editor, folder dan .rpf langsung masuk ke dalamnya." to
@@ -821,6 +827,16 @@ internal object Lang {
         "Bagian Texture" to "Texture Parts",
         "▦ Bagian Texture" to "▦ Texture Parts",
         "Ketuk untuk ganti bagian" to "Tap to change part",
+        "▾ Kecilkan" to "▾ Shrink",
+        "▸ Besarkan" to "▸ Expand",
+        "Kecilkan menu Bagian Texture" to
+            "Shrink the Texture Parts menu",
+        "Besarkan menu Bagian Texture" to
+            "Expand the Texture Parts menu",
+        "Kecilkan isi Edit .ymt" to
+            "Shrink the Edit .ymt contents",
+        "Besarkan isi Edit .ymt" to
+            "Expand the Edit .ymt contents",
         "Bodi" to "Body",
         "Velg" to "Rims",
         "Ban" to "Tyres",
@@ -3913,6 +3929,18 @@ class MainActivity : ComponentActivity() {
     private var modelPreviewRow: LinearLayout? = null
     private var modelPreviewHeightDp: Int = 360
     private var modelCategoryRow: LinearLayout? = null
+    // v1.0.39 permintaan Yudha: panel Bagian Texture dan
+    // isi Edit .ymt bisa dikecilkan/dibesarkan; saat kecil
+    // preview 3D membesar supaya fokus ke model.
+    private var modelTexturePanelBody: LinearLayout? = null
+    private var modelTexturePanelToggle: TextView? = null
+    private var modelTexturePanelExpanded: Boolean = true
+    private var modelYmtPanelBody: LinearLayout? = null
+    private var modelYmtPanelToggle: TextView? = null
+    private var modelYmtHideButton: TextView? = null
+    private var modelYmtInlineContainer: LinearLayout? = null
+    private var modelYmtPanelExpanded: Boolean = true
+    private var modelScreenHeightDp: Int = 800
     private var modelCategoryDetail: TextView? = null
     private var modelLiveryTitle: TextView? = null
     private var modelLiveryName: TextView? = null
@@ -4776,7 +4804,7 @@ class MainActivity : ComponentActivity() {
             )
             setTextColor(Theme.c(154, 163, 178))
             paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
-            setPadding(0, dp(5), 0, dp(1))
+            setPadding(0, dp(2), 0, 0)
             isClickable = true
             isFocusable = true
             contentDescription = "Credit by : Yudha Pratama — buka Facebook"
@@ -4794,7 +4822,7 @@ class MainActivity : ComponentActivity() {
             )
             setTextColor(Theme.c(248, 113, 113))
             paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
-            setPadding(0, 0, 0, dp(1))
+            setPadding(0, 0, 0, 0)
             isClickable = true
             isFocusable = true
             contentDescription = "YouTube : RPF Editor Pro — buka YouTube"
@@ -4828,9 +4856,23 @@ class MainActivity : ComponentActivity() {
         val titleColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
+        // v1.0.40 perbaikan menu hilang: tinggi judul,
+        // Credit, dan YouTube dibatasi tegas dan lebarnya
+        // mengikuti isi. Di v1.0.39 ketiganya selebar
+        // kolom dengan tinggi bebas di dalam kolom
+        // berbobot, header mengembang memenuhi layar dan
+        // kartu menu terdorong keluar layar sampai hilang.
         titleColumn.addView(title, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)
+        ))
+        // v1.0.39 permintaan Yudha: Credit dan YouTube
+        // naik dekat judul RPF Editor Pro, tidak lagi di
+        // baris bawah yang jauh dari judul.
+        titleColumn.addView(credit, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(20)
+        ))
+        titleColumn.addView(youtube, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(20)
         ))
         topRow.addView(titleColumn, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
@@ -4917,7 +4959,7 @@ class MainActivity : ComponentActivity() {
         themeColumn.addView(controlLabels)
         refreshLanguageButton()
         val versionText = TrTextView(this).apply {
-            text = "1.0.36"
+            text = "1.0.41"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -4925,7 +4967,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(6), dp(4), dp(6), dp(4))
             isClickable = true
             isFocusable = true
-            contentDescription = "Versi 1.0.36 — lihat apa yang baru"
+            contentDescription = "Versi 1.0.41 — lihat apa yang baru"
             setOnClickListener { showWhatsNewDialog() }
         }
         optionsButton = makeButton("☰ Pilihan", accent = false) {
@@ -4944,29 +4986,17 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val creditColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(66), 0, 0, 0)
-        }
-        creditColumn.addView(credit, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-        creditColumn.addView(youtube, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-        subRow.addView(creditColumn, LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        subRow.addView(View(this), LinearLayout.LayoutParams(
+            0, dp(1), 1f
         ))
         val versionColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
         versionColumn.addView(versionText, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
+        ).apply { marginEnd = dp(6) })
         versionColumn.addView(optionsButton, LinearLayout.LayoutParams(dp(113), dp(30)))
         topRow.addView(themeColumn, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -4981,11 +5011,16 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = dp(8) })
         header.addView(subRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(32)
         ).apply { topMargin = dp(2) })
         applyTitleColors()
-        main.addView(header)
+        // v1.0.40: header dan grid menu tingginya mengikuti
+        // isi secara tegas, tidak boleh mengembang
+        // memenuhi layar dan mendorong menu keluar.
+        main.addView(header, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
 
         // v0.7.91: menu terpisah di atas. RPF Editor fokus
         // daftar file; Editor 3D penampil/editor kendaraan.
@@ -5089,8 +5124,14 @@ class MainActivity : ComponentActivity() {
             intArrayOf(Color.rgb(16, 185, 129), Color.rgb(5, 122, 85)),
             "Buat Ped", "Import ZIP, edit\nbagian ped 3D", 5
         )
-        main.addView(menuGrid)
-        main.addView(menuCompactRow)
+        main.addView(menuGrid, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        main.addView(menuCompactRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         // v1.0.33 permintaan Yudha: Periksa update juga di
         // halaman awal, tidak hanya di Menu pilihan, supaya
         // pengguna mudah memperbarui tanpa download manual
@@ -6475,6 +6516,7 @@ class MainActivity : ComponentActivity() {
             resources.displayMetrics.heightPixels /
                 resources.displayMetrics.density
             ).toInt()
+        modelScreenHeightDp = screenHeightDp
         val previewHeightDp = (screenHeightDp * 0.30f)
             .toInt().coerceIn(215, 325)
         modelPreviewHeightDp = previewHeightDp
@@ -6509,6 +6551,13 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(6) }
         // Panel Bagian Texture: ikon lingkaran berlabel.
+        // v1.0.39: pilihan kecil/besar panel diingat.
+        val panelPrefs = getSharedPreferences(
+            "rpf_editor", MODE_PRIVATE)
+        modelTexturePanelExpanded = panelPrefs.getBoolean(
+            "model_texture_panel_expanded", true)
+        modelYmtPanelExpanded = panelPrefs.getBoolean(
+            "model_ymt_panel_expanded", true)
         val partsPanel = viewerPanel()
         val partsHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -6523,13 +6572,32 @@ class MainActivity : ComponentActivity() {
         }, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
-        partsHeader.addView(TrTextView(this).apply {
+        val textureToggleBtn = viewerPill("▾ Kecilkan") {
+            modelTexturePanelExpanded =
+                !modelTexturePanelExpanded
+            panelPrefs.edit().putBoolean(
+                "model_texture_panel_expanded",
+                modelTexturePanelExpanded).apply()
+            applyModelPanelSizes()
+        }
+        modelTexturePanelToggle = textureToggleBtn
+        partsHeader.addView(textureToggleBtn,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+            ).apply { marginStart = dp(8) })
+        partsPanel.addView(partsHeader)
+        val texturePanelBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        modelTexturePanelBody = texturePanelBody
+        texturePanelBody.addView(TrTextView(this).apply {
             text = "Ketuk untuk ganti bagian"
             textSize = 11.5f
             setTextColor(Theme.c(139, 148, 167))
             maxLines = 1; ellipsize = null
+            gravity = Gravity.END
+            setPadding(0, dp(2), 0, 0)
         })
-        partsPanel.addView(partsHeader)
         // v1.0.26 laporan Yudha: menu Warna, Livery,
         // Kacamata, dan Helm tidak tampil karena ikon
         // kategori berbaris satu baris harus digeser ke
@@ -6541,7 +6609,7 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(8), 0, dp(2))
         }
         modelCategoryRow = categoryRow
-        partsPanel.addView(categoryRow, LinearLayout.LayoutParams(
+        texturePanelBody.addView(categoryRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -6582,20 +6650,21 @@ class MainActivity : ComponentActivity() {
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
         ))
-        partsPanel.addView(detailRow)
+        texturePanelBody.addView(detailRow)
+        partsPanel.addView(texturePanelBody)
         panelsColumn.addView(partsPanel, panelParams())
 
         // Panel Edit .ymt jadi satu di Editor 3D (v1.0.20,
         // seperti contoh Yudha): outfit bawaan dari .ymt
         // tampil di preview, daftar item + pilihan warna
         // di panel ini, Batal dan Simpan .ymt di bawahnya.
-        // v1.0.26 permintaan Yudha: panel Edit .ymt dan
-        // Daftar Item dipindahkan ke bagian preview layar
-        // penuh (overlay di bawah kartu preview, tampil
-        // saat tombol Layar penuh ditekan), supaya panel
-        // Livery dan Warna langsung terlihat di bawah
-        // Bagian Texture tanpa tertutup daftar item .ymt
-        // yang panjang.
+        // v1.0.39 permintaan Yudha: panel Edit .ymt dan
+        // Daftar Item tampil juga di menu bawah seperti
+        // Bagian Texture, tidak hanya overlay layar penuh.
+        // Panel yang sama dipindah ke overlay saat layar
+        // penuh dan kembali ke menu bawah sesudahnya, jadi
+        // pilihan item/warna dan tombol simpannya tetap
+        // satu. Isinya bisa dikecilkan/dibesarkan.
         val ymtPanel = viewerPanel()
         ymtPanel.setPadding(dp(14), dp(12), dp(14), dp(28))
         ymtPanel.visibility = View.GONE
@@ -6615,30 +6684,44 @@ class MainActivity : ComponentActivity() {
         ymtHeader.addView(modelYmtTitle, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
-        ymtHeader.addView(TrTextView(this).apply {
-            text = "✓ Siap diedit"
-            textSize = 11.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Theme.c(74, 222, 128))
-            maxLines = 1; ellipsize = null
-        })
-        ymtHeader.addView(viewerPill("🙈 Sembunyi") {
+        val ymtPanelToggleBtn = viewerPill("▾ Kecilkan") {
+            modelYmtPanelExpanded =
+                !modelYmtPanelExpanded
+            panelPrefs.edit().putBoolean(
+                "model_ymt_panel_expanded",
+                modelYmtPanelExpanded).apply()
+            applyModelPanelSizes()
+        }
+        modelYmtPanelToggle = ymtPanelToggleBtn
+        ymtHeader.addView(ymtPanelToggleBtn,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+            ).apply { marginStart = dp(8) })
+        val ymtHideBtn = viewerPill("🙈 Sembunyi") {
             modelYmtOverlayShown = false
             refreshYmtPanel()
         }.apply {
             contentDescription =
                 "Sembunyikan Edit .ymt dan Daftar Item"
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
-        ).apply { marginStart = dp(8) })
+        }
+        modelYmtHideButton = ymtHideBtn
+        ymtHeader.addView(ymtHideBtn,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
+            ).apply { marginStart = dp(8) })
         ymtPanel.addView(ymtHeader)
+        val ymtPanelBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        modelYmtPanelBody = ymtPanelBody
+        ymtPanel.addView(ymtPanelBody)
         modelYmtNote = TrTextView(this).apply {
             textSize = 12f
             setTextColor(Theme.c(160, 170, 190))
             setPadding(0, dp(2), 0, dp(4))
         }
-        ymtPanel.addView(modelYmtNote)
-        ymtPanel.addView(TrTextView(this).apply {
+        ymtPanelBody.addView(modelYmtNote)
+        ymtPanelBody.addView(TrTextView(this).apply {
             text = "Daftar Item"
             textSize = 13.5f
             typeface = Typeface.DEFAULT_BOLD
@@ -6649,7 +6732,7 @@ class MainActivity : ComponentActivity() {
         modelYmtRows = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        ymtPanel.addView(modelYmtRows)
+        ymtPanelBody.addView(modelYmtRows)
         val ymtButtons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(8), 0, 0)
@@ -6687,7 +6770,7 @@ class MainActivity : ComponentActivity() {
             background = primaryGradientBg()
             contentDescription = "Simpan outfit ke file .ymt"
         }, LinearLayout.LayoutParams(0, dp(46), 1.4f))
-        ymtPanel.addView(ymtButtons)
+        ymtPanelBody.addView(ymtButtons)
         val ymtOverlay = ScrollView(this).apply {
             visibility = View.GONE
             // v1.0.27: gulir penuh sampai tombol Simpan .ymt,
@@ -6702,12 +6785,19 @@ class MainActivity : ComponentActivity() {
             contentDescription =
                 "Edit .ymt dan Daftar Item di preview " +
                     "layar penuh"
-            addView(ymtPanel, FrameLayout.LayoutParams(
+        }
+        modelYmtOverlay = ymtOverlay
+        // Wadah menu bawah untuk panel .ymt yang sama.
+        val ymtInlineContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(ymtPanel, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
-        modelYmtOverlay = ymtOverlay
+        modelYmtInlineContainer = ymtInlineContainer
+        panelsColumn.addView(ymtInlineContainer, panelParams())
         modelPreviewCard?.addView(ymtOverlay,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -7139,10 +7229,10 @@ class MainActivity : ComponentActivity() {
     private fun maybeShowWhatsNew(): Boolean {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
         if (prefs.getString("whats_new_seen_version", null) ==
-            "1.0.36"
+            "1.0.41"
         ) return false
         prefs.edit()
-            .putString("whats_new_seen_version", "1.0.36")
+            .putString("whats_new_seen_version", "1.0.41")
             .apply()
         showWhatsNewDialog(checkUpdateAfter = true)
         return true
@@ -7163,7 +7253,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(bodyText(
-                "• Halaman awal kini lebih ringkas: kartu menu dibuat lebih pendek supaya bagian Riwayat file terakhir di bawahnya terlihat jelas, tidak terpotong di tepi bawah layar. Judul riwayat, tombol Hapus riwayat, dan file terakhirnya kini tampil utuh; daftar riwayat tetap bisa digulir untuk melihat file lainnya."
+                "• Menu RPF Editor kini tidak lagi memuat model 3D: membuka arsip dan melihat daftar file di RPF Editor tidak memunculkan popup Memuat model 3D dan tidak memindai model. Melihat model 3D hanya lewat menu Editor 3D."
             ))
             addView(bodyText("⚠️ Selalu backup file RPF", bold = true))
             addView(bodyText(
@@ -7197,7 +7287,7 @@ class MainActivity : ComponentActivity() {
         }
         val scroll = ScrollView(this).apply { addView(content) }
         darkAlertBuilder()
-            .setTitle("✨ Apa yang baru di v1.0.36")
+            .setTitle("✨ Apa yang baru di v1.0.41")
             .setView(scroll)
             .setPositiveButton("TUTUP", null)
             .setOnDismissListener {
@@ -7290,7 +7380,7 @@ class MainActivity : ComponentActivity() {
                     }
                     return@runOnUiThread
                 }
-                val current = "1.0.36"
+                val current = "1.0.41"
                 if (!isVersionNewer(tag, current)) {
                     if (manual) {
                         darkAlertBuilder()
@@ -9599,10 +9689,9 @@ class MainActivity : ComponentActivity() {
                 (target.kind == RpfEntryKind.BINARY ||
                     target.kind == RpfEntryKind.RESOURCE) ->
                 openXmlEditor(target, null)
-            (lower.endsWith(".ydd") ||
-                lower.endsWith(".yft")) &&
-                target.kind == RpfEntryKind.RESOURCE ->
-                openModelViewer(target)
+            // v1.0.39 permintaan Yudha: di RPF Editor
+            // file model tidak dipaksa membuka 3D;
+            // melihat 3D hanya lewat menu Editor 3D.
             else -> showEntryOperations(target)
         }
         return true
@@ -14567,7 +14656,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun renderEntries() {
-        if (::editor3dList.isInitialized) refreshEditor3dList()
+        // v1.0.41: daftar file RPF Editor tidak memicu
+        // pemuatan model 3D; itu khusus menu Editor 3D.
+        if (editor3dMode && ::editor3dList.isInitialized) {
+            refreshEditor3dList()
+        }
         entriesContainer.removeAllViews()
         renderBreadcrumb()
         val parsed = archive
@@ -15038,13 +15131,8 @@ class MainActivity : ComponentActivity() {
                 openYmtEditor(entry, null, asXml = true)
             })
         }
-        if (entry.kind == RpfEntryKind.RESOURCE &&
-            (entry.name.lowercase(Locale.US).endsWith(".yft") ||
-                entry.name.lowercase(Locale.US).endsWith(".ydd"))) {
-            options.add(MenuAction("⬢", "Lihat 3D", false) {
-                openModelViewer(entry)
-            })
-        }
+        // v1.0.39: tidak ada Lihat 3D di menu RPF
+        // Editor; model 3D hanya dibuka dari Editor 3D.
         if (entry.kind == RpfEntryKind.BINARY || entry.kind == RpfEntryKind.RESOURCE) {
             options.add(MenuAction("⇩", if (entry.kind == RpfEntryKind.RESOURCE) "Ekstrak resource" else "Ekstrak file", false) {
                 if (entry.encrypted && entry.kind == RpfEntryKind.RESOURCE) toast("Resource terenkripsi belum didukung.")
@@ -19051,6 +19139,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshEditor3dList() {
+        // v1.0.41 laporan Yudha: menu RPF Editor masih memuat
+        // model 3D. renderEntries() (daftar file RPF) ikut
+        // memanggil fungsi ini, jadi pemindaian model 3D dan
+        // popup "Memuat model 3D" muncul di RPF Editor.
+        // Sekarang daftar/pindai 3D hanya berjalan saat menu
+        // Editor 3D yang aktif; menu lain tidak memuat 3D.
+        if (!editor3dMode) return
         if (!::editor3dList.isInitialized) return
         // v1.0.27: label menu Simpan perubahan menunjukkan
         // jumlah perubahan yang belum tersimpan.
@@ -20180,6 +20275,7 @@ class MainActivity : ComponentActivity() {
         modelYmtInitial = emptyMap()
         modelYmtPanel?.visibility = View.GONE
         modelYmtOverlay?.visibility = View.GONE
+        modelYmtInlineContainer?.visibility = View.GONE
         modelYmtOverlayShown = false
         modelFullscreen = false
         modelFullscreenButton?.text = "⛶\nLayar penuh"
@@ -20441,23 +20537,133 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** v1.0.39: Kecilkan/Besarkan panel Bagian Texture
+     *  dan isi Edit .ymt. Panel yang dikecilkan hanya
+     *  menyisakan judul + tombol Besarkan, dan preview
+     *  3D membesar memakai ruangnya supaya fokus model. */
+    private fun applyModelPanelSizes() {
+        modelTexturePanelBody?.visibility =
+            if (modelTexturePanelExpanded) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+        modelTexturePanelToggle?.text =
+            if (modelTexturePanelExpanded) {
+                "▾ Kecilkan"
+            } else {
+                "▸ Besarkan"
+            }
+        modelTexturePanelToggle?.contentDescription =
+            if (modelTexturePanelExpanded) {
+                "Kecilkan menu Bagian Texture"
+            } else {
+                "Besarkan menu Bagian Texture"
+            }
+        modelYmtPanelBody?.visibility =
+            if (modelYmtPanelExpanded) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+        modelYmtPanelToggle?.text =
+            if (modelYmtPanelExpanded) {
+                "▾ Kecilkan"
+            } else {
+                "▸ Besarkan"
+            }
+        modelYmtPanelToggle?.contentDescription =
+            if (modelYmtPanelExpanded) {
+                "Kecilkan isi Edit .ymt"
+            } else {
+                "Besarkan isi Edit .ymt"
+            }
+        modelYmtHideButton?.visibility =
+            if (modelFullscreen &&
+                modelYmtDoc != null &&
+                modelYmtEntry != null
+            ) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+        // Overlay layar penuh yang dikecilkan hanya
+        // setinggi judulnya, tidak menutupi model.
+        modelYmtOverlay?.layoutParams =
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                if (modelYmtPanelExpanded) {
+                    dp((modelScreenHeightDp * 0.72f).toInt()
+                        .coerceIn(380, 760))
+                } else {
+                    dp(84)
+                },
+                Gravity.BOTTOM
+            ).apply {
+                leftMargin = dp(10); rightMargin = dp(10)
+                bottomMargin = dp(10)
+            }
+        if (!modelFullscreen && !modelPartsOpen) {
+            var heightDp = modelPreviewHeightDp
+            if (!modelTexturePanelExpanded) heightDp += 120
+            if (modelYmtDoc != null &&
+                modelYmtEntry != null &&
+                !modelYmtPanelExpanded
+            ) heightDp += 90
+            val capDp = (modelScreenHeightDp * 0.58f)
+                .toInt().coerceIn(320, 560)
+            modelPreviewRow?.layoutParams =
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(minOf(heightDp, capDp))
+                )
+        }
+    }
+
     private fun refreshYmtPanel() {
         val panel = modelYmtPanel ?: return
         val doc = modelYmtDoc
         val entry = modelYmtEntry
         // v1.0.25: panel Edit .ymt tampil juga untuk
         // kendaraan yang .ymt pasangannya terbaca,
-        // bukan hanya ped. v1.0.26: panelnya berada di
-        // bagian preview layar penuh, jadi overlay-nya
-        // hanya tampil saat layar penuh dan .ymt pasangan
-        // terbaca.
+        // bukan hanya ped. v1.0.39: panel yang sama
+        // tampil di menu bawah seperti Bagian Texture
+        // dan dipindah ke overlay saat layar penuh.
         if (doc == null || entry == null) {
             panel.visibility = View.GONE
             modelYmtOverlay?.visibility = View.GONE
+            modelYmtInlineContainer?.visibility = View.GONE
             modelYmtToggleButton?.visibility = View.GONE
+            applyModelPanelSizes()
             return
         }
         panel.visibility = View.VISIBLE
+        val inline = modelYmtInlineContainer
+        val overlay = modelYmtOverlay
+        inline?.visibility =
+            if (modelFullscreen) View.GONE else View.VISIBLE
+        val target: ViewGroup? =
+            if (modelFullscreen) overlay else inline
+        if (target != null && panel.parent !== target) {
+            (panel.parent as? ViewGroup)?.removeView(panel)
+            if (target === overlay) {
+                target.addView(panel,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ))
+            } else {
+                target.addView(panel,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ))
+            }
+        }
+        panel.setPadding(
+            dp(14), dp(12), dp(14),
+            if (modelFullscreen) dp(28) else dp(12)
+        )
         modelYmtOverlay?.visibility =
             if (modelFullscreen && modelYmtOverlayShown) {
                 View.VISIBLE
@@ -20469,6 +20675,7 @@ class MainActivity : ComponentActivity() {
         modelYmtToggleButton?.text =
             if (modelYmtOverlayShown) "🙈 Sembunyi .ymt"
             else "✏️ Edit .ymt"
+        applyModelPanelSizes()
         modelYmtTitle?.text = "✏️ Edit .ymt · ${entry.name}"
         modelYmtNote?.text =
             (if (modelIsPed) {
@@ -23740,8 +23947,42 @@ class MainActivity : ComponentActivity() {
                     val baseLeaf = folderLeaf
                         .removeSuffix("_p")
                         .removeSuffix("_P")
+                    // v1.0.38 laporan Yudha: player_zero
+                    // dan player_two tampil Franklin semua.
+                    // Di arsip streamedpeds, folder
+                    // player_zero/player_one/player_two
+                    // (dan *_p-nya) sama-sama satu tingkat,
+                    // dan pencarian lama ikut membaca
+                    // ketiganya; file komponen namanya sama
+                    // (head_000_u.ydd dll) jadi karakter
+                    // lain yang menang. Bila ada folder
+                    // senama model yang dibuka, hanya
+                    // folder itu dan pasangan *_p-nya yang
+                    // dibaca.
+                    val hasNamedFolder = archiveSnap
+                        ?.entries?.any { e ->
+                            val leaf = e.path
+                                .substringAfterLast('/')
+                            leaf.equals(base, true) ||
+                                leaf.equals(base + "_p", true)
+                        } == true
                     fun isSiblingFolder(path: String): Boolean {
+                        if (hasNamedFolder) {
+                            val leaf = path
+                                .substringAfterLast('/')
+                            return leaf.equals(base, true) ||
+                                leaf.equals(base + "_p", true)
+                        }
                         if (path in siblingFolders) return true
+                        // v1.0.37 laporan Yudha: player_zero.yft
+                        // hanya tampil kotak. .yft ped hanya
+                        // rangka, komponen modelnya di folder
+                        // player_zero dan prop di player_zero_p,
+                        // jadi folder senama model ikut dibaca.
+                        val leaf0 = path.substringAfterLast('/')
+                        if (leaf0.equals(base, true) ||
+                            leaf0.equals(base + "_p", true)
+                        ) return true
                         val leaf = path.substringAfterLast('/')
                         val leafBase = leaf.removeSuffix("_p")
                             .removeSuffix("_P")
@@ -23767,6 +24008,53 @@ class MainActivity : ComponentActivity() {
                         ?.sortedBy {
                             it.name.lowercase(Locale.US)
                         } ?: emptyList()
+                    // v1.0.37: .yft ped (player_zero.yft dll)
+                    // drawable-nya hanya kotak/rangka, bukan
+                    // model. Bila ada .ydd senama atau .ydd
+                    // komponen di foldernya, model utama
+                    // diganti dari .ydd itu supaya tampil
+                    // 3D utuh, lalu penggabungan bagian di
+                    // bawah melengkapinya. .yft kendaraan
+                    // asli (geometry banyak) tidak disentuh.
+                    if (!model.isPed && modelExt == ".yft" &&
+                        (model.vertexCount < 200 ||
+                            model.geometries.size <= 2)
+                    ) {
+                        val arch0 = archiveSnap
+                        val pairedYdd = arch0?.entries
+                            ?.firstOrNull { e ->
+                                e.kind !=
+                                    RpfEntryKind.DIRECTORY &&
+                                    e.name.equals(
+                                        "$base.ydd", true)
+                            }
+                        val seedEntry = pairedYdd ?: run {
+                            val prio = listOf(
+                                "uppr", "head", "jbib",
+                                "lowr", "hair")
+                            prio.firstNotNullOfOrNull { c ->
+                                siblings.firstOrNull {
+                                    compOf(it.name) == c
+                                }
+                            } ?: siblings.firstOrNull()
+                        }
+                        if (seedEntry != null) {
+                            try {
+                                val seedBytes = readEntryFrom(
+                                    nestedSource, seedEntry,
+                                    currentStaged[
+                                        seedEntry.displayPath])
+                                val seedModel = YftModel.parse(
+                                    seedBytes, ytdBytesList)
+                                if (seedModel.isPed &&
+                                    seedModel.geometries
+                                        .isNotEmpty() &&
+                                    seedModel.vertexCount >
+                                        model.vertexCount
+                                ) model = seedModel
+                            } catch (_: Throwable) { }
+                        }
+                    }
                     val siblingComps = siblings
                         .mapNotNull { compOf(it.name) }.toSet()
                     // v1.0.26: semua komponen sefolder ikut
@@ -23785,12 +24073,17 @@ class MainActivity : ComponentActivity() {
                         // supaya batas total file tidak
                         // menghabiskan jatah helm/kacamata:
                         // prop didahulukan sesudah rambut.
+                        // v1.0.38 laporan Yudha: player_one
+                        // tampil tanpa kepala/tangan, hanya
+                        // rambut hitam melayang. Kepala,
+                        // rambut, dan tangan didahulukan.
                         val priority = listOf(
+                            "head", "hair", "berd", "hand",
                             "uppr", "jbib", "lowr", "feet",
-                            "hair", "phead", "peyes", "pears",
+                            "phead", "peyes", "pears",
                             "accs", "teef", "task", "decl",
                             "plwrist", "prwrist", "plhand",
-                            "prhand", "head", "berd", "hand"
+                            "prhand"
                         )
                         val orderedComps = priority.filter {
                             it in mergeComps
@@ -23915,42 +24208,73 @@ class MainActivity : ComponentActivity() {
                         val variants = mutableMapOf<
                             String, MutableList<PedVariant>>()
                         var parsedCount = 0
-                        for (comp in orderedComps) {
-                            val list =
-                                mutableListOf<PedVariant>()
-                            for (sib in candidates(comp)) {
-                                if (isEntryFile(sib)) {
-                                    // Varian file yang dibuka:
-                                    // geometrinya model utama.
-                                    list.add(
-                                        PedVariant(sib, null))
-                                    continue
-                                }
-                                if (parsedCount >= 96) continue
-                                try {
-                                    val sibBytes =
-                                        readEntryFrom(
-                                            nestedSource, sib,
-                                            currentStaged[
-                                                sib.displayPath])
-                                    val sibModel =
-                                        YftModel.parse(
-                                            sibBytes,
-                                            pairedYtdBytes(sib))
-                                    // File berisi banyak varian
-                                    // sendiri: lewati supaya
-                                    // varian tidak bertumpuk.
-                                    if ((sibModel.pedComponents[
-                                            comp] ?: 1) > 1
-                                    ) continue
-                                    if (sibModel.geometries
-                                            .isEmpty()
-                                    ) continue
-                                    parsedCount++
-                                    list.add(PedVariant(
-                                        sib, sibModel))
-                                } catch (_: Throwable) { }
+                        // v1.0.38: parse dua tahap. Tahap
+                        // pertama hanya varian pertama tiap
+                        // bagian (kepala, rambut, tangan,
+                        // baju, celana, sepatu, dst) supaya
+                        // model awal selalu lengkap; batas
+                        // 96 file sebelumnya habis oleh
+                        // belasan varian baju/celana sebelum
+                        // kepala/tangan sempat dimuat,
+                        // sehingga player_one tampil tanpa
+                        // kepala dan tangan. Tahap kedua
+                        // mengisi pilihan varian sisanya
+                        // sampai batas yang sama. Urutan
+                        // label tiap bagian tetap urutan
+                        // file aslinya.
+                        val candByComp = orderedComps
+                            .associateWith { candidates(it) }
+                        val slots = orderedComps.associateWith {
+                            arrayOfNulls<PedVariant>(
+                                candByComp[it]!!.size)
+                        }
+                        fun parseVariant(
+                            comp: String, idx: Int,
+                            essential: Boolean
+                        ) {
+                            val sib = candByComp[comp]!![idx]
+                            if (isEntryFile(sib)) {
+                                slots[comp]!![idx] =
+                                    PedVariant(sib, null)
+                                return
                             }
+                            if (!essential &&
+                                parsedCount >= 96) return
+                            try {
+                                val sibBytes =
+                                    readEntryFrom(
+                                        nestedSource, sib,
+                                        currentStaged[
+                                            sib.displayPath])
+                                val sibModel =
+                                    YftModel.parse(
+                                        sibBytes,
+                                        pairedYtdBytes(sib))
+                                if ((sibModel.pedComponents[
+                                        comp] ?: 1) > 1
+                                ) return
+                                if (sibModel.geometries
+                                        .isEmpty()
+                                ) return
+                                parsedCount++
+                                slots[comp]!![idx] =
+                                    PedVariant(sib, sibModel)
+                            } catch (_: Throwable) { }
+                        }
+                        for (comp in orderedComps) {
+                            if (candByComp[comp]!!
+                                    .isNotEmpty()
+                            ) parseVariant(comp, 0, true)
+                        }
+                        for (comp in orderedComps) {
+                            for (idx in 1 until
+                                candByComp[comp]!!.size
+                            ) parseVariant(comp, idx, false)
+                        }
+                        for (comp in orderedComps) {
+                            val list = slots[comp]!!
+                                .filterNotNull()
+                                .toMutableList()
                             if (list.isNotEmpty()) {
                                 variants[comp] = list
                             }
