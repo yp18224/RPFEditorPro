@@ -289,6 +289,267 @@ data class Rpf7Archive(
                 return printable * 100 / n >= 95
             }
             fun plain() = PositionalSliceInputStream(pfd, entry.dataOffset, storedLength)
+
+            // v1.0.30 (laporan Yudha 2026-12-24): dlclist.xml yang
+            // isinya XML biasa masih ditolak terenkripsi di data
+            // fuzzy. Perbaikan lama hanya menerima plaintext bila
+            // ukurannya persis sama dengan TOC atau inflate-nya
+            // persis sebesar uncompressedSize. Repack port bisa
+            // menyisakan flag enkripsi DAN ukuran TOC yang basi:
+            // XML polos dengan storedSize != uncompressedSize,
+            // padding nol di ekor, teks UTF-16, atau deflate/zlib/
+            // gzip yang hasil decompress-nya tidak persis sebesar
+            // TOC. Percobaan longgar di bawah hanya menerima hasil
+            // yang terbukti dari isinya sendiri (seluruhnya teks,
+            // atau stream kompresi selesai bersih dan hasilnya
+            // teks / ukurannya dekat TOC), jadi ciphertext AES/NG
+            // sungguhan tetap ditolak seperti sebelumnya.
+            fun isTextBytes(bytes: ByteArray): Boolean {
+                if (bytes.isEmpty()) return false
+                var start = 0
+                if (bytes.size >= 3 &&
+                    bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() &&
+                    bytes[2] == 0xBF.toByte()
+                ) start = 3
+                val utf16Bom = bytes.size >= 2 &&
+                    ((bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) ||
+                        (bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()))
+                if (utf16Bom) start = 2
+                val remaining = bytes.size - start
+                if (remaining <= 0) return false
+                // UTF-16LE/BE: separuh byte-nya nol di posisi yang
+                // tetap, separuhnya lagi karakter terbaca.
+                if (remaining >= 4) {
+                    val pairs = remaining / 2
+                    var leZero = 0; var leText = 0
+                    var beZero = 0; var beText = 0
+                    for (i in 0 until pairs) {
+                        val a = bytes[start + i * 2].toInt() and 0xFF
+                        val b = bytes[start + i * 2 + 1].toInt() and 0xFF
+                        if (b == 0) leZero++
+                        if (a == 9 || a == 10 || a == 13 || a in 32..126) leText++
+                        if (a == 0) beZero++
+                        if (b == 9 || b == 10 || b == 13 || b in 32..126) beText++
+                    }
+                    if ((leZero * 100 / pairs >= 90 && leText * 100 / pairs >= 90) ||
+                        (beZero * 100 / pairs >= 90 && beText * 100 / pairs >= 90)
+                    ) return true
+                    if (utf16Bom) return false
+                }
+                var printable = 0
+                for (i in start until bytes.size) {
+                    val v = bytes[i].toInt() and 0xFF
+                    if (v == 0) return false
+                    if (v == 9 || v == 10 || v == 13 || v in 32..126 || v >= 128) printable++
+                }
+                return printable * 100 / remaining >= 95
+            }
+
+            fun tryPlainFuzzy(target: OutputStream): Boolean {
+                val cap = 32L * 1024L * 1024L
+                val fileLength = try {
+                    Os.fstat(pfd.fileDescriptor).st_size
+                } catch (_: Throwable) { -1L }
+                val remaining = if (fileLength > entry.dataOffset)
+                    fileLength - entry.dataOffset else -1L
+                fun readSlice(length: Long): ByteArray? {
+                    if (length <= 0L || length > cap) return null
+                    if (remaining >= 0L && length > remaining) return null
+                    return try {
+                        readAt(pfd, entry.dataOffset, length.toInt()).array()
+                    } catch (_: Throwable) { null }
+                }
+                fun trimmed(bytes: ByteArray): ByteArray {
+                    var end = bytes.size
+                    while (end > 0 && bytes[end - 1].toInt() == 0) end--
+                    var begin = 0
+                    // Padding nol/spasi di kepala sebelum XML.
+                    while (begin < end && begin <= 512 &&
+                        (bytes[begin].toInt() == 0 ||
+                            bytes[begin] == ' '.code.toByte() ||
+                            bytes[begin] == '\t'.code.toByte() ||
+                            bytes[begin] == '\r'.code.toByte() ||
+                            bytes[begin] == '\n'.code.toByte())
+                    ) begin++
+                    if (begin > 512) begin = 0
+                    return bytes.copyOfRange(begin, end)
+                }
+                fun endsAsXml(bytes: ByteArray): Boolean {
+                    var end = bytes.size
+                    while (end > 0) {
+                        val v = bytes[end - 1].toInt() and 0xFF
+                        if (v == 0 || v == 9 || v == 10 || v == 13 || v == 32) end--
+                        else break
+                    }
+                    if (end <= 0) return false
+                    if (bytes[end - 1] == '>'.code.toByte()) return true
+                    // UTF-16: '>' diikuti/didahului byte nol.
+                    return end >= 2 &&
+                        ((bytes[end - 2] == '>'.code.toByte() &&
+                            bytes[end - 1].toInt() == 0) ||
+                            (bytes[end - 1] == '>'.code.toByte() &&
+                                bytes[end - 2].toInt() == 0))
+                }
+
+                // 1) XML/teks polos, ukuran TOC mana pun yang basi.
+                val candidateLengths = linkedSetOf(
+                    entry.uncompressedSize, storedLength, entry.storedSize
+                )
+                val textCandidates = ArrayList<ByteArray>()
+                for (length in candidateLengths) {
+                    val raw = readSlice(length) ?: continue
+                    val body = trimmed(raw)
+                    if (body.isNotEmpty() && isTextBytes(body)) {
+                        textCandidates.add(body)
+                    }
+                }
+                if (textCandidates.isNotEmpty()) {
+                    val complete = textCandidates.filter { endsAsXml(it) }
+                    val chosen = when {
+                        complete.isNotEmpty() ->
+                            complete.maxByOrNull { it.size }!!
+                        // Belum ada yang berakhir sebagai XML utuh:
+                        // mungkin kedua ukuran TOC lebih kecil dari
+                        // isi sebenarnya. Baca lebih jauh dan ambil
+                        // awalan teksnya sampai padding/biner entry
+                        // berikutnya, bila berakhir sebagai XML.
+                        else -> {
+                            val base = maxOf(
+                                entry.uncompressedSize, storedLength
+                            )
+                            val extended = readSlice(
+                                minOf(cap, base + 1024L * 1024L)
+                            )
+                            var found: ByteArray? = null
+                            if (extended != null) {
+                                var end = 0
+                                while (end < extended.size) {
+                                    val v = extended[end].toInt() and 0xFF
+                                    if (v == 0) break
+                                    if (!(v == 9 || v == 10 || v == 13 ||
+                                            v in 32..126 || v >= 128)
+                                    ) break
+                                    end++
+                                }
+                                val body = trimmed(
+                                    extended.copyOfRange(0, end)
+                                )
+                                if (body.size > (textCandidates
+                                        .maxOfOrNull { it.size } ?: 0) &&
+                                    isTextBytes(body) && endsAsXml(body)
+                                ) found = body
+                            }
+                            found ?: textCandidates.maxByOrNull { it.size }!!
+                        }
+                    }
+                    target.write(chosen)
+                    target.flush()
+                    return true
+                }
+
+                // Kedua ukuran TOC kosong/basi kecil, tetapi di
+                // offset-nya langsung XML polos: ambil awalan
+                // teksnya bila berakhir sebagai XML utuh.
+                if (textCandidates.isEmpty()) {
+                    val base = maxOf(entry.uncompressedSize, storedLength)
+                    val probe = readSlice(minOf(cap, base + 1024L * 1024L))
+                    if (probe != null) {
+                        var end = 0
+                        while (end < probe.size) {
+                            val v = probe[end].toInt() and 0xFF
+                            if (v == 0) break
+                            if (!(v == 9 || v == 10 || v == 13 ||
+                                    v in 32..126 || v >= 128)
+                            ) break
+                            end++
+                        }
+                        val body = trimmed(probe.copyOfRange(0, end))
+                        if (body.size >= 32 && body.size > base &&
+                            isTextBytes(body) && endsAsXml(body) &&
+                            body.any { it == '<'.code.toByte() }
+                        ) {
+                            target.write(body)
+                            target.flush()
+                            return true
+                        }
+                    }
+                }
+
+                // 2) Deflate mentah / zlib / gzip polos yang hasil
+                // decompress-nya tidak persis sebesar TOC.
+                fun inflateTolerant(
+                    input: ByteArray, mode: Int
+                ): ByteArray? {
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(64 * 1024)
+                    try {
+                        if (mode == 3) {
+                            java.util.zip.GZIPInputStream(
+                                java.io.ByteArrayInputStream(input)
+                            ).use { gzip ->
+                                while (true) {
+                                    val n = gzip.read(buffer)
+                                    if (n < 0) break
+                                    if (out.size() + n > cap) return null
+                                    out.write(buffer, 0, n)
+                                }
+                            }
+                        } else {
+                            val inflater = Inflater(mode == 1)
+                            try {
+                                inflater.setInput(input)
+                                while (!inflater.finished()) {
+                                    val n = inflater.inflate(buffer)
+                                    if (n > 0) {
+                                        if (out.size() + n > cap) return null
+                                        out.write(buffer, 0, n)
+                                    } else if (inflater.needsInput() ||
+                                        inflater.needsDictionary()
+                                    ) {
+                                        return null
+                                    }
+                                }
+                            } finally {
+                                inflater.end()
+                            }
+                        }
+                    } catch (_: Throwable) {
+                        return null
+                    }
+                    val body = out.toByteArray()
+                    if (body.isEmpty()) return null
+                    val uncompressed = entry.uncompressedSize
+                    val sizeClose = uncompressed <= 0L ||
+                        kotlin.math.abs(body.size.toLong() - uncompressed) <=
+                        maxOf(4096L, uncompressed / 20L)
+                    val magicOk = body.size >= 4 &&
+                        ((body[0] == 'R'.code.toByte() &&
+                            body[1] == 'P'.code.toByte()) ||
+                            (body[0] == 'R'.code.toByte() &&
+                                body[1] == 'S'.code.toByte()))
+                    return if (isTextBytes(trimmed(body)) || sizeClose || magicOk) {
+                        body
+                    } else null
+                }
+                val inputLengths = linkedSetOf(
+                    storedLength,
+                    minOf(
+                        cap,
+                        maxOf(storedLength, entry.uncompressedSize) + 4096L
+                    )
+                )
+                for (length in inputLengths) {
+                    val input = readSlice(length) ?: continue
+                    for (mode in intArrayOf(1, 2, 3)) {
+                        val body = inflateTolerant(input, mode) ?: continue
+                        target.write(body)
+                        target.flush()
+                        return true
+                    }
+                }
+                return false
+            }
+
             if (!entry.encrypted) {
                 attempt(plain(), output)
                 return
@@ -335,6 +596,9 @@ data class Rpf7Archive(
                     return
                 }
             }
+            // v1.0.30: isi polos dengan ukuran TOC basi (dlclist.xml
+            // data fuzzy). Divalidasi dari isinya, lihat tryPlainFuzzy.
+            if (tryPlainFuzzy(output)) return
             val key = RpfCrypto.aesKey
             if (key != null && key.size == 32) {
                 try {
