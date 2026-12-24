@@ -137,7 +137,7 @@ jobs:
 
       - name: Align JVM target to 17
         run: |
-          if ! grep -q "jvmTarget" RPFEditorPro/app/build.gradle.kts; then
+          sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g' RPFEditorPro/app/build.gradle.kts; if ! grep -q "jvmTarget" RPFEditorPro/app/build.gradle.kts; then
             cat >> RPFEditorPro/app/build.gradle.kts <<'EOF'
 
           tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
