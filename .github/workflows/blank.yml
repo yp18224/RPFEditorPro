@@ -43,7 +43,7 @@ jobs:
           cp Ytd.kt "$DEST/Ytd.kt"
           cp Ydd.kt "$DEST/Ydd.kt"
           cp Ymt.kt "$DEST/Ymt.kt"
-          for f in MetaParser.kt XmlHighlight.kt DlcPack.kt GameConfig.kt; do
+          for f in *.kt; do
             if [ -f "$f" ]; then cp "$f" "$DEST/$f"; fi
           done
           if [ -f AndroidManifest.xml ]; then
