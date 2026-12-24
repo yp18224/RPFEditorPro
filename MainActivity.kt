@@ -91,6 +91,8 @@ import java.util.Collections
 import java.util.Locale
 import java.util.WeakHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
@@ -665,6 +667,33 @@ internal object Lang {
         "Versi 1.0.33 — lihat apa yang baru" to
             "Version 1.0.33 — see what's new",
         "✨ Apa yang baru di v1.0.33" to "✨ What's new in v1.0.33",
+        "Versi 1.0.35" to "Version 1.0.35",
+        "Versi 1.0.35 — lihat apa yang baru" to
+            "Version 1.0.35 — see what's new",
+        "✨ Apa yang baru di v1.0.35" to "✨ What's new in v1.0.35",
+        "Versi 1.0.36" to "Version 1.0.36",
+        "Versi 1.0.36 — lihat apa yang baru" to
+            "Version 1.0.36 — see what's new",
+        "✨ Apa yang baru di v1.0.36" to "✨ What's new in v1.0.36",
+        "• Halaman awal kini lebih ringkas: kartu menu dibuat lebih pendek supaya bagian Riwayat file terakhir di bawahnya terlihat jelas, tidak terpotong di tepi bawah layar. Judul riwayat, tombol Hapus riwayat, dan file terakhirnya kini tampil utuh; daftar riwayat tetap bisa digulir untuk melihat file lainnya." to
+            "• The home screen is now more compact: the menu cards are shorter so the Recent files section below them is clearly visible, not cut off at the bottom edge of the screen. The history title, Clear history button, and your recent files now show in full; the history list can still be scrolled to see the rest.",
+        "• Cari di semua RPF jauh lebih cepat: beberapa RPF dipindai bersamaan dan arsip .rpf di dalamnya dibaca langsung di tempatnya tanpa diekstrak dulu. Ketuk hasil pencarian dan filenya langsung dibuka: .ytd ke isi tekstur, .ydd/.yft ke preview 3D, .ymt ke Edit .ymt, .xml/.meta ke editor, folder dan .rpf langsung masuk ke dalamnya." to
+            "• Search all RPFs is much faster: several RPFs are scanned at once and .rpf archives inside them are read in place without extracting them first. Tap a search result and the file opens right away: .ytd to its textures, .ydd/.yft to the 3D preview, .ymt to Edit .ymt, .xml/.meta to the editor, folders and .rpf open directly.",
+        "• Editor 3D: tombol 📷 Foto kini juga ada di kartu preview, ketuk untuk menyimpan foto model langsung ke galeri (album RPF Editor Pro)." to
+            "• 3D Editor: a 📷 Photo button is now also on the preview card; tap it to save a photo of the model straight to the gallery (RPF Editor Pro album).",
+        "• Buat Ped kini bisa Simpan dlc.rpf langsung: beri nama ped dan pilih perempuan/laki-laki, hasilnya dlc.rpf siap taruh di folder dlcpacks, lengkap dengan baris dlclist.xml yang bisa disalin. Simpan ZIP hasil edit tetap ada." to
+            "• Create Ped can now Save dlc.rpf directly: name the ped and choose female/male, and the result is a dlc.rpf ready for the dlcpacks folder, with a copyable dlclist.xml line. Save edited ZIP is still there.",
+        "• Favorit file dan folder: tekan lama file/folder di dalam RPF lalu pilih ⭐ Tambah ke favorit. Daftarnya ada di Menu aksi file → ⭐ Favorit file/folder; ketuk favorit untuk langsung membuka file/folder itu, ketuk ✕ untuk menghapusnya dari favorit." to
+            "• File and folder favorites: long-press a file/folder inside an RPF and choose ⭐ Add to favorites. The list is in File actions menu → ⭐ File/folder favorites; tap a favorite to open that file/folder right away, tap ✕ to remove it from favorites.",
+        "📷 Foto" to "📷 Photo",
+        "📷\nFoto" to "📷\nPhoto",
+        "💾 Simpan dlc.rpf" to "💾 Save dlc.rpf",
+        "⭐ Favorit file/folder" to "⭐ File/folder favorites",
+        "⭐ Tambah ke favorit" to "⭐ Add to favorites",
+        "⭐ Hapus dari favorit" to "⭐ Remove from favorites",
+        "⚠️ Ini bukan versi resmi" to "⚠️ This is not the official version",
+        "Tanda tangan APK ini berbeda dari versi resmi RPF Editor Pro buatan Yudha Pratama. Salinan seperti ini bisa saja sudah diubah orang lain. Sebaiknya download versi resmi dari GitHub yp18224/RPFEditorPro." to
+            "This APK signature differs from the official RPF Editor Pro by Yudha Pratama. A copy like this may have been modified by someone else. Please download the official version from GitHub yp18224/RPFEditorPro.",
         "• Update makin mudah: tombol Periksa update kini juga ada di halaman awal. Keterangan versi baru hanya muncul sekali, dengan pilihan Nanti (diingatkan lagi besok) dan Lewati versi ini. Tekan UPDATE dan APK versi barunya langsung terdownload di dalam aplikasi, lalu muncul tombol Pasang untuk memasangnya menimpa aplikasi lama tanpa uninstall, jadi riwayat file terakhir tetap ada sesudah update. Popup versi baru juga berisi panduan ON/OFF konversi .ytd dan .ydd." to
             "• Updating is easier: the Check for updates button is now also on the home screen. The new-version notice appears only once, with Later (remind me tomorrow) and Skip this version choices. Tap UPDATE and the new APK downloads right inside the app, then an Install button appears to install it over the old app without uninstalling, so your recent file history stays after updating. The new-version popup also includes the .ytd and .ydd conversion ON/OFF guide.",
         "LEWATI VERSI INI" to "SKIP THIS VERSION",
@@ -4572,6 +4601,14 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(
             ActivityResultContracts.CreateDocument("application/zip")
         ) { uri -> if (uri != null) saveBuatPedZipTo(uri) }
+    // v1.0.35 Buat Ped: simpan langsung jadi dlc.rpf.
+    private var pendingBuatPedDlcName: String = ""
+    private var pendingBuatPedDlcFemale: Boolean = true
+    private val saveBuatPedDlc =
+        registerForActivityResult(
+            ActivityResultContracts.CreateDocument(
+                "application/octet-stream")
+        ) { uri -> if (uri != null) saveBuatPedDlcTo(uri) }
 
     private fun aesKeyFile(): File = File(filesDir, "rpf-aes-key.bin")
 
@@ -4880,7 +4917,7 @@ class MainActivity : ComponentActivity() {
         themeColumn.addView(controlLabels)
         refreshLanguageButton()
         val versionText = TrTextView(this).apply {
-            text = "1.0.33"
+            text = "1.0.36"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -4888,7 +4925,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(6), dp(4), dp(6), dp(4))
             isClickable = true
             isFocusable = true
-            contentDescription = "Versi 1.0.33 — lihat apa yang baru"
+            contentDescription = "Versi 1.0.36 — lihat apa yang baru"
             setOnClickListener { showWhatsNewDialog() }
         }
         optionsButton = makeButton("☰ Pilihan", accent = false) {
@@ -5122,6 +5159,10 @@ class MainActivity : ComponentActivity() {
         }
         homeRecentScroll = ScrollView(this).apply {
             isFillViewport = true
+            // v1.0.36: ruang aman di bawah daftar riwayat
+            // supaya item terakhir tidak terpotong tepi layar.
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(18))
             addView(homeRecentContainer)
         }
         main.addView(homeRecentScroll, LinearLayout.LayoutParams(
@@ -6383,6 +6424,12 @@ class MainActivity : ComponentActivity() {
                 setTextColor(Theme.text())
                 contentDescription = desc
             }
+        previewBottomRight.addView(roundPreviewButton(
+            "📷\nFoto", "Simpan foto preview 3D ke galeri"
+        ) { captureModelPhoto() },
+            LinearLayout.LayoutParams(dp(58), dp(58)).apply {
+                marginEnd = dp(8)
+            })
         val fullscreenBtn = roundPreviewButton(
             "⛶\nLayar penuh", "Perbesar preview layar penuh"
         ) { toggleModelFullscreen() }
@@ -6968,7 +7015,23 @@ class MainActivity : ComponentActivity() {
         // Pop up apa yang baru hanya sekali per versi; bila dialog
         // crash diagnostik sedang tampil, tunda ke pembukaan
         // berikutnya agar tidak bertumpuk dan tidak terlewat.
-        if (!showPreviousCrashIfAny()) {
+        // v1.0.34: salinan APK yang dibongkar dan dipasang
+        // ulang dengan key orang lain diberi peringatan bukan
+        // versi resmi. Aplikasi tetap berjalan.
+        if (!Shield.signatureOfficial(this)) {
+            darkAlertBuilder()
+                .setTitle("⚠️ Ini bukan versi resmi")
+                .setMessage(
+                    "Tanda tangan APK ini berbeda dari versi " +
+                        "resmi RPF Editor Pro buatan Yudha " +
+                        "Pratama. Salinan seperti ini bisa saja " +
+                        "sudah diubah orang lain. Sebaiknya " +
+                        "download versi resmi dari GitHub " +
+                        "yp18224/RPFEditorPro."
+                )
+                .setPositiveButton("TUTUP", null)
+                .create().showDark()
+        } else if (!showPreviousCrashIfAny()) {
             if (!maybeShowWhatsNew()) checkForUpdate(manual = false)
         }
     }
@@ -7076,10 +7139,10 @@ class MainActivity : ComponentActivity() {
     private fun maybeShowWhatsNew(): Boolean {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
         if (prefs.getString("whats_new_seen_version", null) ==
-            "1.0.33"
+            "1.0.36"
         ) return false
         prefs.edit()
-            .putString("whats_new_seen_version", "1.0.33")
+            .putString("whats_new_seen_version", "1.0.36")
             .apply()
         showWhatsNewDialog(checkUpdateAfter = true)
         return true
@@ -7100,7 +7163,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(bodyText(
-                "• Update makin mudah: tombol Periksa update kini juga ada di halaman awal. Keterangan versi baru hanya muncul sekali, dengan pilihan Nanti (diingatkan lagi besok) dan Lewati versi ini. Tekan UPDATE dan APK versi barunya langsung terdownload di dalam aplikasi, lalu muncul tombol Pasang untuk memasangnya menimpa aplikasi lama tanpa uninstall, jadi riwayat file terakhir tetap ada sesudah update. Popup versi baru juga berisi panduan ON/OFF konversi .ytd dan .ydd."
+                "• Halaman awal kini lebih ringkas: kartu menu dibuat lebih pendek supaya bagian Riwayat file terakhir di bawahnya terlihat jelas, tidak terpotong di tepi bawah layar. Judul riwayat, tombol Hapus riwayat, dan file terakhirnya kini tampil utuh; daftar riwayat tetap bisa digulir untuk melihat file lainnya."
             ))
             addView(bodyText("⚠️ Selalu backup file RPF", bold = true))
             addView(bodyText(
@@ -7119,7 +7182,7 @@ class MainActivity : ComponentActivity() {
                 "☕ Dukung pengembangan aplikasi lewat Saweria:", bold = true
             ))
             addView(TrTextView(this@MainActivity).apply {
-                text = "https://saweria.co/Yudhapratama18224"
+                text = Shield.saweria
                 textSize = 14f
                 setTextColor(Theme.c(167, 139, 250))
                 paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
@@ -7128,13 +7191,13 @@ class MainActivity : ComponentActivity() {
                 isFocusable = true
                 contentDescription = "Buka Saweria"
                 setOnClickListener {
-                    openLink("https://saweria.co/Yudhapratama18224")
+                    openLink(Shield.saweria)
                 }
             })
         }
         val scroll = ScrollView(this).apply { addView(content) }
         darkAlertBuilder()
-            .setTitle("✨ Apa yang baru di v1.0.33")
+            .setTitle("✨ Apa yang baru di v1.0.36")
             .setView(scroll)
             .setPositiveButton("TUTUP", null)
             .setOnDismissListener {
@@ -7167,10 +7230,8 @@ class MainActivity : ComponentActivity() {
             var failed = false
             var conn: HttpURLConnection? = null
             try {
-                conn = (URL(
-                    "https://api.github.com/repos/yp18224/" +
-                        "RPFEditorPro/releases/latest"
-                ).openConnection() as HttpURLConnection).apply {
+                conn = (URL(Shield.updateApi)
+                    .openConnection() as HttpURLConnection).apply {
                     connectTimeout = 8000
                     readTimeout = 8000
                     setRequestProperty("Accept",
@@ -7229,7 +7290,7 @@ class MainActivity : ComponentActivity() {
                     }
                     return@runOnUiThread
                 }
-                val current = "1.0.33"
+                val current = "1.0.36"
                 if (!isVersionNewer(tag, current)) {
                     if (manual) {
                         darkAlertBuilder()
@@ -7355,8 +7416,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 val url = apkUrl
                 if (url == null) {
-                    openLink(releaseUrl ?: ("https://github.com/" +
-                        "yp18224/RPFEditorPro/releases/latest"))
+                    openLink(releaseUrl ?: Shield.releases)
                 } else {
                     downloadUpdateApk(tag, url, status, progress,
                         updateButton) { file ->
@@ -9152,7 +9212,7 @@ class MainActivity : ComponentActivity() {
                     ".rpf di dalamnya, dan $recentCount file " +
                     "di riwayat terakhir. Hasilnya menunjukkan " +
                     "file itu ada di RPF mana; ketuk hasil " +
-                    "untuk membuka lokasinya.")
+                    "dan filenya langsung dibuka.")
             .setView(input)
             .setNegativeButton("BATAL", null)
             .setPositiveButton("CARI") { _, _ ->
@@ -9166,6 +9226,12 @@ class MainActivity : ComponentActivity() {
             .create().showDark()
     }
 
+    // v1.0.35: pencarian semua RPF dipercepat. Beberapa RPF
+    // teratas dipindai bersamaan (maks 4), dan arsip .rpf di
+    // dalam yang tersimpan polos dibaca TOC-nya langsung di
+    // tempat (parseAt) tanpa mengekstrak seluruh arsip dalam
+    // ke cache — itu yang dulu paling lama. Arsip dalam yang
+    // terkompresi/terenkripsi tetap diekstrak seperti semula.
     private fun runGlobalSearch(query: String) {
         val q = query.lowercase(Locale.US)
         val sources = linkedMapOf<String, String>()
@@ -9189,36 +9255,81 @@ class MainActivity : ComponentActivity() {
             "Mencari \"$query\" di semua RPF…",
             0, sources.size)
         worker.execute {
-            val hits = mutableListOf<GlobalHit>()
-            var archivesScanned = 0
-            var nestedScanned = 0
-            var skipped = 0
+            val hits = java.util.Collections
+                .synchronizedList(mutableListOf<GlobalHit>())
+            val archivesScanned = AtomicInteger(0)
+            val nestedScanned = AtomicInteger(0)
+            val skipped = AtomicInteger(0)
+            val doneSources = AtomicInteger(0)
+
+            // parentFile != null: arsip ini ada di file cache
+            // hasil ekstrak (baseOffset 0 di file itu).
+            // parentFile == null: arsip ini ada di dalam file
+            // teratas uriString pada posisi baseOffset.
             fun scanArch(
                 arch: Rpf7Archive, parentFile: File?,
+                baseOffset: Long,
                 archiveName: String, uriString: String,
                 chain: List<String>, depth: Int
             ) {
                 for (e in arch.entries) {
                     if (hits.size >= 300) return
                     if (e.index == 0) continue
-                    if (e.name.lowercase(Locale.US)
-                            .contains(q) ||
-                        e.displayPath.lowercase(Locale.US)
-                            .contains(q)
+                    if (e.name.contains(q, ignoreCase = true) ||
+                        e.displayPath.contains(
+                            q, ignoreCase = true)
                     ) {
-                        hits.add(GlobalHit(
-                            archiveName, uriString, chain,
-                            e.displayPath, e.name))
+                        synchronized(hits) {
+                            if (hits.size < 300) hits.add(
+                                GlobalHit(archiveName,
+                                    uriString, chain,
+                                    e.displayPath, e.name))
+                        }
                     }
                 }
                 if (depth >= 6) return
                 for (e in arch.entries) {
                     if (hits.size >= 300 ||
-                        nestedScanned >= 300) return
+                        nestedScanned.get() >= 300) return
                     if (e.kind == RpfEntryKind.DIRECTORY ||
                         !e.name.lowercase(Locale.US)
                             .endsWith(".rpf")) continue
-                    nestedScanned++
+                    nestedScanned.incrementAndGet()
+                    val childLength = if (e.storedSize == 0L)
+                        e.uncompressedSize else e.storedSize
+                    // Jalan cepat: tersimpan polos tanpa
+                    // kompresi/enkripsi -> baca TOC langsung
+                    // di tempatnya, tanpa ekstrak ke cache.
+                    if (e.kind == RpfEntryKind.BINARY &&
+                        e.storedSize == 0L && !e.encrypted &&
+                        childLength >= 16L
+                    ) {
+                        try {
+                            val src = parentFile?.let {
+                                ParcelFileDescriptor.open(it,
+                                    ParcelFileDescriptor
+                                        .MODE_READ_ONLY)
+                            } ?: contentResolver
+                                .openFileDescriptor(
+                                    Uri.parse(uriString), "r")
+                                ?: throw IllegalStateException(
+                                    "Sumber tidak tersedia.")
+                            val child = src.use { pfd ->
+                                Rpf7Archive.parseAt(
+                                    pfd,
+                                    baseOffset + e.dataOffset,
+                                    childLength)
+                            }
+                            scanArch(child, parentFile,
+                                baseOffset + e.dataOffset,
+                                archiveName, uriString,
+                                chain + e.displayPath,
+                                depth + 1)
+                            continue
+                        } catch (_: Throwable) {
+                            // Jatuh ke jalan ekstrak di bawah.
+                        }
+                    }
                     var temp: File? = null
                     try {
                         temp = File(cacheDir,
@@ -9233,11 +9344,18 @@ class MainActivity : ComponentActivity() {
                                 Uri.parse(uriString), "r")
                             ?: throw IllegalStateException(
                                 "Sumber tidak tersedia.")
+                        // Entry di arsip dalam offsetnya
+                        // relatif; geser ke posisi sebenarnya
+                        // di file induk sebelum diekstrak.
+                        val shifted = if (baseOffset == 0L) e
+                            else e.copy(
+                                dataOffset = baseOffset +
+                                    e.dataOffset)
                         src.use { pfd ->
                             temp.outputStream()
                                 .buffered(1024 * 1024).use { out ->
                                     Rpf7Archive.extractEntry(
-                                        pfd, e, out,
+                                        pfd, shifted, out,
                                         parentFile?.length()
                                             ?: -1L)
                                 }
@@ -9249,50 +9367,68 @@ class MainActivity : ComponentActivity() {
                             Rpf7Archive.parse(
                                 pfd, temp.length())
                         }
-                        scanArch(child, temp, archiveName,
+                        scanArch(child, temp, 0L, archiveName,
                             uriString,
                             chain + e.displayPath, depth + 1)
                     } catch (_: Throwable) {
-                        skipped++
+                        skipped.incrementAndGet()
                     } finally {
                         temp?.delete()
                     }
                 }
             }
-            var index = 0
+
+            val pool = Executors.newFixedThreadPool(
+                minOf(4, sources.size))
+            val latch = CountDownLatch(sources.size)
             for ((uriString, name) in sources) {
-                index++
-                showPrepareProgress(
-                    "Mencari \"$query\" di semua RPF…",
-                    index, sources.size, name)
-                try {
-                    val uri = Uri.parse(uriString)
-                    val pfd = contentResolver
-                        .openFileDescriptor(uri, "r")
-                        ?: throw IllegalStateException(
-                            "File tidak dapat dibuka.")
-                    val length = try {
-                        Os.fstat(pfd.fileDescriptor).st_size
-                    } catch (_: Throwable) { -1L }
-                    val parsed = pfd.use {
-                        Rpf7Archive.parse(
-                            it,
-                            if (length > 0) length
-                            else querySize(uri))
+                pool.execute {
+                    try {
+                        if (hits.size < 300) {
+                            val uri = Uri.parse(uriString)
+                            val pfd = contentResolver
+                                .openFileDescriptor(uri, "r")
+                                ?: throw IllegalStateException(
+                                    "File tidak dapat dibuka.")
+                            val length = try {
+                                Os.fstat(pfd.fileDescriptor)
+                                    .st_size
+                            } catch (_: Throwable) { -1L }
+                            val parsed = pfd.use {
+                                Rpf7Archive.parse(
+                                    it,
+                                    if (length > 0) length
+                                    else querySize(uri))
+                            }
+                            archivesScanned.incrementAndGet()
+                            scanArch(parsed, null, 0L, name,
+                                uriString, emptyList(), 0)
+                        }
+                    } catch (_: Throwable) {
+                        skipped.incrementAndGet()
+                    } finally {
+                        val done = doneSources
+                            .incrementAndGet()
+                        showPrepareProgress(
+                            "Mencari \"$query\" di semua RPF…",
+                            done, sources.size, name)
+                        latch.countDown()
                     }
-                    archivesScanned++
-                    scanArch(parsed, null, name, uriString,
-                        emptyList(), 0)
-                } catch (_: Throwable) {
-                    skipped++
                 }
-                if (hits.size >= 300) break
+            }
+            latch.await()
+            pool.shutdown()
+            val sorted = synchronized(hits) {
+                hits.sortedWith(compareBy(
+                    { it.archiveName.lowercase(Locale.US) },
+                    { it.chain.size },
+                    { it.entryPath.lowercase(Locale.US) }))
             }
             runOnUiThread {
                 hideProgress()
                 showGlobalResults(
-                    query, hits, archivesScanned,
-                    nestedScanned, skipped)
+                    query, sorted, archivesScanned.get(),
+                    nestedScanned.get(), skipped.get())
             }
         }
     }
@@ -9447,8 +9583,454 @@ class MainActivity : ComponentActivity() {
         renderEntries()
         renderActions()
         refreshStatus()
-        toast("Ketemu: " + target.displayPath)
+        // v1.0.35: hasil pencarian/favorit langsung dibuka
+        // sesuai jenis filenya, tidak hanya ditunjuk.
+        val lower = target.name.lowercase(Locale.US)
+        when {
+            target.kind == RpfEntryKind.DIRECTORY -> Unit
+            lower.endsWith(".rpf") &&
+                target.kind == RpfEntryKind.BINARY ->
+                openNestedArchive(target)
+            lower.endsWith(".ytd") ->
+                openYtdEditor(target, null)
+            lower.endsWith(".ymt") ->
+                openYmtEditor(target, null)
+            isXmlName(target.name) &&
+                (target.kind == RpfEntryKind.BINARY ||
+                    target.kind == RpfEntryKind.RESOURCE) ->
+                openXmlEditor(target, null)
+            (lower.endsWith(".ydd") ||
+                lower.endsWith(".yft")) &&
+                target.kind == RpfEntryKind.RESOURCE ->
+                openModelViewer(target)
+            else -> showEntryOperations(target)
+        }
         return true
+    }
+
+    // ---------- FAVORIT FILE/FOLDER (v1.0.35) ----------
+    // Disimpan di SharedPreferences: uri RPF teratas, nama
+    // arsip, rantai arsip di dalam, path entry, nama entry.
+    // Ketuk favorit membuka file/folder itu langsung lewat
+    // jalur hasil pencarian (openGlobalHit).
+    private fun favoriteEntries(): MutableList<GlobalHit> {
+        val raw = getSharedPreferences("rpf_editor", MODE_PRIVATE)
+            .getStringSet("favorite_entries", emptySet())
+            ?: emptySet()
+        return raw.mapNotNull { line ->
+            val f = line.split("\u0001")
+            if (f.size < 5) null else GlobalHit(
+                archiveName = f[1], uriString = f[0],
+                chain = if (f[2].isEmpty()) emptyList()
+                    else f[2].split("\u0002"),
+                entryPath = f[3], entryName = f[4])
+        }.sortedWith(compareBy(
+            { it.archiveName.lowercase(Locale.US) },
+            { it.entryPath.lowercase(Locale.US) }))
+            .toMutableList()
+    }
+
+    private fun saveFavoriteEntries(list: List<GlobalHit>) {
+        val raw = list.map { hit ->
+            listOf(hit.uriString, hit.archiveName,
+                hit.chain.joinToString("\u0002"),
+                hit.entryPath, hit.entryName)
+                .joinToString("\u0001")
+        }.toSet()
+        getSharedPreferences("rpf_editor", MODE_PRIVATE)
+            .edit().putStringSet("favorite_entries", raw)
+            .apply()
+    }
+
+    private fun currentChain(): List<String> =
+        archiveStack.mapNotNull { it.parentEntryPath } +
+            listOfNotNull(currentParentEntryPath)
+
+    private fun isFavorite(entry: Rpf7Entry): Boolean {
+        val uri = selectedUri?.toString() ?: return false
+        val chain = currentChain()
+        return favoriteEntries().any {
+            it.uriString == uri && it.chain == chain &&
+                it.entryPath == entry.displayPath
+        }
+    }
+
+    private fun toggleFavoriteEntry(entry: Rpf7Entry) {
+        val uri = selectedUri
+        if (uri == null || looseMode) {
+            toast("Favorit hanya untuk file/folder di " +
+                "dalam RPF yang dibuka.")
+            return
+        }
+        val chain = currentChain()
+        val list = favoriteEntries()
+        val existing = list.firstOrNull {
+            it.uriString == uri.toString() &&
+                it.chain == chain &&
+                it.entryPath == entry.displayPath
+        }
+        if (existing != null) {
+            list.remove(existing)
+            saveFavoriteEntries(list)
+            toast("Dihapus dari favorit: " + entry.name)
+        } else {
+            val archiveName = loadRecentRpf().firstOrNull {
+                it.uriString == uri.toString()
+            }?.name ?: queryName(uri)
+            list.add(GlobalHit(archiveName, uri.toString(),
+                chain, entry.displayPath, entry.name))
+            saveFavoriteEntries(list)
+            toast("⭐ Ditambah ke favorit: " + entry.name)
+        }
+    }
+
+    private fun showFavoritesDialog() {
+        val favorites = favoriteEntries()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        lateinit var dialog: AlertDialog
+        if (favorites.isEmpty()) {
+            container.addView(TrTextView(this).apply {
+                text = "Belum ada favorit. Tekan lama " +
+                    "file/folder di dalam RPF, lalu pilih " +
+                    "⭐ Tambah ke favorit."
+                textSize = 14f
+                setTextColor(Theme.c(203, 213, 225))
+            })
+        }
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        favorites.forEach { hit ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = roundedBg(Theme.c(35, 39, 51), 12)
+                setPadding(dp(12), dp(8), dp(8), dp(8))
+            }
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                isClickable = true; isFocusable = true
+                contentDescription = "Buka favorit " +
+                    hit.entryName + " di " + hit.archiveName
+                setOnClickListener {
+                    dialog.dismiss()
+                    openGlobalHit(hit)
+                }
+            }
+            texts.addView(TrTextView(this).apply {
+                text = "⭐ " + hit.entryName
+                textSize = 14.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Theme.text())
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            texts.addView(TrTextView(this).apply {
+                text = hit.archiveName +
+                    (if (hit.chain.isNotEmpty()) " > " +
+                        hit.chain.joinToString(" > ")
+                    else "") + " › " + hit.entryPath
+                textSize = 11.5f
+                setTextColor(Theme.c(160, 170, 190))
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.MIDDLE
+            })
+            row.addView(texts, LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(makeButton("✕ Hapus", accent = false) {
+                val updated = favoriteEntries()
+                updated.removeAll {
+                    it.uriString == hit.uriString &&
+                        it.chain == hit.chain &&
+                        it.entryPath == hit.entryPath
+                }
+                saveFavoriteEntries(updated)
+                toast("Dihapus dari favorit: " + hit.entryName)
+                dialog.dismiss()
+                showFavoritesDialog()
+            }.apply {
+                textSize = 12f; maxLines = 1
+                minimumHeight = dp(44)
+                contentDescription =
+                    "Hapus " + hit.entryName + " dari favorit"
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT))
+            list.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) })
+        }
+        container.addView(ScrollView(this).apply {
+            isVerticalScrollBarEnabled = true
+            addView(list)
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            minOf(dp(480),
+                (resources.displayMetrics.heightPixels *
+                    0.6f).toInt())))
+        dialog = darkAlertBuilder()
+            .setTitle("⭐ Favorit file/folder")
+            .setView(container)
+            .setNegativeButton("TUTUP", null)
+            .create()
+        dialog.showDark()
+    }
+
+    // ---------- BUAT PED SIMPAN DLC.RPF (v1.0.35) ----------
+    private fun buatPedDlcDefaultName(): String {
+        val ydd = buatPedFiles.keys.firstOrNull {
+            it.lowercase(Locale.US).endsWith(".ydd")
+        }
+        val base = ydd?.substringAfterLast('/')
+            ?.substringBeforeLast('.') ?: ""
+        val fromPrefix = base.substringBefore('^')
+        val candidate = if (base.contains('^'))
+            sanitizePedName(fromPrefix)
+        else sanitizePedName(base)
+        if (candidate.matches(Regex("[a-z][a-z0-9_]*")) &&
+            buatPedPartOf("$base.ydd") == null) {
+            return candidate
+        }
+        val fromZip = sanitizePedName(
+            buatPedZipName.substringBeforeLast('.'))
+        return if (fromZip.matches(Regex("[a-z][a-z0-9_]*")))
+            fromZip else "pedbaru"
+    }
+
+    private fun showBuatPedDlcDialog() {
+        val exts = listOf(".ydd", ".ytd", ".ymt", ".yft")
+        val active = buatPedFiles.keys.filter { path ->
+            path !in buatPedDeleted && exts.any {
+                path.lowercase(Locale.US).endsWith(it)
+            }
+        }
+        if (active.none {
+                it.lowercase(Locale.US).endsWith(".ydd")
+            } || active.none {
+                it.lowercase(Locale.US).endsWith(".ytd")
+            }) {
+            toast("Ped-nya belum lengkap: wajib ada .ydd " +
+                "dan .ytd. Periksa bagian yang dihapus.")
+            return
+        }
+        var female = true
+        val input = TrEditText(this).apply {
+            setText(buatPedDlcDefaultName())
+            setSelection(text.length)
+            hint = "Nama ped, mis. aurelia"
+            setSingleLine(true)
+            textSize = 15f
+            setTextColor(Theme.text())
+            setHintTextColor(Theme.c(139, 148, 167))
+            background = roundedBg(
+                Theme.c(17, 19, 24), 12, Theme.c(38, 44, 58))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            minHeight = dp(50)
+            contentDescription = "Nama ped untuk dlc.rpf"
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(TrTextView(this@MainActivity).apply {
+                text = "Nama ped (juga nama folder dlcpacks " +
+                    "dan nama panggil di game):"
+                textSize = 13.5f
+                setTextColor(Theme.c(203, 213, 225))
+                setPadding(0, 0, 0, dp(6))
+            })
+            addView(input)
+        }
+        lateinit var femaleBtn: TextView
+        lateinit var maleBtn: TextView
+        fun styleGender() {
+            femaleBtn.background = roundedBg(
+                if (female) Theme.c(124, 58, 237)
+                else Theme.c(35, 39, 51), 14)
+            maleBtn.background = roundedBg(
+                if (!female) Theme.c(124, 58, 237)
+                else Theme.c(35, 39, 51), 14)
+        }
+        val genderRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        femaleBtn = makeButton("♀ Perempuan", accent = false) {
+            female = true; styleGender()
+        }.apply { textSize = 13.5f; minimumHeight = dp(48) }
+        maleBtn = makeButton("♂ Laki-laki", accent = false) {
+            female = false; styleGender()
+        }.apply { textSize = 13.5f; minimumHeight = dp(48) }
+        genderRow.addView(femaleBtn, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { marginEnd = dp(8); topMargin = dp(10) })
+        genderRow.addView(maleBtn, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { topMargin = dp(10) })
+        container.addView(genderRow)
+        styleGender()
+        darkAlertBuilder()
+            .setTitle("💾 Simpan dlc.rpf")
+            .setView(container)
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("SIMPAN DLC.RPF") { _, _ ->
+                val name = sanitizePedName(
+                    input.text.toString())
+                if (!name.matches(Regex("[a-z][a-z0-9_]*"))) {
+                    toast("Nama ped tidak valid. Pakai " +
+                        "huruf kecil, angka, dan garis " +
+                        "bawah, diawali huruf.")
+                } else {
+                    pendingBuatPedDlcName = name
+                    pendingBuatPedDlcFemale = female
+                    saveBuatPedDlc.launch("dlc.rpf")
+                }
+            }
+            .create().showDark()
+    }
+
+    private fun saveBuatPedDlcTo(uri: Uri) {
+        val name = pendingBuatPedDlcName
+        if (name.isEmpty()) return
+        val female = pendingBuatPedDlcFemale
+        showPrepareProgress("Membuat dlc.rpf…", 1, 1,
+            "$name/dlc.rpf")
+        val files = LinkedHashMap(buatPedFiles)
+        val deleted = HashSet(buatPedDeleted)
+        val staged = LinkedHashMap(stagedReplacements)
+        worker.execute {
+            val stamp = System.nanoTime()
+            val inner = File(cacheDir,
+                "buatped_${stamp}_$name.rpf")
+            val contentFile = File(cacheDir,
+                "buatped_${stamp}_content.xml")
+            val setupFile = File(cacheDir,
+                "buatped_${stamp}_setup2.xml")
+            val metaFile = File(cacheDir,
+                "buatped_${stamp}_peds.meta")
+            val outer = File(cacheDir,
+                "buatped_${stamp}_dlc.rpf")
+            try {
+                val exts = listOf(".ydd", ".ytd", ".ymt", ".yft")
+                val innerFiles = linkedMapOf<String, File>()
+                for ((path, file) in files) {
+                    if (path in deleted) continue
+                    val baseName = path.substringAfterLast('/')
+                    val lower = baseName.lowercase(Locale.US)
+                    if (exts.none { lower.endsWith(it) }) continue
+                    val source = staged[path]
+                        ?.takeIf { it.isFile } ?: file
+                    val stem = baseName.substringBeforeLast('.')
+                    val ext = baseName.substringAfterLast('.')
+                    // Nama di arsip dalam: file komponen
+                    // diberi awalan nama ped (pola add-on
+                    // ped), file utuh diganti nama ped.
+                    var innerName = when {
+                        baseName.contains('^') -> baseName
+                        buatPedPartOf(baseName) != null ||
+                            Regex("^(uppr|lowr|feet|hair|head|" +
+                                "accs|task|decl|teef|jbib|berd)_" +
+                                "diff_").containsMatchIn(lower) ->
+                            "$name^$baseName"
+                        lower.startsWith("p_head") ||
+                            lower.startsWith("p_eyes") ||
+                            lower.startsWith("p_ears") ||
+                            lower.startsWith("p_lwrist") ||
+                            lower.startsWith("p_rwrist") ->
+                            "${name}_p^$baseName"
+                        else -> "$name.$ext"
+                    }
+                    if (innerName in innerFiles) {
+                        innerName = stem + "_" +
+                            innerFiles.size + "." + ext
+                    }
+                    innerFiles[innerName] = source
+                }
+                require(innerFiles.keys.any {
+                    it.lowercase(Locale.US).endsWith(".ydd")
+                } && innerFiles.keys.any {
+                    it.lowercase(Locale.US).endsWith(".ytd")
+                }) {
+                    "Ped belum lengkap: wajib ada .ydd dan .ytd."
+                }
+                ParcelFileDescriptor.open(
+                    inner, ParcelFileDescriptor.MODE_CREATE or
+                        ParcelFileDescriptor.MODE_READ_WRITE or
+                        ParcelFileDescriptor.MODE_TRUNCATE
+                ).use { pfd -> Rpf7Writer.create(pfd, innerFiles) }
+                contentFile.writeText(convertContentXml(name))
+                setupFile.writeText(convertSetup2Xml(name))
+                metaFile.writeText(convertPedsMeta(name, female))
+                ParcelFileDescriptor.open(
+                    outer, ParcelFileDescriptor.MODE_CREATE or
+                        ParcelFileDescriptor.MODE_READ_WRITE or
+                        ParcelFileDescriptor.MODE_TRUNCATE
+                ).use { pfd ->
+                    Rpf7Writer.create(pfd, linkedMapOf(
+                        "android/models/cdimages/$name.rpf" to inner,
+                        "common/data/peds.meta" to metaFile,
+                        "content.xml" to contentFile,
+                        "setup2.xml" to setupFile))
+                }
+                // Verifikasi baca balik luar + dalam.
+                val outerPaths = ParcelFileDescriptor.open(
+                    outer, ParcelFileDescriptor.MODE_READ_ONLY
+                ).use {
+                    Rpf7Archive.parse(it, outer.length())
+                }.entries.map { it.displayPath }.toSet()
+                require("content.xml" in outerPaths &&
+                    "setup2.xml" in outerPaths &&
+                    "common/data/peds.meta" in outerPaths &&
+                    "android/models/cdimages/$name.rpf" in
+                        outerPaths) {
+                    "Hasil dlc.rpf tidak lengkap saat " +
+                        "dibaca balik."
+                }
+                val innerNames = ParcelFileDescriptor.open(
+                    inner, ParcelFileDescriptor.MODE_READ_ONLY
+                ).use {
+                    Rpf7Archive.parse(it, inner.length())
+                }.entries.map { it.name }.toSet()
+                require(innerFiles.keys.all { it in innerNames }) {
+                    "Ada file ped hilang dari dlc.rpf hasil."
+                }
+                val out = contentResolver
+                    .openOutputStream(uri, "wt")
+                    ?: throw IllegalStateException(
+                        "File tujuan tidak dapat dibuat.")
+                out.use { output ->
+                    outer.inputStream()
+                        .buffered(1024 * 1024).use { input ->
+                            input.copyTo(output, 1024 * 1024)
+                        }
+                }
+                val size = outer.length()
+                runOnUiThread {
+                    hideProgress()
+                    buatPedStatus.text =
+                        "dlc.rpf ped $name tersimpan (" +
+                            formatSize(size) + ")."
+                    showConvertResultDialog(name,
+                        "dlc.rpf ped $name tersimpan (" +
+                            formatSize(size) + "). Taruh file " +
+                            "ini di dalam folder dlcpacks/" +
+                            "$name/ (buat folder $name di " +
+                            "dlcpacks bila belum ada).")
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    toast(describeError(
+                        "Simpan dlc.rpf gagal", e))
+                }
+            } finally {
+                inner.delete(); contentFile.delete()
+                setupFile.delete(); metaFile.delete()
+                outer.delete()
+            }
+        }
     }
 
     private fun favoriteModelKeys(): MutableSet<String> =
@@ -9581,7 +10163,8 @@ class MainActivity : ComponentActivity() {
             "▣ Tambah folder dari penyimpanan",
             "＋ Buat folder baru",
             "☰ Daftar mod terpasang",
-            "↩ Hapus mod kembali asli"
+            "↩ Hapus mod kembali asli",
+            "⭐ Favorit file/folder"
         )
         darkAlertBuilder()
             .setTitle("Menu aksi file")
@@ -9598,6 +10181,7 @@ class MainActivity : ComponentActivity() {
                     8 -> showAddFolderDialog()
                     9 -> showInstalledModsDialog(restoreMode = false)
                     10 -> showInstalledModsDialog(restoreMode = true)
+                    11 -> showFavoritesDialog()
                 }
             }
             .setNegativeButton("BATAL", null)
@@ -14429,6 +15013,13 @@ class MainActivity : ComponentActivity() {
         if (entry.kind == RpfEntryKind.BINARY && entry.name.lowercase(Locale.US).endsWith(".rpf")) {
             options.add(MenuAction("⬣", "Buka arsip RPF di dalam", false) { openNestedArchive(entry) })
         }
+        if (entry.index != 0 && selectedUri != null && !looseMode) {
+            options.add(MenuAction("⭐",
+                if (isFavorite(entry)) "Hapus dari favorit"
+                else "Tambah ke favorit", false) {
+                toggleFavoriteEntry(entry)
+            })
+        }
         if ((entry.kind == RpfEntryKind.BINARY || entry.kind == RpfEntryKind.RESOURCE) && isXmlName(entry.name)) {
             options.add(MenuAction("</>", "Edit XML / PSO", false) {
                 openXmlEditor(entry, null)
@@ -15771,6 +16362,20 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
+        content.addView(makeButton(
+            "💾 Simpan dlc.rpf", accent = true
+        ) {
+            if (buatPedFiles.isEmpty()) {
+                toast("Import ZIP ped dulu.")
+            } else showBuatPedDlcDialog()
+        }.apply {
+            textSize = 14f; maxLines = 1; minimumHeight = dp(56)
+            contentDescription =
+                "Simpan ped ini langsung jadi dlc.rpf"
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
         content.addView(TrTextView(this).apply {
             text = "Hapus Bagian menghapus file bagian itu " +
                 "dari ZIP hasil (ped per bagian). Untuk ped " +
@@ -18188,17 +18793,36 @@ class MainActivity : ComponentActivity() {
             val title = card.getChildAt(1) as TrTextView
             val subtitle = card.getChildAt(2) as TrTextView
             if (home) {
-                card.setPadding(dp(10), dp(14), dp(10), dp(14))
-                card.minimumHeight = dp(188)
+                // v1.0.36 permintaan Yudha: kartu menu awal
+                // dibuat lebih pendek (sebelumnya minimal
+                // 188dp x 3 baris) supaya bagian Riwayat
+                // file terakhir di bawahnya terlihat jelas,
+                // tidak terpotong di tepi bawah layar. Layar
+                // yang lebih pendek memakai kartu lebih
+                // ringkas lagi; judul dan keterangan kartu
+                // tetap terbaca utuh dua baris.
+                val screenDp = resources.displayMetrics
+                    .heightPixels /
+                    resources.displayMetrics.density
+                val compact = screenDp < 900f
+                card.setPadding(
+                    dp(10), dp(if (compact) 8 else 10),
+                    dp(10), dp(if (compact) 8 else 10)
+                )
+                card.minimumHeight =
+                    dp(if (compact) 132 else 156)
+                val iconDp = if (compact) 56 else 68
                 icon.layoutParams = LinearLayout.LayoutParams(
-                    dp(80), dp(80)
+                    dp(iconDp), dp(iconDp)
                 )
-                title.textSize = 17f
+                title.textSize = if (compact) 15.5f else 16.5f
                 title.setAutoSizeTextTypeUniformWithConfiguration(
-                    13, 17, 1, TypedValue.COMPLEX_UNIT_SP
+                    13, if (compact) 16 else 17, 1,
+                    TypedValue.COMPLEX_UNIT_SP
                 )
-                subtitle.textSize = 12.5f
-                subtitle.setLineSpacing(dp(2).toFloat(), 1.15f)
+                subtitle.textSize =
+                    if (compact) 11.5f else 12f
+                subtitle.setLineSpacing(0f, 1.12f)
             } else {
                 card.minimumHeight = 0
                 card.setPadding(dp(3), dp(7), dp(3), dp(6))
@@ -18240,7 +18864,7 @@ class MainActivity : ComponentActivity() {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    if (rowIndex > 0) topMargin = dp(10)
+                    if (rowIndex > 0) topMargin = dp(8)
                 })
             }
         } else {

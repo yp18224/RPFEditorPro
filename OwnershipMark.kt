@@ -9,10 +9,9 @@ internal object OwnershipMark {
     val owner: String = "Yudha Pratama"
     val appName: String = "RPF Editor Pro"
     val credit: String = "Credit by : Yudha Pratama"
-    val statement: String =
-        "RPF Editor Pro dibuat oleh Yudha Pratama. " +
-            "Salinan atau modifikasi tanpa izin dan tanpa credit " +
-            "Yudha Pratama bukan versi resmi."
+    // v1.0.34: pernyataan dan segel disimpan terenkripsi
+    // (Shield), tidak lagi teks biasa di dalam APK.
+    val statement: String get() = Shield.statement
 
-    fun seal(): String = "$appName|$owner|$credit"
+    fun seal(): String = Shield.seal
 }
