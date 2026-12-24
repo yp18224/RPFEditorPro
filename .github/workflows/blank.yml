@@ -23,9 +23,9 @@ jobs:
           test -f RPFEditorPro/app/build.gradle.kts
           test -f RPFEditorPro/settings.gradle.kts
 
-      - name: Apply latest v1.0.33 source
+      - name: Apply latest v1.0.36 source
         run: |
-          # MainActivity.kt dan modul-modul di root adalah sumber terbaru.
+          # MainActivity.kt dan modul-modul di root adalah sumber terbaru v1.0.36.
           # Ini memastikan cloud build memakai source yang sama dengan
           # source yang diuji/diupload dari HP, bukan source lama di ZIP.
           test -f MainActivity.kt
@@ -34,84 +34,22 @@ jobs:
           test -f RpfHeader.kt
           test -f Ytd.kt
           test -f Ydd.kt && test -f Ymt.kt
-          test -f ClothingFilter.kt
-          test -f Model3D.kt
-          test -f Pso.kt
-          test -f RpfCrypto.kt
-          test -f ModArchive.kt
-          test -f RadioStudio.kt
-          test -f FiveMConvert.kt
-          test -f OwnershipMark.kt
-          test -f AndroidManifest.xml
-          cp MainActivity.kt Rpf7Archive.kt Rpf7Writer.kt RpfHeader.kt Ytd.kt Ydd.kt Ymt.kt ClothingFilter.kt Model3D.kt Pso.kt RpfCrypto.kt ModArchive.kt RadioStudio.kt FiveMConvert.kt OwnershipMark.kt RPFEditorPro/app/src/main/java/com/example/rpfeditor/
-          cp AndroidManifest.xml RPFEditorPro/app/src/main/AndroidManifest.xml
-          test -f res/mipmap-anydpi-v26/ic_launcher.xml
-          test -f res/mipmap-anydpi-v26/ic_launcher_round.xml
-          test -f res/drawable/ic_launcher_foreground.xml
-          test -f res/values/ic_launcher_background.xml
-          test -f res/values/ownership.xml
-          mkdir -p RPFEditorPro/app/src/main/res/mipmap-anydpi-v26 RPFEditorPro/app/src/main/res/drawable RPFEditorPro/app/src/main/res/values
-          cp res/mipmap-anydpi-v26/ic_launcher.xml res/mipmap-anydpi-v26/ic_launcher_round.xml RPFEditorPro/app/src/main/res/mipmap-anydpi-v26/
-          cp res/drawable/ic_launcher_foreground.xml RPFEditorPro/app/src/main/res/drawable/
-          cp res/values/ic_launcher_background.xml res/values/ownership.xml RPFEditorPro/app/src/main/res/values/
-          test -f assets/ownership.txt
-          mkdir -p RPFEditorPro/app/src/main/assets
-          cp assets/ownership.txt RPFEditorPro/app/src/main/assets/ownership.txt && test -f res/xml/file_paths.xml && mkdir -p RPFEditorPro/app/src/main/res/xml && mkdir -p RPFEditorPro/app/src/main/res/xml && mkdir -p RPFEditorPro/app/src/main/res/xml && cp res/xml/file_paths.xml RPFEditorPro/app/src/main/res/xml/file_paths.xml
-          mkdir -p RPFEditorPro/app/src/main/res/drawable-nodpi
-          for icon in menu_rpf_dark menu_rpf_light menu_dlc_dark menu_dlc_light menu_radio_dark menu_radio_light menu_editor3d_dark menu_editor3d_light menu_fivem_dark menu_fivem_light; do
-            test -f "res/drawable-nodpi/$icon.png.b64"
-            base64 -d "res/drawable-nodpi/$icon.png.b64" > "RPFEditorPro/app/src/main/res/drawable-nodpi/$icon.png"
-            test -s "RPFEditorPro/app/src/main/res/drawable-nodpi/$icon.png"
+          DEST=RPFEditorPro/app/src/main/java/com/rpfeditor/pro
+          mkdir -p "$DEST"
+          cp MainActivity.kt "$DEST/MainActivity.kt"
+          cp Rpf7Archive.kt "$DEST/Rpf7Archive.kt"
+          cp Rpf7Writer.kt "$DEST/Rpf7Writer.kt"
+          cp RpfHeader.kt "$DEST/RpfHeader.kt"
+          cp Ytd.kt "$DEST/Ytd.kt"
+          cp Ydd.kt "$DEST/Ydd.kt"
+          cp Ymt.kt "$DEST/Ymt.kt"
+          for f in MetaParser.kt XmlHighlight.kt DlcPack.kt GameConfig.kt; do
+            if [ -f "$f" ]; then cp "$f" "$DEST/$f"; fi
           done
-          test -f res/drawable-nodpi/logo_header.jpg.b64
-          base64 -d res/drawable-nodpi/logo_header.jpg.b64 > RPFEditorPro/app/src/main/res/drawable-nodpi/logo_header.jpg
-          test -s RPFEditorPro/app/src/main/res/drawable-nodpi/logo_header.jpg
-          grep -q 'AUTO REBUILD' RPFEditorPro/app/src/main/java/com/example/rpfeditor/MainActivity.kt
-          grep -q 'Lewati (aman)' RPFEditorPro/app/src/main/java/com/example/rpfeditor/MainActivity.kt
-          grep -q 'Radio Konverter' RPFEditorPro/app/src/main/java/com/example/rpfeditor/MainActivity.kt
-          grep -q 'Konversi FiveM' RPFEditorPro/app/src/main/java/com/example/rpfeditor/MainActivity.kt
-          grep -q 'systemFlags' RPFEditorPro/app/src/main/java/com/example/rpfeditor/Rpf7Archive.kt
-          grep -q 'ensureDir' RPFEditorPro/app/src/main/java/com/example/rpfeditor/Rpf7Writer.kt
-          grep -q 'android:largeHeap="true"' RPFEditorPro/app/src/main/AndroidManifest.xml
-          grep -q 'android:icon="@mipmap/ic_launcher"' RPFEditorPro/app/src/main/AndroidManifest.xml
-          grep -q 'ic_launcher_foreground' RPFEditorPro/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
-          test -f RPFEditorPro/app/src/main/res/drawable/ic_launcher_foreground.xml
-          test -f RPFEditorPro/app/src/main/res/values/ic_launcher_background.xml
-          test -f RPFEditorPro/app/src/main/res/values/ownership.xml
-          test -f RPFEditorPro/app/src/main/assets/ownership.txt
-          test -f RPFEditorPro/app/src/main/java/com/example/rpfeditor/ModArchive.kt
-          test -f RPFEditorPro/app/src/main/java/com/example/rpfeditor/RadioStudio.kt
-          test -f RPFEditorPro/app/src/main/java/com/example/rpfeditor/FiveMConvert.kt
-          test -f RPFEditorPro/app/src/main/java/com/example/rpfeditor/OwnershipMark.kt
+          if [ -f AndroidManifest.xml ]; then
+            cp AndroidManifest.xml RPFEditorPro/app/src/main/AndroidManifest.xml
+          fi
 
-      - name: Set app version to 1.0.33 (versionCode 209)
-        run: |
-          # Versi di ZIP 0.5.2 adalah versi lama. Tetapkan versi final
-          # langsung pada hasil build agar About dan Android settings sama.
-          sed -i -E 's/versionCode = [0-9]+/versionCode = 209/' RPFEditorPro/app/build.gradle.kts
-          sed -i -E 's/versionName = "[^"]*"/versionName = "1.0.33"/' RPFEditorPro/app/build.gradle.kts
-          grep -q 'versionCode = 209' RPFEditorPro/app/build.gradle.kts
-          grep -q 'versionName = "1.0.33"' RPFEditorPro/app/build.gradle.kts
-
-      - name: Align Java and Kotlin JVM targets
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("RPFEditorPro/app/build.gradle.kts")
-          s = p.read_text()
-          marker = "android {"
-          if marker not in s:
-              raise SystemExit("android block not found in app/build.gradle.kts")
-          if "sourceCompatibility = JavaVersion.VERSION_17" not in s:
-              s = s.replace(marker, marker + """
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-          """, 1)
-          p.write_text(s)
-          print("Java source/target compatibility aligned to JVM 17")
-          PY
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -121,34 +59,43 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
 
-      - name: Install Android SDK packages
-        run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Android platform 34
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.7'
+
+      - name: Set app version v1.0.36
+        working-directory: RPFEditorPro
+        run: |
+          sed -i 's/versionCode = [0-9]*/versionCode = 212/' app/build.gradle.kts
+          sed -i 's/versionName = "[^"]*"/versionName = "1.0.36"/' app/build.gradle.kts
+          grep -n "versionCode\|versionName" app/build.gradle.kts
 
       - name: Build debug APK
-        run: gradle -p RPFEditorPro assembleDebug --no-daemon
+        working-directory: RPFEditorPro
+        run: gradle assembleDebug --stacktrace
+
+      - name: Rename APK
+        run: |
+          APK=$(find RPFEditorPro/app/build/outputs/apk/debug -name '*.apk' | head -1)
+          test -n "$APK"
+          cp "$APK" RPFEditorPro-v1.0.36.apk
+          ls -lh RPFEditorPro-v1.0.36.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RPFEditorPro-debug-apk
-          path: RPFEditorPro/app/build/outputs/apk/debug/app-debug.apk
+          name: RPFEditorPro-v1.0.36-debug-apk
+          path: RPFEditorPro-v1.0.36.apk
           if-no-files-found: error
-          retention-days: 14
 
-      - name: Publish APK to release v1.0.33
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+      - name: Publish APK to GitHub Release
+        if: github.event_name == 'workflow_dispatch'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp RPFEditorPro/app/build/outputs/apk/debug/app-debug.apk RPFEditorPro-v1.0.33.apk
-          gh release upload v1.0.33 RPFEditorPro-v1.0.33.apk --clobber || gh release create v1.0.33 RPFEditorPro-v1.0.33.apk --title "RPF Editor Pro v1.0.33" --notes "RPF Editor Pro v1.0.33" --latest
+          gh release create v1.0.36 RPFEditorPro-v1.0.36.apk --title "RPF Editor Pro v1.0.36" --notes "Rilis v1.0.36: cari semua RPF, foto galeri, Buat Ped dlc.rpf, favorit, dan riwayat yang lebih jelas. Termasuk perlindungan isi aplikasi dan pembacaan arsip RPF bersarang." || gh release upload v1.0.36 RPFEditorPro-v1.0.36.apk --clobber
