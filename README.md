@@ -6,7 +6,7 @@ Aplikasi Android untuk mengedit file RPF GTA V (RPF7 Legacy NONE/OPEN)
 langsung dari HP, tanpa PC.
 
 **Unduh APK v1.0.41:**
-https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.41/RPFEditorPro-v1.0.41.apk
+https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.41/RPF.Editor.Pro.apk
 
 ▶️ **YouTube: [RPF Editor Pro](https://www.youtube.com/@RPFEditorPro)**
 — 18 video tersemat (9 video + 9 Shorts), klik gambar untuk menonton:
@@ -223,7 +223,7 @@ https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.41/RPFEditorPro-v
 
 Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android. Fitur penyempurnaan konversi untuk beberapa mod masih terus berjalan perbaikannya. Mohon dukungan kopi penyemangat link Saweria di atas terimakasih🫡
 
-v1.0.30 — Yang baru sejak v0.9.9: layar awal menu besar
+v1.0.41 — pencarian nama file di dalam RPF, ikon baru dari logo yp18224, dan 18 video tutorial YouTube resmi tersemat di README ini. Sebelumnya, v1.0.30 — yang baru sejak v0.9.9: layar awal menu besar
 RPF Editor, Konversi DLC, Radio Konverter, dan Editor 3D
 ditambah kartu lebar Konversi FiveM dan Riwayat file
 terakhir; tema Carbon Emas dan Terang Krem dengan ikon
@@ -264,7 +264,7 @@ pengembangan.
 ➡️ Import file mod tanpa aktifkan konversi.
 ➡️ Jika mod gagal memuat/crash/terpotong gunakan file backup rpf yang belum di mod kemudian import mod dan aktifkan konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.41/RPFEditorPro-v1.0.41.apk
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.41/RPF.Editor.Pro.apk
 
 
 
@@ -272,4 +272,5 @@ Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.41/RPF
 
 ## Riwayat versi
 
+- **v1.0.41** — pencarian nama file di dalam RPF, ikon baru dari logo yp18224, 18 video tutorial YouTube resmi tersemat di README.
 - **v1.0.36** — pencarian semua file RPF, foto galeri, Buat Ped dlc.rpf, favorit, riwayat yang lebih jelas, perlindungan isi aplikasi, dan pembacaan arsip RPF bersarang.
