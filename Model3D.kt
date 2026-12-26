@@ -158,7 +158,16 @@ internal object YftModel {
         // hanya 0,23 sehingga ban tampil kecil dan tenggelam.
         wheelScales: FloatArray? = null,
         // Warna roda dari carvariations (indeks ke-4).
-        wheelColorRgb: Int = -1
+        wheelColorRgb: Int = -1,
+        // v1.0.42: .ydr dan .ydd sama-sama resource 165,
+        // tetapi .ydr adalah satu drawable di root,
+        // sedangkan .ydd adalah kamus banyak drawable.
+        // Nama file menentukan cara membacanya.
+        isYdr: Boolean = false,
+        // Nama dasar file model (mis. prop_phone_ing_03),
+        // untuk mencocokkan tekstur .ydr yang nama bahan
+        // shadernya tidak sama dengan nama teksturnya.
+        modelBaseName: String? = null
     ): VehicleModel {
         val parts = Rsc7.parse(yftBytes)
         // v0.7.94: selain .yft kendaraan (162), penampil
@@ -166,9 +175,9 @@ internal object YftModel {
         // Sophia kiriman Yudha: 19 drawable variasi
         // komponen). Drawable .ydd layout-nya sama dengan
         // drawable .yft (shaderGroup +0x10, LOD +0x50).
-        val isYdd = parts.version == 165
-        require(parts.version == 162 || isYdd) {
-            "Versi resource ${parts.version} belum didukung penampil 3D (perlu .yft 162 atau .ydd 165)."
+        val isYdd = parts.version == 165 && !isYdr
+        require(parts.version == 162 || parts.version == 165) {
+            "Versi resource ${parts.version} belum didukung penampil 3D (perlu .yft 162, .ydd 165, atau .ydr 165)."
         }
         val sys = parts.system
         val gfx = parts.graphics
@@ -185,7 +194,13 @@ internal object YftModel {
 
         val drawables: List<Int>
         val name: String
-        if (isYdd) {
+        if (isYdr) {
+            // Drawable tunggal .ydr mulai tepat di root
+            // system segment; shaderGroup +0x10 dan LOD
+            // +0x50 sama seperti drawable di dalam .ydd.
+            drawables = listOf(0)
+            name = "prop"
+        } else if (isYdd) {
             val count = r.u16(0x38)
             require(count in 1..256) {
                 "Jumlah drawable .ydd tidak masuk akal: $count."
@@ -236,18 +251,18 @@ internal object YftModel {
                                 val tName = cstr(sysOff(ptr(t + 0x28), "nama tekstur"))
                                 val w = r.u16(t + 0x50)
                                 val h = r.u16(t + 0x52)
-                                val fmtText = String(
-                                    sys, t + 0x58, 4, Charsets.US_ASCII
-                                ).trim()
                                 val levels = max(1, r.u8(t + 0x5D))
-                                val format = when (fmtText) {
-                                    "DXT1" -> TexFormat.DXT1
-                                    "DXT3" -> TexFormat.DXT3
-                                    "DXT5" -> TexFormat.DXT5
-                                    else -> TexFormat.fromCode(
-                                        r.u32(t + 0x58)
-                                    )?.takeIf { it.isAstc }
-                                } ?: continue
+                                // v1.0.43: tekstur tertanam .ydr
+                                // port Android berformat ASTC (dan
+                                // kadang A8R8G8B8/ETC), bukan hanya
+                                // DXT. Dulu format selain DXT/ASTC
+                                // dibuang di sini dan ASTC tertanam
+                                // gagal di-decode software, jadi
+                                // model .ydr tampil abu-abu walau
+                                // teksturnya ada di dalam file.
+                                val format = TexFormat.fromCode(
+                                    r.u32(t + 0x58)
+                                ) ?: continue
                                 val dataOff = ptr(t + 0x70) -
                                     Rsc7.GRAPHICS_BASE
                                 if (dataOff < 0 || dataOff >= gfx.size) continue
@@ -435,7 +450,12 @@ internal object YftModel {
         fun isAlphaShader(hash: Int): Boolean = hash in intArrayOf(
             0xFFE6FBEA.toInt(), 0x57FD87B6.toInt(),
             0xE1A53CDD.toInt(), 0x2A257E59.toInt(),
-            0x2239AB26.toInt()
+            0x2239AB26.toInt(),
+            // v1.0.44: shader umum prop .ydr (alpha/cutout/
+            // decal/emissive_alpha) alpha-nya cakupan gambar,
+            // sama seperti vehicle_badges/decal kendaraan.
+            0x2DB8D1AA.toInt(), 0x7F27189A.toInt(),
+            0xF08729D4.toInt(), 0x2EEFD8E9.toInt()
         )
         fun isLiveryName(n: String): Boolean {
             val l = n.lowercase()
@@ -536,7 +556,7 @@ internal object YftModel {
             if (orig in seenTexKeys) {
                 val eligible =
                     diffuseVariantRe.matches(orig) ||
-                        (isYdd && orig in referencedTex &&
+                        ((isYdd || isYdr) && orig in referencedTex &&
                             !isNonDiffuse(orig))
                 if (!eligible) continue
                 val n = (variantCountByOrig[orig] ?: 1) + 1
@@ -792,10 +812,48 @@ internal object YftModel {
                 // GPU tanpa ASTC: model tetap tampil seperti lama.
             }
         }
+        // v1.0.43: tekstur tertanam ASTC/ETC/BC7/ATC
+        // di-decode lewat GPU seperti tekstur .ytd (decoder
+        // software menolak format blok itu, sebab model .ydr
+        // prop_phone_ing_03 tampil abu-abu di v1.0.42 walau
+        // 37 tekstur .ytd terbaca). Tekstur tertanam juga
+        // menggantikan tekstur .ytd bernama sama yang isinya
+        // hitam/kosong placeholder.
+        var embGpu: AstcGpu.Session? = null
+        var embGpuFailed = false
+        fun existingBlackEmpty(key: String): Boolean {
+            val tex = textures[key] ?: return false
+            val px = tex.argb
+            if (px.isEmpty()) return true
+            val step = max(1, px.size / 4096)
+            var n = 0; var opaque = 0
+            var lumSum = 0L; var lumMax = 0
+            var i = 0
+            while (i < px.size) {
+                val c = px[i]
+                val a = (c ushr 24) and 0xFF
+                if (a > 24) {
+                    opaque++
+                    val lum = maxOf(
+                        (c ushr 16) and 0xFF,
+                        (c ushr 8) and 0xFF, c and 0xFF
+                    )
+                    lumSum += lum
+                    if (lum > lumMax) lumMax = lum
+                }
+                n++; i += step
+            }
+            if (n == 0 || opaque == 0) return true
+            if (opaque.toDouble() / n < 0.02) return true
+            return lumMax < 40 &&
+                lumSum.toDouble() / opaque < 12.0
+        }
         for (emb in embedded.sortedBy { texPriority(it.name) }) {
             val key = emb.name.lowercase()
-            if (textures.containsKey(key)) continue
+            if (textures.containsKey(key) &&
+                !existingBlackEmpty(key)) continue
             if (skipTexture(emb.name)) continue
+            if (emb.w <= 0 || emb.h <= 0) continue
             try {
                 val cap = texCap(emb.name)
                 var level = 0
@@ -809,9 +867,30 @@ internal object YftModel {
                 val slice = Rsc7.Slice(
                     gfx, emb.dataOff, gfx.size - emb.dataOff
                 )
-                val (dw, dh, px) = TexCodec.decodeLevel(
-                    emb.format, emb.w, emb.h, emb.levels, slice, level
-                )
+                val (dw, dh, px) =
+                    if (TexCodec.canDecode(emb.format)) {
+                        TexCodec.decodeLevel(
+                            emb.format, emb.w, emb.h,
+                            emb.levels, slice, level
+                        )
+                    } else {
+                        if (embGpu == null && !embGpuFailed) {
+                            try {
+                                embGpu = AstcGpu.Session()
+                            } catch (_: Throwable) {
+                                embGpuFailed = true
+                            }
+                        }
+                        val gpu = embGpu
+                            ?: throw IllegalStateException(
+                                "GPU tidak bisa decode " +
+                                    emb.format.label
+                            )
+                        gpu.decodeLevel(
+                            emb.format, emb.w, emb.h,
+                            emb.levels, slice, level
+                        )
+                    }
                 val (fw, fh, fpx) = downsample(dw, dh, px, cap)
                 val bytes = fw.toLong() * fh * 4L
                 if (decodedBytes + bytes >
@@ -822,6 +901,7 @@ internal object YftModel {
                 textures[key] = ModelTexture(emb.name, fw, fh, fpx)
             } catch (_: Throwable) { }
         }
+        try { embGpu?.close() } catch (_: Throwable) { }
         val ytdTexTotal = ytdDocs.flatMap { it.textures }
             .map { it.name.lowercase() }.distinct().size +
             keptVariantCount
@@ -1311,14 +1391,65 @@ internal object YftModel {
                 assign(p, pick)
             }
         } else {
+            // v1.0.43: .ydr yang tekstur shadernya tidak
+            // ketemu (nama bahan khusus / .ytd pasangan beda
+            // nama, mis. prop_phone_ing_03 dengan
+            // prop_ig_phone1.ytd) jangan abu-abu: pakai
+            // diffuse .ytd/tertanam yang belum dipakai,
+            // dipilih dari kemiripan kata namanya dengan
+            // nama tekstur shader, lalu diffuse berisi
+            // berikutnya. Bahan yang teksturnya memang ada
+            // tidak berubah.
+            val ydrFallback = if (!isYdr) emptyList() else
+                textures.keys.filter {
+                    !isNonDiffuse(it) && !texBlackEmpty(it)
+                }
+            val ydrUsed = selectedTex.values
+                .mapNotNull { it?.lowercase() }.toMutableSet()
+            fun ydrPick(sh: Shader): String? {
+                if (ydrFallback.isEmpty()) return null
+                val stop = setOf(
+                    "prop", "diffuse", "diff", "texture",
+                    "tex", "material", "default", "uni"
+                )
+                val wanted = (sh.texNames +
+                    listOfNotNull(modelBaseName))
+                    .flatMap { it.lowercase().split('_', '-', ' ') }
+                    .filter { it.length >= 3 && it !in stop }
+                    .toSet()
+                fun score(k: String): Int {
+                    val parts = k.split('_', '-', ' ')
+                        .filter { it.length >= 3 }
+                    var sc = parts.count { it in wanted } * 10
+                    if (k.contains("diff")) sc += 2
+                    if (k.contains("screen")) sc += 1
+                    return sc
+                }
+                // Hanya tekstur yang namanya benar-benar
+                // mirip (minimal satu kata sama) yang
+                // dipasang; tekstur prop lain yang tidak
+                // berhubungan tidak ditempel asal-asalan.
+                val pick = ydrFallback
+                    .filter { it !in ydrUsed && score(it) >= 10 }
+                    .maxWithOrNull(
+                        compareBy({ score(it) }, { it })
+                    ) ?: ydrFallback
+                    .filter { score(it) >= 10 }
+                    .maxWithOrNull(
+                        compareBy({ score(it) }, { it })
+                    )
+                if (pick != null) ydrUsed.add(pick)
+                return pick
+            }
             for (di in selectedDrawables) {
                 for ((si, sh) in
                     shadersPerDrawable[di].withIndex()) {
                     if (selectedTex[di to si] == null) {
                         selectedTex[di to si] =
-                            sh.texNames.firstOrNull {
-                                !isNonDiffuse(it)
-                            }
+                            ydrPick(sh)
+                                ?: sh.texNames.firstOrNull {
+                                    !isNonDiffuse(it)
+                                }
                     }
                 }
             }
@@ -1518,10 +1649,17 @@ internal object YftModel {
                         } else {
                             0.08f
                         },
+                        // v1.0.44: shader emissive prop .ydr
+                        // (layar HP prop_phone_ing_03 memakai
+                        // emissive + phone_screen) menyala
+                        // penuh seperti di game, tidak diredupkan
+                        // cahaya penampil.
                         emissive = hash == 0xE515A6E7.toInt() ||
-                            hash == 0x0F8BD089.toInt(),
+                            hash == 0x0F8BD089.toInt() ||
+                            hash == 0x8F245469.toInt() ||
+                            hash == 0x2EEFD8E9.toInt(),
                         alphaBlend = isAlphaShader(hash),
-                        doubleSided = isYdd ||
+                        doubleSided = isYdd || isYdr ||
                             isAlphaShader(hash) ||
                             hash == 0xD963B58B.toInt(),
                         specular = when {
@@ -1581,9 +1719,9 @@ internal object YftModel {
         require(geometries.isNotEmpty()) { "Tidak ada geometry model yang terbaca." }
 
         // Roda pengganti di bone hub_* (lihat catatan di atas),
-        // hanya .yft kendaraan, bukan .ydd ped.
+        // hanya .yft kendaraan, bukan .ydd ped atau .ydr prop.
         try {
-            if (!isYdd) {
+            if (!isYdd && !isYdr) {
             val skPtr = ptr(drawable + 0x18)
             if (skPtr != 0L) {
                 val sk = sysOff(skPtr, "skeleton")
@@ -3685,7 +3823,18 @@ internal class ModelGlView(context: Context) : GLSurfaceView(context) {
                     float fresnel = pow(
                         1.0 - max(dot(n, viewDir), 0.0), 3.0
                     ) * uSpec * 0.22;
-                    vec4 tex = texture2D(uTex, vUv);
+                    // v1.0.44: UV model .ydr contoh kiriman
+                    // Yudha (prop_phone_ing_03) nilai V-nya
+                    // negatif (-1..0). Tekstur layar
+                    // phone_screen 1080x1920 bukan pangkat dua,
+                    // jadi di GLES2 wrap-nya CLAMP_TO_EDGE dan
+                    // seluruh layar mengambil baris tepi atas
+                    // tekstur (biru polos di screenshot Yudha
+                    // v1.0.43). fract() meniru wrap REPEAT game
+                    // untuk semua tekstur, termasuk yang bukan
+                    // pangkat dua, jadi layar tampil sesuai isi
+                    // file-nya.
+                    vec4 tex = texture2D(uTex, fract(vUv));
                     vec3 base = uColor;
                     float alpha = uAlpha;
                     if (uGlass > 0.5) {

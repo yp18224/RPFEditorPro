@@ -569,6 +569,8 @@ internal object Lang {
         "⇄ Replace .yft" to "⇄ Replace .yft",
         "⇩ Ekstrak .ydd" to "⇩ Extract .ydd",
         "⇄ Replace .ydd" to "⇄ Replace .ydd",
+        "⇩ Ekstrak .ydr" to "⇩ Extract .ydr",
+        "⇄ Ganti .ydr" to "⇄ Replace .ydr",
         "⇩ Ekstrak tekstur .ytd" to "⇩ Extract .ytd textures",
         "⇄ Replace tekstur .ytd" to "⇄ Replace .ytd textures",
         "✏️ Edit isi tekstur .ytd" to "✏️ Edit .ytd textures",
@@ -675,12 +677,94 @@ internal object Lang {
         "Versi 1.0.36 — lihat apa yang baru" to
             "Version 1.0.36 — see what's new",
         "✨ Apa yang baru di v1.0.36" to "✨ What's new in v1.0.36",
-        "Versi 1.0.41" to "Version 1.0.41",
-        "Versi 1.0.41 — lihat apa yang baru" to
-            "Version 1.0.41 — see what's new",
-        "✨ Apa yang baru di v1.0.41" to "✨ What's new in v1.0.41",
+        "Versi 1.0.42" to "Version 1.0.42",
+        "Versi 1.0.42 — lihat apa yang baru" to
+            "Version 1.0.42 — see what's new",
+        "✨ Apa yang baru di v1.0.42" to "✨ What's new in v1.0.42",
+        "Versi 1.0.43" to "Version 1.0.43",
+        "Versi 1.0.43 — lihat apa yang baru" to
+            "Version 1.0.43 — see what's new",
+        "✨ Apa yang baru di v1.0.43" to "✨ What's new in v1.0.43",
+        "Versi 1.0.44" to "Version 1.0.44",
+        "Versi 1.0.44 — lihat apa yang baru" to
+            "Version 1.0.44 — see what's new",
+        "✨ Apa yang baru di v1.0.44" to "✨ What's new in v1.0.44",
+        "Versi 1.0.45" to "Version 1.0.45",
+        "Versi 1.0.45 — lihat apa yang baru" to
+            "Version 1.0.45 — see what's new",
+        "✨ Apa yang baru di v1.0.45" to "✨ What's new in v1.0.45",
+        "Versi 1.0.46" to "Version 1.0.46",
+        "Versi 1.0.46 — lihat apa yang baru" to
+            "Version 1.0.46 — see what's new",
+        "✨ Apa yang baru di v1.0.46" to "✨ What's new in v1.0.46",
+        "Versi 1.0.47" to "Version 1.0.47",
+        "Versi 1.0.47 — lihat apa yang baru" to
+            "Version 1.0.47 — see what's new",
+        "✨ Apa yang baru di v1.0.47" to "✨ What's new in v1.0.47",
+        "Versi 1.0.48" to "Version 1.0.48",
+        "Versi 1.0.48 — lihat apa yang baru" to
+            "Version 1.0.48 — see what's new",
+        "✨ Apa yang baru di v1.0.48" to "✨ What's new in v1.0.48",
+        "• Perbaikan pemeriksa update: versi aplikasi sekarang dibaca langsung dari aplikasi yang terpasang, jadi popup update tidak lagi salah membaca versi lama. Jika versi terpasang sudah sama dengan versi terbaru, popup versi baru tidak muncul lagi." to
+            "• Update checker fix: the app version is now read directly from the installed app, so the update popup no longer misreads an old version. If the installed version already matches the latest version, the new-version popup no longer appears.",
+        "• Menu Buat Ped kini support prop .ydr juga: Import ZIP atau buka RPF yang berisi .ydr beserta .ytd pasangannya, preview 3D-nya tampil, Edit Bebas Tekstur membuka .ytd pasangannya, dan Simpan ZIP / Simpan dlc.rpf mempertahankan nama file asli .ydr dan .ytd. Ped .ydd/.ytd/.ymt/.yft tetap seperti sebelumnya, dan ped dengan prop tidak dicampur dalam satu dlc.rpf." to
+            "• The Create Ped menu now supports .ydr props too: import a ZIP or open an RPF containing a .ydr with its paired .ytd, its 3D preview shows, Free Edit Texture opens the paired .ytd, and Save ZIP / Save dlc.rpf keep the original .ydr and .ytd file names. Peds .ydd/.ytd/.ymt/.yft stay as before, and a ped and a prop are not mixed in one dlc.rpf.",
+        "• Daftar file RPF Editor makin lengkap: ketuk file .ytd langsung membuka preview isi teksturnya, tekan lama file lalu pilih Info file untuk melihat ukuran, format, dan statusnya, file yang sudah diganti dan tersimpan ditandai chip DIGANTI (tetap tampil sesudah arsip dibuka lagi), dan tombol Semua RPF di samping Filter membuka Cari di semua RPF langsung dari daftar file." to
+            "• The RPF Editor file list is more complete: tap a .ytd file to open its texture preview right away, long-press a file and choose File info to see its size, format, and status, files already replaced and saved are marked with a REPLACED chip (still shown after reopening the archive), and the All RPFs button beside Filter opens Search all RPFs straight from the file list.",
+        "ℹ Info file" to "ℹ File info",
+        "👁 Preview .ytd (tekstur)" to "👁 Preview .ytd (textures)",
+        "DIGANTI" to "REPLACED",
+        "🌐\nSemua RPF" to "🌐\nAll RPFs",
+        "Cari di semua RPF langsung dari daftar file" to
+            "Search all RPFs straight from the file list",
+        "⬆ Import ZIP\n.ytd • .ymt • .ydd • .yft • .ydr" to
+            "⬆ Import ZIP\n.ytd • .ymt • .ydd • .yft • .ydr",
+        "📁 Buka file RPF\n.ydd • .ytd • .ymt • .yft • .ydr di dalamnya" to
+            "📁 Open RPF file\n.ydd • .ytd • .ymt • .yft • .ydr inside",
+        "⬡ Preview 3D ped / prop .ydr" to
+            "⬡ 3D preview ped / .ydr prop",
+        "• Lebih mirip OpenIV: ketuk file model .ydr, .ydd, atau .yft di daftar file RPF Editor dan preview 3D-nya langsung tampil dengan tekstur pasangannya, tanpa membuka menu lain. Tekan lama file model untuk menu Ekstrak dan Ganti / Replace format itu. Daftar file kini bisa disaring per format (.ydr, .ydd, .yft, .ytd, .ymt, XML/.meta) lewat tombol Filter, bersamaan dengan pencarian nama. Di preview 3D, Edit bebas, Ekstrak, dan Ganti tersedia untuk model dan tekstur .ytd pasangannya. Membuka folder di RPF Editor tetap tidak memuat 3D; preview hanya tampil saat file model diketuk." to
+            "• More like OpenIV: tap a .ydr, .ydd, or .yft model file in the RPF Editor file list and its 3D preview shows right away with its paired textures, without opening another menu. Long-press a model file for that format's Extract and Replace menu. The file list can now be filtered by format (.ydr, .ydd, .yft, .ytd, .ymt, XML/.meta) with the Filter button, together with name search. In the 3D preview, Free edit, Extract, and Replace are available for the model and its paired .ytd textures. Opening a folder in RPF Editor still does not load 3D; the preview only shows when a model file is tapped.",
+        "Model .ydr" to ".ydr models",
+        "Model .ydd" to ".ydd models",
+        "Model .yft" to ".yft models",
+        "Tekstur .ytd" to ".ytd textures",
+        "Outfit .ymt" to ".ymt outfits",
+        "⇩ Ekstrak .ymt" to "⇩ Extract .ymt",
+        "⇄ Ganti / Replace .ydr" to "⇄ Replace .ydr",
+        "⇄ Ganti / Replace .ydd" to "⇄ Replace .ydd",
+        "⇄ Ganti / Replace .yft" to "⇄ Replace .yft",
+        "⇄ Ganti / Replace .ytd" to "⇄ Replace .ytd",
+        "⇄ Ganti / Replace .ymt" to "⇄ Replace .ymt",
+        "• Menu Konversi DLC kini support file prop .ydr: pilih file .ydr beserta .ytd pasangannya, lalu simpan jadi dlc.rpf untuk folder dlcpacks seperti konversi ped. Nama file asli .ydr dan .ytd dipertahankan di dalam dlc.rpf, jadi prop yang sama di game terganti tampilannya. Pilihan ped perempuan/laki-laki disembunyikan untuk prop karena tidak dipakai." to
+            "• The DLC Convert menu now supports .ydr prop files: pick the .ydr file together with its paired .ytd, then save it as a dlc.rpf for the dlcpacks folder like ped conversion. The original .ydr and .ytd file names are kept inside the dlc.rpf, so the same prop in game gets its look replaced. The female/male ped choice is hidden for props because it is not used.",
+        "🔄 Konversi Ped / Prop .ydr jadi dlc.rpf" to
+            "🔄 Convert Ped / .ydr Prop to dlc.rpf",
+        "Ubah file ped .ydd, .ytd, .ymt, dan .yft, atau file prop .ydr beserta .ytd pasangannya, menjadi dlc.rpf untuk folder dlcpacks. Ped mengikuti pola dlc Misaki yang sudah terbukti aman di game. Prop .ydr mempertahankan nama file aslinya di dalam dlc.rpf, jadi prop yang sama di game terganti tampilannya. Pilih filenya, periksa namanya, lalu simpan ke folder dlcpacks. Sesudah itu tambahkan baris dlclist.xml yang ditampilkan aplikasi dan backup dlclist.xml aslimu dulu." to
+            "Turn ped .ydd, .ytd, .ymt, and .yft files, or a .ydr prop file with its paired .ytd, into a dlc.rpf for the dlcpacks folder. Peds follow the Misaki dlc pattern already proven safe in game. A .ydr prop keeps its original file name inside the dlc.rpf, so the same prop in game gets its look replaced. Pick the files, check the name, then save into the dlcpacks folder. Afterwards add the dlclist.xml line the app shows, and back up your original dlclist.xml first.",
+        "📂 Pilih file ped / prop (.ydd .ydr .ytd .ymt .yft)" to
+            "📂 Pick ped / prop files (.ydd .ydr .ytd .ymt .yft)",
+        "Belum ada file dipilih. Untuk ped, pilih file .ydd, .ytd, .ymt, dan .yft ped yang sama sekaligus. Untuk prop, pilih file .ydr beserta .ytd pasangannya." to
+            "No files picked yet. For a ped, pick the .ydd, .ytd, .ymt, and .yft of the same ped together. For a prop, pick the .ydr file together with its paired .ytd.",
+        "Nama dlc / ped (dipakai di game):" to
+            "DLC / ped name (used in game):",
+        "Konversi ped/prop jadi\ndlc.rpf" to
+            "Convert ped/prop to\ndlc.rpf",
+        "Konversi ped/prop jadi dlc.rpf" to
+            "Convert ped/prop to dlc.rpf",
+        "• Perbaikan tampilan .ydr sesuai isi file: layar HP pada model .ydr yang sebelumnya tampil biru polos kini menampilkan gambar layarnya apa adanya, dan bagian menyala tampil terang seperti di game." to
+            "• Fixed .ydr display to match the file contents: the phone screen on .ydr models that previously showed plain blue now displays its screen image as-is, and glowing parts show bright like in game.",
+        "• Edit bebas kini bisa untuk tekstur tertanam di dalam file .ydr: ketuk Edit bebas di Editor 3D lalu pilih tekstur tertanam .ydr atau tekstur .ytd pasangannya, ketuk bagian modelnya juga langsung membuka tekstur bagian itu. Hasil edit disimpan kembali ke file .ydr yang sama." to
+            "• Free edit now works for textures embedded inside .ydr files: tap Free edit in the 3D Editor and choose the embedded .ydr texture or its paired .ytd texture; tapping a model part also opens that part's texture directly. Edits are saved back into the same .ydr file.",
+        "Tekstur tertanam .ydr" to "Embedded .ydr texture",
+        "Tekstur .ytd pasangan" to "Paired .ytd texture",
+        "✏️ Edit isi .ydr" to "✏️ Edit .ydr contents",
+        "• Perbaikan tekstur .ydr di Editor 3D: model .ydr yang sebelumnya tampil abu-abu kini menampilkan teksturnya, termasuk tekstur yang tertanam di dalam file .ydr dan tekstur dari .ytd pasangan yang namanya berbeda pola." to
+            "• Fixed .ydr textures in the 3D Editor: .ydr models that previously showed grey now display their textures, including textures embedded inside the .ydr file and textures from a paired .ytd with a different naming pattern.",
         "• Menu RPF Editor kini tidak lagi memuat model 3D: membuka arsip dan melihat daftar file di RPF Editor tidak memunculkan popup Memuat model 3D dan tidak memindai model. Melihat model 3D hanya lewat menu Editor 3D." to
             "• The RPF Editor menu no longer loads 3D models: opening an archive and browsing its file list in RPF Editor no longer shows the Loading 3D models popup or scans for models. Viewing 3D models is only through the 3D Editor menu.",
+        "• Editor 3D kini bisa menampilkan model .ydr: file .ydr di dalam RPF, file .ydr lepas, dan .ydr di dalam folder ikut terbaca di daftar Editor 3D, tampil 3D dengan tekstur dari .ytd pasangannya, dan bisa diekstrak atau diganti lewat tombol Ekstrak .ydr dan Ganti .ydr di tampilan 3D." to
+            "• The 3D Editor can now display .ydr models: .ydr files inside an RPF, loose .ydr files, and .ydr files in a folder are read in the 3D Editor list, shown in 3D with textures from their paired .ytd, and can be extracted or replaced with the Extract .ydr and Replace .ydr buttons in the 3D view.",
         "• Halaman awal kini lebih ringkas: kartu menu dibuat lebih pendek supaya bagian Riwayat file terakhir di bawahnya terlihat jelas, tidak terpotong di tepi bawah layar. Judul riwayat, tombol Hapus riwayat, dan file terakhirnya kini tampil utuh; daftar riwayat tetap bisa digulir untuk melihat file lainnya." to
             "• The home screen is now more compact: the menu cards are shorter so the Recent files section below them is clearly visible, not cut off at the bottom edge of the screen. The history title, Clear history button, and your recent files now show in full; the history list can still be scrolled to see the rest.",
         "• Cari di semua RPF jauh lebih cepat: beberapa RPF dipindai bersamaan dan arsip .rpf di dalamnya dibaca langsung di tempatnya tanpa diekstrak dulu. Ketuk hasil pencarian dan filenya langsung dibuka: .ytd ke isi tekstur, .ydd/.yft ke preview 3D, .ymt ke Edit .ymt, .xml/.meta ke editor, folder dan .rpf langsung masuk ke dalamnya." to
@@ -741,7 +825,7 @@ internal object Lang {
         "Buka isi .ymt (outfit)" to "Open .ymt contents (outfit)",
         "• Edit .ymt jadi satu di Editor 3D: file/folder/RPF yang berisi .ymt otomatis terbaca, outfit bawaannya tampil di 3D, daftar item baju/celana/sepatu/rambut/helm dan pilihan warna bisa diganti lalu disimpan ke .ymt." to
             "• Edit .ymt is now part of the 3D Editor: a file/folder/RPF containing a .ymt is read automatically, its default outfit shows in 3D, and the item list (top, pants, shoes, hair, helmet) and colour choices can be changed and saved back to the .ymt.",
-        "Buka file .ydd/.ytd/.ymt" to "Open .ydd/.ytd/.ymt file",
+        "Buka file .ydd/.ydr/.ytd/.ymt" to "Open .ydd/.ydr/.ytd/.ymt file",
         "✏️ Edit .ymt" to "✏️ Edit .ymt",
         "✓ Siap diedit" to "✓ Ready to edit",
         "Daftar Item" to "Item List",
@@ -1233,8 +1317,8 @@ internal object Lang {
         "Cari nama model 3D" to "Search 3D model name",
         "✕ Hapus" to "✕ Clear",
         "Hapus pencarian model 3D" to "Clear 3D model search",
-        "Belum ada yang dibuka. Tekan Buka RPF apa saja, Buka file .ydd/.ytd/.ymt, atau Buka folder." to
-            "Nothing opened yet. Press Open any RPF, Open .ydd/.ytd/.ymt file, or Open folder.",
+        "Belum ada yang dibuka. Tekan Buka RPF apa saja, Buka file .ydd/.ydr/.ytd/.ymt, atau Buka folder." to
+            "Nothing opened yet. Press Open any RPF, Open .ydd/.ydr/.ytd/.ymt file, or Open folder.",
         "Memindai semua model 3D di arsip ini dan arsip .rpf di dalamnya…" to
             "Scanning all 3D models in this archive and the .rpf archives inside it…",
         "★\nFavorit" to "★\nFavorite",
@@ -3867,6 +3951,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var convertContainer: LinearLayout
     private lateinit var convertStatus: TrTextView
     private lateinit var convertNameInput: TrEditText
+    private lateinit var convertGenderRow: LinearLayout
     private lateinit var convertFemaleChip: TextView
     private lateinit var convertMaleChip: TextView
     private var convertMode: Boolean = false
@@ -3901,6 +3986,7 @@ class MainActivity : ComponentActivity() {
     private var modelPairEntry: Rpf7Entry? = null
     private var modelExtractButton: TextView? = null
     private var modelReplaceButton: TextView? = null
+    private var modelEditContentsButton: TextView? = null
     // Kombinasi warna cat + varian livery model yang
     // sedang tampil, untuk tombol Warna/Livery penampil.
     private var modelPaintCombos: List<IntArray> = emptyList()
@@ -3929,6 +4015,7 @@ class MainActivity : ComponentActivity() {
     private var modelPreviewRow: LinearLayout? = null
     private var modelPreviewHeightDp: Int = 360
     private var modelCategoryRow: LinearLayout? = null
+    private var modelLiveryPanel: LinearLayout? = null
     // v1.0.39 permintaan Yudha: panel Bagian Texture dan
     // isi Edit .ymt bisa dikecilkan/dibesarkan; saat kecil
     // preview 3D membesar supaya fokus ke model.
@@ -4054,6 +4141,12 @@ class MainActivity : ComponentActivity() {
     private var pendingAutoSaveAfterModel: Boolean = false
     private var ytdStagedPath: String? = null
     private var ytdDoc: YtdFile? = null
+    // v1.0.44: editor tekstur yang sama juga membuka
+    // tekstur tertanam di dalam .ydr; bila ini terisi,
+    // Simpan menulis kembali ke file .ydr itu (bukan
+    // membangun .ytd baru) dan Tambah tekstur disembunyikan.
+    private var ytdEmbeddedDoc: YdrEmbeddedDoc? = null
+    private lateinit var ytdAddButton: TextView
     private var ytdDirty: Boolean = false
     private var ytdInPlaceIndex: Int = -1
     private var pendingYtdReplaceIndex: Int = -1
@@ -4146,6 +4239,13 @@ class MainActivity : ComponentActivity() {
     private var currentFolderPath = ""
     private var visibleEntryLimit = 200
     private var stagedReplacements = linkedMapOf<String, File>()
+    // v1.0.47: tanda file sudah diganti. Kunci =
+    // uri arsip teratas + rantai arsip bersarang + path
+    // file, dipisah \u0001/\u0002 seperti favorit.
+    // Pending = sudah tersimpan ke arsip induk tapi
+    // belum tertimpa ke file teratas; baru ditulis ke
+    // prefs sesudah simpan teratas berhasil.
+    private val pendingReplacedMarks = linkedSetOf<String>()
     // Hasil import terakhir (v0.7.31): ditampilkan sebagai dialog
     // di tengah layar sesudah auto rebuild selesai, bukan teks
     // panjang di layar utama.
@@ -4632,6 +4732,8 @@ class MainActivity : ComponentActivity() {
     // v1.0.35 Buat Ped: simpan langsung jadi dlc.rpf.
     private var pendingBuatPedDlcName: String = ""
     private var pendingBuatPedDlcFemale: Boolean = true
+    private var pendingBuatPedDlcProp: Boolean = false
+    private var pendingBuatPedDlcPropName: String = ""
     private val saveBuatPedDlc =
         registerForActivityResult(
             ActivityResultContracts.CreateDocument(
@@ -4959,7 +5061,7 @@ class MainActivity : ComponentActivity() {
         themeColumn.addView(controlLabels)
         refreshLanguageButton()
         val versionText = TrTextView(this).apply {
-            text = "1.0.41"
+            text = "1.0.48"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -4967,7 +5069,7 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(6), dp(4), dp(6), dp(4))
             isClickable = true
             isFocusable = true
-            contentDescription = "Versi 1.0.41 — lihat apa yang baru"
+            contentDescription = "Versi 1.0.48 — lihat apa yang baru"
             setOnClickListener { showWhatsNewDialog() }
         }
         optionsButton = makeButton("☰ Pilihan", accent = false) {
@@ -5099,7 +5201,7 @@ class MainActivity : ComponentActivity() {
         convertModeButton = modeCard(
             "⇄",
             intArrayOf(Color.rgb(0, 160, 165), Color.rgb(0, 120, 125)),
-            "Konversi DLC", "Konversi ped jadi\ndlc.rpf", 1
+            "Konversi DLC", "Konversi ped/prop jadi\ndlc.rpf", 1
         )
         // v0.9.30 permintaan Yudha: menu Radio Konverter di
         // tengah antara tiga menu yang ada.
@@ -5291,6 +5393,25 @@ class MainActivity : ComponentActivity() {
         ).apply { marginEnd = dp(6) })
         searchRow.addView(filterButton, LinearLayout.LayoutParams(
             dp(62), dp(50)
+        ).apply { marginEnd = dp(6) })
+        // v1.0.47: Cari di semua RPF langsung dari
+        // daftar file, di samping tombol Filter.
+        val allRpfButton = makeButton(
+            "🌐\nSemua RPF", accent = false
+        ) { showGlobalSearchDialog() }.apply {
+            textSize = 11.5f
+            maxLines = 2
+            ellipsize = null
+            setLineSpacing(0f, 1.05f)
+            setPadding(dp(2), dp(4), dp(2), dp(4))
+            minimumHeight = dp(50)
+            background = glassBg(false, 18)
+            setTextColor(Theme.accentVariant(1))
+            contentDescription =
+                "Cari di semua RPF langsung dari daftar file"
+        }
+        searchRow.addView(allRpfButton, LinearLayout.LayoutParams(
+            dp(72), dp(50)
         ))
         main.addView(searchRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -5516,7 +5637,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
         }
         editor3dLooseButtons.addView(
-            makeButton("Buka file .ydd/.ytd/.ymt", accent = false) {
+            makeButton("Buka file .ydd/.ydr/.ytd/.ymt", accent = false) {
                 if (!blockedByAutoRebuild()) {
                     chooseEditor3dFiles.launch(arrayOf("*/*"))
                 }
@@ -5534,7 +5655,7 @@ class MainActivity : ComponentActivity() {
                 minimumHeight = dp(48)
                 setPadding(dp(4), dp(6), dp(4), dp(6))
                 contentDescription =
-                    "Buka file .ydd, .ytd, atau .ymt saja"
+                    "Buka file .ydd, .ydr, .ytd, atau .ymt saja"
             },
             LinearLayout.LayoutParams(0, dp(48), 1.45f)
         )
@@ -5552,7 +5673,7 @@ class MainActivity : ComponentActivity() {
                 minimumHeight = dp(48)
                 setPadding(dp(6), dp(6), dp(6), dp(6))
                 contentDescription =
-                    "Buka folder berisi .ydd dan .ytd"
+                    "Buka folder berisi .ydd, .ydr, dan .ytd"
             },
             LinearLayout.LayoutParams(0, dp(48), 0.85f)
                 .apply { marginStart = dp(8) }
@@ -5691,19 +5812,19 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
         }
         convertScrollContent.addView(TrTextView(this).apply {
-            text = "🔄 Konversi Ped jadi dlc.rpf"
+            text = "🔄 Konversi Ped / Prop .ydr jadi dlc.rpf"
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.text())
         })
         convertScrollContent.addView(TrTextView(this).apply {
-            text = "Ubah file ped .ydd, .ytd, .ymt, dan .yft menjadi dlc.rpf untuk folder dlcpacks, seperti dlc Misaki yang sudah terbukti aman di game. Pilih file ped-nya, periksa nama ped, lalu simpan ke folder dlcpacks. Sesudah itu tambahkan baris dlclist.xml yang ditampilkan aplikasi dan backup dlclist.xml aslimu dulu."
+            text = "Ubah file ped .ydd, .ytd, .ymt, dan .yft, atau file prop .ydr beserta .ytd pasangannya, menjadi dlc.rpf untuk folder dlcpacks. Ped mengikuti pola dlc Misaki yang sudah terbukti aman di game. Prop .ydr mempertahankan nama file aslinya di dalam dlc.rpf, jadi prop yang sama di game terganti tampilannya. Pilih filenya, periksa namanya, lalu simpan ke folder dlcpacks. Sesudah itu tambahkan baris dlclist.xml yang ditampilkan aplikasi dan backup dlclist.xml aslimu dulu."
             textSize = 13f
             setTextColor(Theme.c(154, 163, 178))
             setPadding(0, dp(6), 0, dp(10))
         })
         convertScrollContent.addView(makeButton(
-            "📂 Pilih file ped (.ydd .ytd .ymt .yft)", accent = true
+            "📂 Pilih file ped / prop (.ydd .ydr .ytd .ymt .yft)", accent = true
         ) {
             chooseConvertFiles.launch(arrayOf("*/*"))
         }.apply {
@@ -5714,14 +5835,14 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         convertStatus = TrTextView(this).apply {
-            text = "Belum ada file ped dipilih. Ketuk tombol Pilih file ped, lalu pilih file .ydd, .ytd, .ymt, dan .yft ped yang sama sekaligus."
+            text = "Belum ada file dipilih. Untuk ped, pilih file .ydd, .ytd, .ymt, dan .yft ped yang sama sekaligus. Untuk prop, pilih file .ydr beserta .ytd pasangannya."
             textSize = 13f
             setTextColor(Theme.c(196, 181, 253))
             setPadding(0, dp(10), 0, dp(6))
         }
         convertScrollContent.addView(convertStatus)
         convertScrollContent.addView(TrTextView(this).apply {
-            text = "Nama ped (dipakai di game):"
+            text = "Nama dlc / ped (dipakai di game):"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Theme.text())
@@ -5741,7 +5862,7 @@ class MainActivity : ComponentActivity() {
             contentDescription = "Nama ped"
         }
         convertScrollContent.addView(convertNameInput)
-        val convertGenderRow = LinearLayout(this).apply {
+        convertGenderRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(10), 0, 0)
         }
@@ -6064,9 +6185,17 @@ class MainActivity : ComponentActivity() {
             setPadding(0, dp(8), 0, 0)
         }
         ytdContainer.addView(ytdStatus)
-        ytdContainer.addView(makeButton("＋ Tambah tekstur", accent = true) {
-            if (!blockedByAutoRebuild()) chooseTextureAdd.launch(arrayOf("*/*"))
-        }, LinearLayout.LayoutParams(
+        val addTextureButton = makeButton("＋ Tambah tekstur", accent = true) {
+            if (ytdEmbeddedDoc != null) {
+                toast("Tekstur baru tidak bisa ditambahkan ke " +
+                    "dalam .ydr. Edit atau replace tekstur " +
+                    "tertanam yang sudah ada.")
+            } else if (!blockedByAutoRebuild()) {
+                chooseTextureAdd.launch(arrayOf("*/*"))
+            }
+        }
+        ytdAddButton = addTextureButton
+        ytdContainer.addView(addTextureButton, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
         ).apply { topMargin = dp(10) })
         // Pencarian tekstur berdasarkan nama: menyaring daftar saat
@@ -6917,6 +7046,7 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
+        modelLiveryPanel = liveryPanel
         panelsColumn.addView(liveryPanel, panelParams())
 
         // Baris aksi seperti contoh + baris kedua untuk
@@ -6942,18 +7072,12 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
         }
         actionRow.addView(actionButton("✏️ Edit bebas", true) {
-            val pair = modelPairEntry
-            if (pair == null) {
-                toast("Tekstur pasangan .ytd tidak ditemukan " +
-                    "di folder ini.")
-            } else {
-                closeModelViewer()
-                openYtdEditor(pair, null, modelEntry)
-                toast("Pilih tekstur, lalu tekan Edit bebas.")
-            }
+            // v1.0.44: model .ydr bisa memilih tekstur
+            // tertanam .ydr atau .ytd pasangannya.
+            openModelFreeEdit()
         }.apply {
             contentDescription =
-                "Edit bebas tekstur .ytd: kuas, gambar, tulisan"
+                "Edit bebas tekstur: kuas, gambar, tulisan"
         }, LinearLayout.LayoutParams(
             0, dp(48), 1f
         ).apply { marginEnd = dp(8) })
@@ -6989,18 +7113,24 @@ class MainActivity : ComponentActivity() {
             LinearLayout.LayoutParams(
                 0, dp(48), 1f
             ).apply { marginEnd = dp(8) })
-        actionRow2.addView(actionButton(
+        val editContentsBtn = actionButton(
             "✏️ Edit isi .ytd", false
         ) {
-            val pair = modelPairEntry
-            if (pair == null) {
-                toast("Tekstur pasangan .ytd tidak ditemukan " +
-                    "di folder ini.")
+            if (isYdrEntry(modelEntry)) {
+                openModelFreeEdit()
             } else {
-                closeModelViewer()
-                openYtdEditor(pair, null, modelEntry)
+                val pair = modelPairEntry
+                if (pair == null) {
+                    toast("Tekstur pasangan .ytd tidak ditemukan " +
+                        "di folder ini.")
+                } else {
+                    closeModelViewer()
+                    openYtdEditor(pair, null, modelEntry)
+                }
             }
-        }, LinearLayout.LayoutParams(
+        }
+        modelEditContentsButton = editContentsBtn
+        actionRow2.addView(editContentsBtn, LinearLayout.LayoutParams(
             0, dp(48), 1f
         ))
         panelsColumn.addView(actionRow2, panelParams())
@@ -7229,10 +7359,10 @@ class MainActivity : ComponentActivity() {
     private fun maybeShowWhatsNew(): Boolean {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
         if (prefs.getString("whats_new_seen_version", null) ==
-            "1.0.41"
+            "1.0.48"
         ) return false
         prefs.edit()
-            .putString("whats_new_seen_version", "1.0.41")
+            .putString("whats_new_seen_version", "1.0.48")
             .apply()
         showWhatsNewDialog(checkUpdateAfter = true)
         return true
@@ -7253,7 +7383,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(bodyText(
-                "• Menu RPF Editor kini tidak lagi memuat model 3D: membuka arsip dan melihat daftar file di RPF Editor tidak memunculkan popup Memuat model 3D dan tidak memindai model. Melihat model 3D hanya lewat menu Editor 3D."
+                "• Perbaikan pemeriksa update: versi aplikasi sekarang dibaca langsung dari aplikasi yang terpasang, jadi popup update tidak lagi salah membaca versi lama. Jika versi terpasang sudah sama dengan versi terbaru, popup versi baru tidak muncul lagi."
             ))
             addView(bodyText("⚠️ Selalu backup file RPF", bold = true))
             addView(bodyText(
@@ -7287,7 +7417,7 @@ class MainActivity : ComponentActivity() {
         }
         val scroll = ScrollView(this).apply { addView(content) }
         darkAlertBuilder()
-            .setTitle("✨ Apa yang baru di v1.0.41")
+            .setTitle("✨ Apa yang baru di v1.0.48")
             .setView(scroll)
             .setPositiveButton("TUTUP", null)
             .setOnDismissListener {
@@ -7380,7 +7510,17 @@ class MainActivity : ComponentActivity() {
                     }
                     return@runOnUiThread
                 }
-                val current = "1.0.41"
+                // v1.0.48: baca versi dari aplikasi yang
+                // terpasang, bukan angka tetap di kode, supaya
+                // popup update tidak tertinggal di versi lama.
+                val current = try {
+                    packageManager.getPackageInfo(
+                        packageName, 0).versionName
+                        ?.trim()?.removePrefix("v")
+                        ?.ifBlank { null } ?: "1.0.48"
+                } catch (_: Throwable) {
+                    "1.0.48"
+                }
                 if (!isVersionNewer(tag, current)) {
                     if (manual) {
                         darkAlertBuilder()
@@ -9281,6 +9421,10 @@ class MainActivity : ComponentActivity() {
 
     private fun showGlobalSearchDialog() {
         val input = TrEditText(this).apply {
+            if (searchQuery.isNotBlank()) {
+                setText(searchQuery)
+                setSelection(text.length)
+            }
             hint = "Nama file, mis. player_one atau lowr_023"
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or
@@ -9873,6 +10017,8 @@ class MainActivity : ComponentActivity() {
     private fun buatPedDlcDefaultName(): String {
         val ydd = buatPedFiles.keys.firstOrNull {
             it.lowercase(Locale.US).endsWith(".ydd")
+        } ?: buatPedFiles.keys.firstOrNull {
+            it.lowercase(Locale.US).endsWith(".ydr")
         }
         val base = ydd?.substringAfterLast('/')
             ?.substringBeforeLast('.') ?: ""
@@ -9891,15 +10037,39 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showBuatPedDlcDialog() {
-        val exts = listOf(".ydd", ".ytd", ".ymt", ".yft")
+        val exts = listOf(
+            ".ydd", ".ytd", ".ymt", ".yft", ".ydr")
         val active = buatPedFiles.keys.filter { path ->
             path !in buatPedDeleted && exts.any {
                 path.lowercase(Locale.US).endsWith(it)
             }
         }
-        if (active.none {
-                it.lowercase(Locale.US).endsWith(".ydd")
-            } || active.none {
+        // v1.0.47: Buat Ped support prop .ydr. Prop =
+        // ada .ydr tanpa .ydd; ped dan prop tidak
+        // dicampur dalam satu dlc.rpf.
+        val hasYdr = active.any {
+            it.lowercase(Locale.US).endsWith(".ydr")
+        }
+        val hasYdd = active.any {
+            it.lowercase(Locale.US).endsWith(".ydd")
+        }
+        val prop = hasYdr && !hasYdd
+        if (hasYdr && hasYdd) {
+            toast("File ped .ydd dan prop .ydr tercampur. " +
+                "Hapus salah satunya dulu, satu dlc.rpf " +
+                "hanya ped atau prop saja.")
+            return
+        }
+        if (prop) {
+            if (active.none {
+                    it.lowercase(Locale.US).endsWith(".ytd")
+                }) {
+                toast("Prop .ydr-nya belum ada .ytd " +
+                    "pasangannya. Import .ytd pasangannya " +
+                    "juga supaya teksturnya tampil.")
+                return
+            }
+        } else if (!hasYdd || active.none {
                 it.lowercase(Locale.US).endsWith(".ytd")
             }) {
             toast("Ped-nya belum lengkap: wajib ada .ydd " +
@@ -9910,7 +10080,9 @@ class MainActivity : ComponentActivity() {
         val input = TrEditText(this).apply {
             setText(buatPedDlcDefaultName())
             setSelection(text.length)
-            hint = "Nama ped, mis. aurelia"
+            hint = if (prop) {
+                "Nama folder dlc, mis. prop_phone_ing_03"
+            } else "Nama ped, mis. aurelia"
             setSingleLine(true)
             textSize = 15f
             setTextColor(Theme.text())
@@ -9925,8 +10097,14 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(TrTextView(this@MainActivity).apply {
-                text = "Nama ped (juga nama folder dlcpacks " +
-                    "dan nama panggil di game):"
+                text = if (prop) {
+                    "Nama folder dlcpacks untuk prop ini " +
+                        "(nama file .ydr/.ytd aslinya " +
+                        "dipertahankan di dalam dlc.rpf):"
+                } else {
+                    "Nama ped (juga nama folder dlcpacks " +
+                        "dan nama panggil di game):"
+                }
                 textSize = 13.5f
                 setTextColor(Theme.c(203, 213, 225))
                 setPadding(0, 0, 0, dp(6))
@@ -9958,7 +10136,7 @@ class MainActivity : ComponentActivity() {
         genderRow.addView(maleBtn, LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ).apply { topMargin = dp(10) })
-        container.addView(genderRow)
+        if (!prop) container.addView(genderRow)
         styleGender()
         darkAlertBuilder()
             .setTitle("💾 Simpan dlc.rpf")
@@ -9968,12 +10146,19 @@ class MainActivity : ComponentActivity() {
                 val name = sanitizePedName(
                     input.text.toString())
                 if (!name.matches(Regex("[a-z][a-z0-9_]*"))) {
-                    toast("Nama ped tidak valid. Pakai " +
+                    toast("Nama tidak valid. Pakai " +
                         "huruf kecil, angka, dan garis " +
                         "bawah, diawali huruf.")
                 } else {
                     pendingBuatPedDlcName = name
                     pendingBuatPedDlcFemale = female
+                    pendingBuatPedDlcProp = prop
+                    pendingBuatPedDlcPropName = active
+                        .firstOrNull {
+                            it.lowercase(Locale.US)
+                                .endsWith(".ydr")
+                        }?.substringAfterLast('/')
+                        ?.substringBeforeLast('.') ?: name
                     saveBuatPedDlc.launch("dlc.rpf")
                 }
             }
@@ -9984,6 +10169,8 @@ class MainActivity : ComponentActivity() {
         val name = pendingBuatPedDlcName
         if (name.isEmpty()) return
         val female = pendingBuatPedDlcFemale
+        val prop = pendingBuatPedDlcProp
+        val propName = pendingBuatPedDlcPropName
         showPrepareProgress("Membuat dlc.rpf…", 1, 1,
             "$name/dlc.rpf")
         val files = LinkedHashMap(buatPedFiles)
@@ -10002,7 +10189,11 @@ class MainActivity : ComponentActivity() {
             val outer = File(cacheDir,
                 "buatped_${stamp}_dlc.rpf")
             try {
-                val exts = listOf(".ydd", ".ytd", ".ymt", ".yft")
+                val exts = if (prop) {
+                    listOf(".ydr", ".ytd")
+                } else {
+                    listOf(".ydd", ".ytd", ".ymt", ".yft")
+                }
                 val innerFiles = linkedMapOf<String, File>()
                 for ((path, file) in files) {
                     if (path in deleted) continue
@@ -10011,6 +10202,22 @@ class MainActivity : ComponentActivity() {
                     if (exts.none { lower.endsWith(it) }) continue
                     val source = staged[path]
                         ?.takeIf { it.isFile } ?: file
+                    if (prop) {
+                        // Nama asli dipertahankan supaya
+                        // prop yang sama di game terganti.
+                        val stem = baseName
+                            .substringBeforeLast('.')
+                        val ext = baseName
+                            .substringAfterLast('.')
+                            .lowercase(Locale.US)
+                        var innerName = "$stem.$ext"
+                        if (innerName in innerFiles) {
+                            innerName = stem + "_" +
+                                innerFiles.size + "." + ext
+                        }
+                        innerFiles[innerName] = source
+                        continue
+                    }
                     val stem = baseName.substringBeforeLast('.')
                     val ext = baseName.substringAfterLast('.')
                     // Nama di arsip dalam: file komponen
@@ -10038,30 +10245,42 @@ class MainActivity : ComponentActivity() {
                     innerFiles[innerName] = source
                 }
                 require(innerFiles.keys.any {
-                    it.lowercase(Locale.US).endsWith(".ydd")
+                    it.lowercase(Locale.US).endsWith(
+                        if (prop) ".ydr" else ".ydd")
                 } && innerFiles.keys.any {
                     it.lowercase(Locale.US).endsWith(".ytd")
                 }) {
-                    "Ped belum lengkap: wajib ada .ydd dan .ytd."
+                    if (prop) {
+                        "Prop belum lengkap: wajib ada " +
+                            ".ydr dan .ytd pasangannya."
+                    } else {
+                        "Ped belum lengkap: wajib ada " +
+                            ".ydd dan .ytd."
+                    }
                 }
                 ParcelFileDescriptor.open(
                     inner, ParcelFileDescriptor.MODE_CREATE or
                         ParcelFileDescriptor.MODE_READ_WRITE or
                         ParcelFileDescriptor.MODE_TRUNCATE
                 ).use { pfd -> Rpf7Writer.create(pfd, innerFiles) }
-                contentFile.writeText(convertContentXml(name))
+                contentFile.writeText(
+                    convertContentXml(name, prop))
                 setupFile.writeText(convertSetup2Xml(name))
                 metaFile.writeText(convertPedsMeta(name, female))
+                val outerFiles = linkedMapOf(
+                    "android/models/cdimages/$name.rpf" to inner)
+                if (!prop) {
+                    outerFiles["common/data/peds.meta"] =
+                        metaFile
+                }
+                outerFiles["content.xml"] = contentFile
+                outerFiles["setup2.xml"] = setupFile
                 ParcelFileDescriptor.open(
                     outer, ParcelFileDescriptor.MODE_CREATE or
                         ParcelFileDescriptor.MODE_READ_WRITE or
                         ParcelFileDescriptor.MODE_TRUNCATE
                 ).use { pfd ->
-                    Rpf7Writer.create(pfd, linkedMapOf(
-                        "android/models/cdimages/$name.rpf" to inner,
-                        "common/data/peds.meta" to metaFile,
-                        "content.xml" to contentFile,
-                        "setup2.xml" to setupFile))
+                    Rpf7Writer.create(pfd, outerFiles)
                 }
                 // Verifikasi baca balik luar + dalam.
                 val outerPaths = ParcelFileDescriptor.open(
@@ -10071,7 +10290,8 @@ class MainActivity : ComponentActivity() {
                 }.entries.map { it.displayPath }.toSet()
                 require("content.xml" in outerPaths &&
                     "setup2.xml" in outerPaths &&
-                    "common/data/peds.meta" in outerPaths &&
+                    (prop ||
+                        "common/data/peds.meta" in outerPaths) &&
                     "android/models/cdimages/$name.rpf" in
                         outerPaths) {
                     "Hasil dlc.rpf tidak lengkap saat " +
@@ -10099,14 +10319,20 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread {
                     hideProgress()
                     buatPedStatus.text =
-                        "dlc.rpf ped $name tersimpan (" +
+                        "dlc.rpf " +
+                            (if (prop) "prop" else "ped") +
+                            " $name tersimpan (" +
                             formatSize(size) + ")."
                     showConvertResultDialog(name,
-                        "dlc.rpf ped $name tersimpan (" +
+                        "dlc.rpf " +
+                            (if (prop) "prop" else "ped") +
+                            " $name tersimpan (" +
                             formatSize(size) + "). Taruh file " +
                             "ini di dalam folder dlcpacks/" +
                             "$name/ (buat folder $name di " +
-                            "dlcpacks bila belum ada).")
+                            "dlcpacks bila belum ada).",
+                        prop = prop,
+                        propDisplayName = propName)
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
@@ -10639,6 +10865,12 @@ class MainActivity : ComponentActivity() {
 
     /** Buang perubahan level ini beserta file staged-nya. */
     private fun discardStagedChanges() {
+        // Membatalkan di level teratas juga membatalkan
+        // hasil simpan arsip bersarang ke induk, jadi
+        // tanda DIGANTI yang masih pending ikut dibuang.
+        if (archiveStack.isEmpty()) {
+            pendingReplacedMarks.clear()
+        }
         (stagedReplacements.values + stagedAdditions.values)
             .forEach { it.delete() }
         stagedReplacements.clear()
@@ -14455,6 +14687,7 @@ class MainActivity : ComponentActivity() {
         return when (name.substringAfterLast('.', "").lowercase(Locale.US)) {
             "rpf" -> "RPF Archive"
             "ydd" -> "YDD Model"
+            "ydr" -> "YDR Model"
             "ytd" -> "YTD Texture"
             "ymt" -> "YMT Metadata"
             "yft" -> "YFT Fragment"
@@ -14471,6 +14704,7 @@ class MainActivity : ComponentActivity() {
         return when (name.substringAfterLast('.', "").lowercase(Locale.US)) {
             "rpf" -> "▣" to Color.rgb(0, 150, 165)
             "ydd" -> "⬡" to Color.rgb(99, 102, 241)
+            "ydr" -> "⬡" to Color.rgb(8, 145, 178)
             "ytd" -> "▦" to Color.rgb(219, 39, 119)
             "ymt" -> "⬢" to Color.rgb(147, 51, 234)
             "yft" -> "▲" to Color.rgb(225, 29, 72)
@@ -14790,14 +15024,24 @@ class MainActivity : ComponentActivity() {
             displayPath == it || displayPath.startsWith("$it/")
         }
         val replaced = entry != null && stagedReplacements.containsKey(displayPath)
+        val savedReplaced = entry != null && !replaced &&
+            isSavedReplacedMark(displayPath)
         val isNew = stagedPath != null && !isStagedFolder
         val isRpf = kind == RpfEntryKind.BINARY &&
             name.lowercase(Locale.US).endsWith(".rpf")
         val isXml = (kind == RpfEntryKind.BINARY || kind == RpfEntryKind.RESOURCE) && isXmlName(name)
+        // v1.0.47: ketuk .ytd apa pun langsung preview
+        // isi teksturnya, tidak hanya resource.
         val isYtd = name.lowercase(Locale.US).endsWith(".ytd") &&
-            (kind == RpfEntryKind.RESOURCE || isNew)
+            kind != RpfEntryKind.DIRECTORY
         val isYmt = name.lowercase(Locale.US).endsWith(".ymt") &&
             (kind == RpfEntryKind.RESOURCE || isNew)
+        // v1.0.46 saran OpenIV: ketuk model langsung preview.
+        val lowerName = name.lowercase(Locale.US)
+        val isModel = entry != null && !deleted &&
+            (lowerName.endsWith(".ydr") ||
+                lowerName.endsWith(".ydd") ||
+                lowerName.endsWith(".yft"))
         val selected = entry != null && selectedEntry?.index == entry.index
 
         val card = LinearLayout(this).apply {
@@ -14816,6 +15060,7 @@ class MainActivity : ComponentActivity() {
                 isXml -> "$name. Ketuk untuk Edit XML, tahan untuk menu."
                 isYtd -> "$name. Ketuk untuk membuka isi tekstur, tahan untuk menu."
                 isYmt -> "$name. Ketuk untuk Edit isi .ymt, tahan untuk menu."
+                isModel -> "$name. Ketuk untuk preview 3D, tahan untuk menu Ekstrak dan Ganti."
                 isNew -> "File baru $name"
                 else -> "$name. Ketuk untuk menu operasi."
             }
@@ -14903,6 +15148,7 @@ class MainActivity : ComponentActivity() {
             deleted -> card.addView(statusChip("DIHAPUS", Theme.c(69, 10, 10), Theme.c(252, 165, 165)))
             isNew || isStagedFolder -> card.addView(statusChip("BARU", Theme.c(20, 83, 45), Theme.c(134, 239, 172)))
             replaced -> card.addView(statusChip("DIUBAH", Theme.c(69, 26, 3), Theme.c(253, 186, 116)))
+            savedReplaced -> card.addView(statusChip("DIGANTI", Theme.c(8, 47, 73), Theme.c(125, 211, 252)))
             else -> {
                 card.addView(TextView(this).apply {
                     text = "⋮"; textSize = 17f
@@ -14950,6 +15196,16 @@ class MainActivity : ComponentActivity() {
                     selectedEntry = entry
                     openXmlEditor(entry, null)
                 }
+                // v1.0.46: ketuk .ydr/.ydd/.yft langsung
+                // preview 3D bertekstur pasangan, seperti
+                // OpenIV. Membuka folder tetap tidak memuat
+                // 3D; tekan lama tetap menu operasi
+                // Ekstrak/Ganti. Kembali menutup preview ke
+                // daftar file ini.
+                isModel && entry != null -> {
+                    selectedEntry = entry
+                    openModelViewer(entry)
+                }
                 isNew -> toast(
                     if (autoRebuildEnabled) {
                         "File baru: $displayPath. Auto rebuild akan menyimpannya otomatis."
@@ -14986,6 +15242,8 @@ class MainActivity : ComponentActivity() {
             }
             if (isStagedFolder) {
                 showStagedFolderOperations(displayPath)
+            } else if (entry == null && stagedPath != null) {
+                showStagedFileInfo(displayPath)
             } else if (entry != null) {
                 selectedEntry = entry
                 renderEntries()
@@ -15099,10 +15357,135 @@ class MainActivity : ComponentActivity() {
             }.create().showDark()
     }
 
+    // ---------- v1.0.47 info file + tanda DIGANTI ----------
+    private fun replacedMarkKey(
+        chain: List<String>, path: String
+    ): String? {
+        val uri = selectedUri?.toString() ?: return null
+        if (looseMode) return null
+        return listOf(
+            uri, chain.joinToString("\u0002"), path
+        ).joinToString("\u0001")
+    }
+
+    private fun savedReplacedMarks(): MutableSet<String> =
+        getSharedPreferences("rpf_editor", MODE_PRIVATE)
+            .getStringSet("replaced_marks", emptySet())
+            ?.toMutableSet() ?: mutableSetOf()
+
+    private fun isSavedReplacedMark(path: String): Boolean {
+        val key = replacedMarkKey(currentChain(), path)
+            ?: return false
+        return key in pendingReplacedMarks ||
+            key in savedReplacedMarks()
+    }
+
+    private fun rememberPendingReplaced(
+        paths: Collection<String>, chain: List<String>
+    ) {
+        for (path in paths) {
+            replacedMarkKey(chain, path)?.let {
+                pendingReplacedMarks.add(it)
+            }
+        }
+    }
+
+    private fun commitReplacedMarks(
+        paths: Collection<String>, chain: List<String>
+    ) {
+        rememberPendingReplaced(paths, chain)
+        if (pendingReplacedMarks.isEmpty()) return
+        val all = savedReplacedMarks()
+        all.addAll(pendingReplacedMarks)
+        // Batasi supaya prefs tidak membengkak.
+        val capped = if (all.size > 2000) {
+            all.toList().takeLast(2000).toSet()
+        } else all
+        getSharedPreferences("rpf_editor", MODE_PRIVATE)
+            .edit().putStringSet("replaced_marks", capped)
+            .apply()
+        pendingReplacedMarks.clear()
+    }
+
+    private fun showEntryInfo(entry: Rpf7Entry) {
+        val ext = entry.name.substringAfterLast('.', "")
+            .uppercase(Locale.US).ifBlank { "-" }
+        val status = when {
+            stagedDeletions.any {
+                entry.displayPath == it ||
+                    entry.displayPath.startsWith("$it/")
+            } -> "Ditandai dihapus, belum tersimpan"
+            stagedReplacements.containsKey(entry.displayPath) ->
+                "Diubah, belum tersimpan (chip DIUBAH)"
+            isSavedReplacedMark(entry.displayPath) ->
+                "Sudah diganti dan tersimpan (chip DIGANTI)"
+            else -> "Asli, belum diganti lewat aplikasi ini"
+        }
+        val lines = mutableListOf<String>()
+        lines.add("Nama: " + entry.name)
+        lines.add("Path di arsip: " + entry.displayPath)
+        if (currentChain().isNotEmpty()) {
+            lines.add("Di dalam arsip: " +
+                currentChain().joinToString(" > "))
+        }
+        lines.add("Format: .$ext")
+        lines.add("Jenis: " +
+            entryTypeLabel(entry.name, entry.kind))
+        if (entry.kind == RpfEntryKind.DIRECTORY) {
+            lines.add("Isi langsung: " +
+                entry.childCount + " item")
+        } else {
+            lines.add("Ukuran tersimpan: " +
+                formatSize(entry.storedSize) +
+                " (" + entry.storedSize + " byte)")
+            if (entry.uncompressedSize > 0L &&
+                entry.uncompressedSize != entry.storedSize) {
+                lines.add("Ukuran asli: " +
+                    formatSize(entry.uncompressedSize) +
+                    " (" + entry.uncompressedSize + " byte)")
+            }
+        }
+        lines.add("Status: " + status)
+        if (entry.encrypted) {
+            lines.add("Isi file ini terenkripsi di arsip; " +
+                "replace tetap bisa, membuka isinya " +
+                "butuh kunci milikmu sendiri bila ada.")
+        }
+        darkAlertBuilder()
+            .setTitle("ℹ Info file")
+            .setMessage(lines.joinToString("\n"))
+            .setPositiveButton("TUTUP", null)
+            .create().showDark()
+    }
+
+    private fun showStagedFileInfo(path: String) {
+        val file = stagedAdditions[path]
+        val name = path.substringAfterLast('/')
+        val ext = name.substringAfterLast('.', "")
+            .uppercase(Locale.US).ifBlank { "-" }
+        darkAlertBuilder()
+            .setTitle("ℹ Info file")
+            .setMessage(
+                "Nama: " + name + "\n" +
+                "Path di arsip: " + path + "\n" +
+                "Format: ." + ext + "\n" +
+                "Ukuran: " +
+                formatSize(file?.length() ?: 0L) +
+                " (" + (file?.length() ?: 0L) + " byte)\n" +
+                "Status: File baru, belum tersimpan " +
+                "(chip BARU)")
+            .setPositiveButton("TUTUP", null)
+            .create().showDark()
+    }
+
     private fun showEntryOperations(entry: Rpf7Entry) {
         if (blockedByAutoRebuild()) return
         data class MenuAction(val icon: String, val label: String, val danger: Boolean, val action: () -> Unit)
         val options = mutableListOf<MenuAction>()
+        // v1.0.47: info file dari tekan lama.
+        options.add(MenuAction("ℹ", "Info file", false) {
+            showEntryInfo(entry)
+        })
         if (entry.kind == RpfEntryKind.BINARY && entry.name.lowercase(Locale.US).endsWith(".rpf")) {
             options.add(MenuAction("⬣", "Buka arsip RPF di dalam", false) { openNestedArchive(entry) })
         }
@@ -15119,6 +15502,9 @@ class MainActivity : ComponentActivity() {
             })
         }
         if (entry.name.lowercase(Locale.US).endsWith(".ytd")) {
+            options.add(MenuAction("👁", "Preview .ytd (tekstur)", false) {
+                openYtdEditor(entry, null)
+            })
             options.add(MenuAction("▦", "Buka isi .ytd (tekstur)", false) {
                 openYtdEditor(entry, null)
             })
@@ -15131,16 +15517,23 @@ class MainActivity : ComponentActivity() {
                 openYmtEditor(entry, null, asXml = true)
             })
         }
-        // v1.0.39: tidak ada Lihat 3D di menu RPF
-        // Editor; model 3D hanya dibuka dari Editor 3D.
+        // v1.0.46: ketuk model di daftar file langsung
+        // preview 3D; menu tekan lama ini untuk Ekstrak
+        // dan Ganti / Replace per format model.
         if (entry.kind == RpfEntryKind.BINARY || entry.kind == RpfEntryKind.RESOURCE) {
-            options.add(MenuAction("⇩", if (entry.kind == RpfEntryKind.RESOURCE) "Ekstrak resource" else "Ekstrak file", false) {
+            val entryExt = "." + entry.name
+                .substringAfterLast('.', "").lowercase(Locale.US)
+            val modelExtLabel = if (entryExt in setOf(
+                    ".ydr", ".ydd", ".yft", ".ytd", ".ymt"
+                )
+            ) entryExt else null
+            options.add(MenuAction("⇩", if (modelExtLabel != null) "Ekstrak $modelExtLabel" else if (entry.kind == RpfEntryKind.RESOURCE) "Ekstrak resource" else "Ekstrak file", false) {
                 if (entry.encrypted && entry.kind == RpfEntryKind.RESOURCE) toast("Resource terenkripsi belum didukung.")
                 else { pendingExtract = entry; saveExtracted.launch(entry.name) }
             })
             // Replace tersedia di semua level, termasuk di dalam nested
             // RPF seperti streamedpeds_players.rpf (.ydd/.ytd/.ymt/.yft).
-            options.add(MenuAction("⇄", if (entry.kind == RpfEntryKind.RESOURCE) "Ganti / Replace resource" else "Ganti / Replace file", false) {
+            options.add(MenuAction("⇄", if (modelExtLabel != null) "Ganti / Replace $modelExtLabel" else if (entry.kind == RpfEntryKind.RESOURCE) "Ganti / Replace resource" else "Ganti / Replace file", false) {
                 if (entry.encrypted && entry.kind == RpfEntryKind.RESOURCE) toast("Resource terenkripsi belum didukung.")
                 else { pendingReplacement = entry; chooseReplacement.launch(arrayOf("*/*")) }
             })
@@ -15766,17 +16159,26 @@ class MainActivity : ComponentActivity() {
         return if (name.matches(Regex("[a-z][a-z0-9_]*"))) name else null
     }
 
+    /** Mode prop .ydr (bukan ped .ydd). */
+    private fun convertIsProp(): Boolean = "ydr" in convertFiles
+
     private fun convertReadyOrToast(): Boolean {
-        if ("ydd" !in convertFiles || "ytd" !in convertFiles) {
+        if (convertIsProp()) {
+            // Prop .ydr wajib; .ytd pasangan dianjurkan, tapi
+            // .ydr bertekstur tertanam tetap bisa dibuat tanpa
+            // .ytd (sudah diperingatkan di status pilihan).
+        } else if ("ydd" !in convertFiles || "ytd" !in convertFiles) {
             toast(
-                "Pilih dulu file ped-nya: wajib ada .ydd dan .ytd " +
-                    "ped yang sama, .ymt dan .yft ikutkan bila ada."
+                "Pilih dulu filenya: untuk ped wajib ada .ydd dan " +
+                    ".ytd ped yang sama (.ymt dan .yft ikutkan bila " +
+                    "ada), untuk prop pilih file .ydr beserta .ytd " +
+                    "pasangannya."
             )
             return false
         }
         if (convertPedNameOrNull() == null) {
             toast(
-                "Nama ped tidak valid. Pakai huruf kecil, angka, " +
+                "Nama tidak valid. Pakai huruf kecil, angka, " +
                     "dan garis bawah, diawali huruf. Contoh: misaki"
             )
             return false
@@ -15786,14 +16188,46 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshConvertStatus() {
         if (!::convertStatus.isInitialized) return
+        // Pilihan perempuan/laki-laki hanya untuk ped; prop
+        // .ydr tidak memakainya.
+        if (::convertGenderRow.isInitialized) {
+            convertGenderRow.visibility =
+                if (convertIsProp()) View.GONE else View.VISIBLE
+        }
         if (convertFiles.isEmpty()) {
             convertStatus.text =
-                "Belum ada file ped dipilih. Ketuk tombol Pilih file ped, " +
-                    "lalu pilih file .ydd, .ytd, .ymt, dan .yft ped " +
-                    "yang sama sekaligus."
+                "Belum ada file dipilih. Untuk ped, pilih file " +
+                    ".ydd, .ytd, .ymt, dan .yft ped yang sama " +
+                    "sekaligus. Untuk prop, pilih file .ydr " +
+                    "beserta .ytd pasangannya."
             return
         }
         val lines = mutableListOf<String>()
+        if (convertIsProp()) {
+            for (ext in listOf("ydr", "ytd")) {
+                val file = convertFiles[ext]
+                if (file != null) {
+                    lines.add(
+                        "✅ ." + ext + " — " +
+                            (convertOriginalNames[ext] ?: file.name) +
+                            " (" + formatSize(file.length()) + ")"
+                    )
+                } else {
+                    lines.add(
+                        "⚠️ .ytd — tidak ada, dlc dibuat tanpa " +
+                            ".ytd pasangan (hanya tekstur " +
+                            "tertanam di .ydr yang tampil)"
+                    )
+                }
+            }
+            lines.add(
+                "ℹ️ Nama file asli .ydr/.ytd dipertahankan di " +
+                    "dalam dlc.rpf, jadi prop yang sama di game " +
+                    "terganti tampilannya."
+            )
+            convertStatus.text = lines.joinToString("\n")
+            return
+        }
         for (ext in listOf("ydd", "ytd", "ymt", "yft")) {
             val file = convertFiles[ext]
             if (file != null) {
@@ -15818,7 +16252,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handlePickedConvertFiles(uris: List<Uri>) {
         val picked = uris.map { uri -> uri to cleanFileName(queryName(uri)) }
-        showPrepareProgress("Menyiapkan file ped…", 0, picked.size)
+        showPrepareProgress("Menyiapkan file…", 0, picked.size)
         worker.execute {
             val accepted = linkedMapOf<String, File>()
             val acceptedNames = linkedMapOf<String, String>()
@@ -15826,22 +16260,40 @@ class MainActivity : ComponentActivity() {
             for ((index, pair) in picked.withIndex()) {
                 val (uri, originalName) = pair
                 showPrepareProgress(
-                    "Menyiapkan file ped…", index + 1, picked.size,
+                    "Menyiapkan file…", index + 1, picked.size,
                     originalName
                 )
                 val ext = originalName.substringAfterLast('.', "")
                     .lowercase(Locale.US)
-                if (ext !in setOf("ydd", "ytd", "ymt", "yft")) {
+                if (ext !in setOf("ydd", "ydr", "ytd", "ymt", "yft")) {
                     rejected.add(
                         "$originalName dilewati: bukan file ped " +
-                            ".ydd/.ytd/.ymt/.yft."
+                            ".ydd/.ytd/.ymt/.yft atau prop " +
+                            ".ydr/.ytd."
+                    )
+                    continue
+                }
+                // Ped dan prop tidak dicampur dalam satu dlc:
+                // .ydr hanya bersama .ytd, .ydd/.ymt/.yft hanya
+                // untuk ped.
+                val propPicked = "ydr" in accepted
+                val pedPicked = accepted.keys.any {
+                    it == "ydd" || it == "ymt" || it == "yft"
+                }
+                if ((ext == "ydr" && pedPicked) ||
+                    (ext != "ydr" && ext != "ytd" && propPicked)
+                ) {
+                    rejected.add(
+                        "$originalName dilewati: file ped dan " +
+                            "prop .ydr tidak bisa dicampur dalam " +
+                            "satu dlc, pilih salah satu."
                     )
                     continue
                 }
                 if (ext in accepted) {
                     rejected.add(
                         "$originalName dilewati: file .$ext sudah " +
-                            "dipilih, satu ped hanya satu file .$ext."
+                            "dipilih, satu dlc hanya satu file .$ext."
                     )
                     continue
                 }
@@ -15875,7 +16327,7 @@ class MainActivity : ComponentActivity() {
                 if (accepted.isEmpty()) {
                     toast(
                         rejected.firstOrNull()
-                            ?: "Tidak ada file ped yang bisa dipakai."
+                            ?: "Tidak ada file yang bisa dipakai."
                     )
                     return@runOnUiThread
                 }
@@ -15884,7 +16336,9 @@ class MainActivity : ComponentActivity() {
                 convertFiles.putAll(accepted)
                 convertOriginalNames.clear()
                 convertOriginalNames.putAll(acceptedNames)
-                val stem = (acceptedNames["ydd"] ?: acceptedNames.values.first())
+                val stem = (acceptedNames["ydd"]
+                    ?: acceptedNames["ydr"]
+                    ?: acceptedNames.values.first())
                     .substringBeforeLast('.')
                 convertNameInput.setText(sanitizePedName(stem))
                 refreshConvertStatus()
@@ -15895,7 +16349,46 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun convertContentXml(name: String): String {
+    private fun convertContentXml(
+        name: String, prop: Boolean = false
+    ): String {
+        if (prop) {
+            // Prop .ydr: hanya arsip modelnya yang didaftarkan,
+            // tanpa peds.meta (itu khusus ped). Nama file di
+            // dalam arsip tetap nama aslinya, jadi prop yang
+            // sama di game terganti tampilannya.
+            val upperProp = name.uppercase(Locale.US)
+            return """<?xml version="1.0" encoding="UTF-8"?>
+<CDataFileMgr__ContentsOfDataFileXml>
+  <disabledFiles />
+  <includedXmlFiles />
+  <includedDataFiles />
+  <dataFiles>
+    <Item>
+      <filename>dlc_$name:/%PLATFORM%/models/cdimages/$name.rpf</filename>
+      <fileType>RPF_FILE</fileType>
+      <overlay value="false" />
+      <disabled value="true" />
+      <persistent value="true" />
+    </Item>
+  </dataFiles>
+  <contentChangeSets>
+    <Item>
+      <changeSetName>${upperProp}_AUTOGEN</changeSetName>
+      <filesToDisable />
+      <filesToEnable>
+        <Item>dlc_$name:/%PLATFORM%/models/cdimages/$name.rpf</Item>
+      </filesToEnable>
+      <txdToLoad />
+      <txdToUnload />
+      <residentResources />
+      <unregisterResources />
+    </Item>
+  </contentChangeSets>
+  <patchFiles />
+</CDataFileMgr__ContentsOfDataFileXml>
+"""
+        }
         val upper = name.uppercase(Locale.US)
         return """<?xml version="1.0" encoding="UTF-8"?>
 <CDataFileMgr__ContentsOfDataFileXml>
@@ -16072,33 +16565,46 @@ class MainActivity : ComponentActivity() {
         val metaFile = File(cacheDir, "convert_${stamp}_peds.meta")
         val outer = File(cacheDir, "convert_${stamp}_dlc.rpf")
         try {
+            val prop = convertIsProp()
             val innerFiles = linkedMapOf<String, File>()
-            for (ext in listOf("ydd", "yft", "ymt", "ytd")) {
-                convertFiles[ext]?.let { innerFiles["$name.$ext"] = it }
+            if (prop) {
+                // Nama file asli dipertahankan (stem apa adanya,
+                // akhiran huruf kecil) supaya game menemukan
+                // prop yang sama dan mengganti tampilannya.
+                for (ext in listOf("ydr", "ytd")) {
+                    val f = convertFiles[ext] ?: continue
+                    val stem = (convertOriginalNames[ext] ?: f.name)
+                        .substringBeforeLast('.')
+                    innerFiles["$stem.$ext"] = f
+                }
+            } else {
+                for (ext in listOf("ydd", "yft", "ymt", "ytd")) {
+                    convertFiles[ext]?.let {
+                        innerFiles["$name.$ext"] = it
+                    }
+                }
             }
             ParcelFileDescriptor.open(
                 inner, ParcelFileDescriptor.MODE_CREATE or
                     ParcelFileDescriptor.MODE_READ_WRITE or
                     ParcelFileDescriptor.MODE_TRUNCATE
             ).use { pfd -> Rpf7Writer.create(pfd, innerFiles) }
-            contentFile.writeText(convertContentXml(name))
+            contentFile.writeText(convertContentXml(name, prop))
             setupFile.writeText(convertSetup2Xml(name))
             metaFile.writeText(convertPedsMeta(name, convertFemale))
+            val outerFiles = linkedMapOf(
+                "android/models/cdimages/$name.rpf" to inner
+            )
+            if (!prop) {
+                outerFiles["common/data/peds.meta"] = metaFile
+            }
+            outerFiles["content.xml"] = contentFile
+            outerFiles["setup2.xml"] = setupFile
             ParcelFileDescriptor.open(
                 outer, ParcelFileDescriptor.MODE_CREATE or
                     ParcelFileDescriptor.MODE_READ_WRITE or
                     ParcelFileDescriptor.MODE_TRUNCATE
-            ).use { pfd ->
-                Rpf7Writer.create(
-                    pfd,
-                    linkedMapOf(
-                        "android/models/cdimages/$name.rpf" to inner,
-                        "common/data/peds.meta" to metaFile,
-                        "content.xml" to contentFile,
-                        "setup2.xml" to setupFile
-                    )
-                )
-            }
+            ).use { pfd -> Rpf7Writer.create(pfd, outerFiles) }
             // Verifikasi baca balik: struktur luar dan dalam utuh.
             val outerParsed = ParcelFileDescriptor.open(
                 outer, ParcelFileDescriptor.MODE_READ_ONLY
@@ -16108,7 +16614,7 @@ class MainActivity : ComponentActivity() {
             require(
                 "content.xml" in outerPaths &&
                     "setup2.xml" in outerPaths &&
-                    "common/data/peds.meta" in outerPaths &&
+                    (prop || "common/data/peds.meta" in outerPaths) &&
                     "android/models/cdimages/$name.rpf" in outerPaths
             ) { "Hasil dlc.rpf tidak lengkap saat dibaca balik." }
             val innerParsed = ParcelFileDescriptor.open(
@@ -16117,7 +16623,7 @@ class MainActivity : ComponentActivity() {
             val innerNames = innerParsed.entries.map { it.name }.toSet()
             for (ext in innerFiles.keys) {
                 require(ext in innerNames) {
-                    "File $ext hilang dari arsip ped hasil konversi."
+                    "File $ext hilang dari arsip hasil konversi."
                 }
             }
             return outer
@@ -16132,14 +16638,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun showConvertResultDialog(name: String, whereText: String) {
+    private fun showConvertResultDialog(
+        name: String, whereText: String,
+        prop: Boolean = convertIsProp(),
+        propDisplayName: String? = null
+    ) {
         val body = TrTextView(this).apply {
             text = whereText + "\n\n" +
                 "Langkah berikutnya:\n" +
                 "1. Backup dulu dlclist.xml aslimu.\n" +
                 "2. Tambahkan baris ini di dlclist.xml:\n" +
                 "<Item>dlcpacks:/$name/</Item>\n" +
-                "3. Di game, ped-nya dipanggil dengan nama $name."
+                if (prop) {
+                    "3. Di game, prop " +
+                        (propDisplayName
+                            ?: convertOriginalNames["ydr"]
+                                ?.substringBeforeLast('.')
+                            ?: name) +
+                        " tampilannya terganti dengan file .ydr " +
+                        "ini (nama file aslinya dipertahankan)."
+                } else {
+                    "3. Di game, ped-nya dipanggil dengan nama $name."
+                }
             textSize = 14f
             setTextColor(Theme.c(242, 243, 247))
             setPadding(dp(20), dp(8), dp(20), dp(8))
@@ -16178,7 +16698,7 @@ class MainActivity : ComponentActivity() {
                     hideProgress()
                     showConvertResultDialog(
                         name,
-                        "dlc.rpf ped $name tersimpan (" +
+                        "dlc.rpf $name tersimpan (" +
                             formatSize(size) + "). Taruh file ini di " +
                             "dalam folder dlcpacks/$name/ " +
                             "(buat folder $name di dlcpacks bila belum ada)."
@@ -16314,7 +16834,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
         }
         content.addView(makeButton(
-            "⬆ Import ZIP\n.ytd • .ymt • .ydd • .yft", accent = true
+            "⬆ Import ZIP\n.ytd • .ymt • .ydd • .yft • .ydr", accent = true
         ) { chooseBuatPedZip.launch(arrayOf("*/*")) }.apply {
             textSize = 15f; maxLines = 2; ellipsize = null
             minimumHeight = dp(60)
@@ -16323,7 +16843,7 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT))
         content.addView(makeButton(
-            "📁 Buka file RPF\n.ydd • .ytd • .ymt • .yft di dalamnya",
+            "📁 Buka file RPF\n.ydd • .ytd • .ymt • .yft • .ydr di dalamnya",
             accent = false
         ) { chooseBuatPedRpf.launch(arrayOf("*/*")) }.apply {
             textSize = 15f; maxLines = 2; ellipsize = null
@@ -16335,9 +16855,10 @@ class MainActivity : ComponentActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(8) })
         buatPedStatus = TrTextView(this).apply {
-            text = "Belum ada ZIP dipilih. Import ZIP ped " +
+            text = "Belum ada ZIP dipilih. Import ZIP ped/prop " +
                 "atau buka file RPF yang berisi file " +
-                ".ydd, .ytd, .ymt, dan .yft."
+                ".ydd, .ytd, .ymt, .yft, atau prop .ydr " +
+                "beserta .ytd pasangannya."
             textSize = 13f
             setTextColor(Theme.c(196, 181, 253))
             setPadding(0, dp(10), 0, dp(6))
@@ -16359,7 +16880,7 @@ class MainActivity : ComponentActivity() {
         }
         content.addView(buatPedFileList)
         content.addView(makeButton(
-            "⬡ Preview 3D ped", accent = true
+            "⬡ Preview 3D ped / prop .ydr", accent = true
         ) { openBuatPedPreview() }.apply {
             textSize = 14f; maxLines = 1; minimumHeight = dp(52)
         }, LinearLayout.LayoutParams(
@@ -16521,7 +17042,8 @@ class MainActivity : ComponentActivity() {
     private fun refreshBuatPedLists() {
         if (!::buatPedFileList.isInitialized) return
         buatPedFileList.removeAllViews()
-        val exts = listOf(".ydd", ".ytd", ".ymt", ".yft")
+        val exts = listOf(
+            ".ydd", ".ytd", ".ymt", ".yft", ".ydr")
         val shown = buatPedFiles.entries.filter { (path, _) ->
             exts.any { path.lowercase(Locale.US).endsWith(it) }
         }.sortedBy { it.key.lowercase(Locale.US) }
@@ -16554,9 +17076,20 @@ class MainActivity : ComponentActivity() {
         buatPedPartList.removeAllViews()
         val parts = buatPedParts()
         if (parts.isEmpty()) {
+            val hasYdr = buatPedFiles.keys.any {
+                it.lowercase(Locale.US).endsWith(".ydr")
+            }
             buatPedPartList.addView(TrTextView(this).apply {
-                text = "Bagian tampil sesudah ZIP diimport " +
-                    "dan Preview 3D dibuka."
+                text = if (hasYdr) {
+                    "Prop .ydr satu model utuh, tidak ada " +
+                        "bagian ped yang diatur. Edit " +
+                        "teksturnya lewat Edit Bebas Tekstur " +
+                        "(.ytd pasangan) atau Edit bebas di " +
+                        "preview 3D (tekstur tertanam .ydr)."
+                } else {
+                    "Bagian tampil sesudah ZIP diimport " +
+                        "dan Preview 3D dibuka."
+                }
                 textSize = 12.5f
                 setTextColor(Theme.c(154, 163, 178))
             })
@@ -16655,12 +17188,13 @@ class MainActivity : ComponentActivity() {
 
     private fun rebuildBuatPedArchive() {
         val copied = buatPedFiles.filterKeys { path ->
-            listOf(".ydd", ".ytd", ".ymt", ".yft").any {
-                path.lowercase(Locale.US).endsWith(it)
-            } && path !in buatPedDeleted
+            listOf(".ydd", ".ytd", ".ymt", ".yft", ".ydr")
+                .any {
+                    path.lowercase(Locale.US).endsWith(it)
+                } && path !in buatPedDeleted
         }
         require(copied.isNotEmpty()) {
-            "Tidak ada file .ydd/.ytd/.ymt/.yft di ZIP itu."
+            "Tidak ada file .ydd/.ytd/.ymt/.yft/.ydr di ZIP itu."
         }
         val tempArchive = File(
             cacheDir, "buatped_${System.nanoTime()}.rpf")
@@ -16723,7 +17257,8 @@ class MainActivity : ComponentActivity() {
                         val lower = entry.name
                             .lowercase(Locale.US)
                         val isPed = listOf(
-                            ".ydd", ".ytd", ".ymt", ".yft"
+                            ".ydd", ".ytd", ".ymt", ".yft",
+                            ".ydr"
                         ).any { lower.endsWith(it) }
                         val isRpf = lower.endsWith(".rpf")
                         if (!isPed && !isRpf) continue
@@ -16814,7 +17349,8 @@ class MainActivity : ComponentActivity() {
                     val hasModel = files.keys.any {
                         val l = it.lowercase(Locale.US)
                         l.endsWith(".ydd") ||
-                            l.endsWith(".yft")
+                            l.endsWith(".yft") ||
+                            l.endsWith(".ydr")
                     }
                     if (!hasModel) {
                         buatPedFiles = linkedMapOf()
@@ -16825,18 +17361,18 @@ class MainActivity : ComponentActivity() {
                         buatPedSelectedPart = null
                         buatPedStatus.text =
                             "Belum ada ZIP dipilih. Import " +
-                            "ZIP ped atau buka file RPF " +
+                            "ZIP ped/prop atau buka file RPF " +
                             "yang berisi file .ydd, .ytd, " +
-                            ".ymt, dan .yft."
+                            ".ymt, .yft, atau prop .ydr."
                         refreshBuatPedLists()
                         darkAlertBuilder()
                             .setTitle("Salah import")
                             .setMessage(
                                 "File RPF \"$rpfName\" tidak " +
-                                "berisi model ped .ydd/.yft. " +
-                                "Buka RPF yang di dalamnya " +
-                                "ada file ped beserta " +
-                                ".ytd/.ymt-nya."
+                                "berisi model ped .ydd/.yft " +
+                                "atau prop .ydr. Buka RPF " +
+                                "yang di dalamnya ada file " +
+                                "ped/prop beserta .ytd-nya."
                             )
                             .setPositiveButton("OK", null)
                             .create().showDark()
@@ -16851,7 +17387,8 @@ class MainActivity : ComponentActivity() {
                     try {
                         rebuildBuatPedArchive()
                         val counts = listOf(
-                            ".ydd", ".ytd", ".ymt", ".yft"
+                            ".ydd", ".ytd", ".ymt", ".yft",
+                            ".ydr"
                         ).joinToString(", ") { ext ->
                             files.keys.count {
                                 it.lowercase(Locale.US)
@@ -16951,8 +17488,8 @@ class MainActivity : ComponentActivity() {
                     // model .ydd/.yft ditolak di sini,
                     // daftar lama dibersihkan.
                     val detected = files.keys.filter { path ->
-                        listOf(".ydd", ".ytd", ".ymt", ".yft")
-                            .any {
+                        listOf(".ydd", ".ytd", ".ymt", ".yft",
+                            ".ydr").any {
                                 path.lowercase(Locale.US)
                                     .endsWith(it)
                             }
@@ -16960,7 +17497,8 @@ class MainActivity : ComponentActivity() {
                     val hasModel = detected.any {
                         val l = it.lowercase(Locale.US)
                         l.endsWith(".ydd") ||
-                            l.endsWith(".yft")
+                            l.endsWith(".yft") ||
+                            l.endsWith(".ydr")
                     }
                     if (!hasModel) {
                         buatPedFiles = linkedMapOf()
@@ -16971,17 +17509,19 @@ class MainActivity : ComponentActivity() {
                         buatPedSelectedPart = null
                         buatPedStatus.text =
                             "Belum ada ZIP dipilih. Import " +
-                            "ZIP ped yang berisi file " +
-                            ".ydd, .ytd, .ymt, dan .yft."
+                            "ZIP ped/prop yang berisi file " +
+                            ".ydd, .ytd, .ymt, .yft, atau " +
+                            "prop .ydr beserta .ytd-nya."
                         refreshBuatPedLists()
                         darkAlertBuilder()
                             .setTitle("Salah import")
                             .setMessage(
                                 "ZIP \"$zipName\" tidak " +
-                                "berisi file ped. Import " +
-                                "ZIP yang di dalamnya ada " +
-                                "file .ydd/.yft model ped " +
-                                "beserta .ytd/.ymt-nya."
+                                "berisi file ped/prop. " +
+                                "Import ZIP yang di dalamnya " +
+                                "ada file .ydd/.yft model ped " +
+                                "atau prop .ydr beserta " +
+                                ".ytd pasangannya."
                             )
                             .setPositiveButton("OK", null)
                             .create().showDark()
@@ -16995,7 +17535,8 @@ class MainActivity : ComponentActivity() {
                     try {
                         rebuildBuatPedArchive()
                         val counts = listOf(
-                            ".ydd", ".ytd", ".ymt", ".yft"
+                            ".ydd", ".ytd", ".ymt", ".yft",
+                            ".ydr"
                         ).joinToString(", ") { ext ->
                             files.keys.count {
                                 it.lowercase(Locale.US)
@@ -17012,8 +17553,9 @@ class MainActivity : ComponentActivity() {
                         buatPedZipName = ""
                         buatPedStatus.text =
                             "Belum ada ZIP dipilih. Import " +
-                            "ZIP ped yang berisi file " +
-                            ".ydd, .ytd, .ymt, dan .yft."
+                            "ZIP ped/prop yang berisi file " +
+                            ".ydd, .ytd, .ymt, .yft, atau " +
+                            "prop .ydr beserta .ytd-nya."
                         refreshBuatPedLists()
                         darkAlertBuilder()
                             .setTitle("Salah import")
@@ -17046,11 +17588,17 @@ class MainActivity : ComponentActivity() {
                 it.displayPath !in buatPedDeleted
         }?.sortedByDescending { it.storedSize }?.firstOrNull()
             ?: archive?.entries?.firstOrNull {
-                it.name.lowercase(Locale.US).endsWith(".yft")
+                it.name.lowercase(Locale.US).endsWith(".yft") &&
+                    it.displayPath !in buatPedDeleted
             }
+            ?: archive?.entries?.filter {
+                it.name.lowercase(Locale.US).endsWith(".ydr") &&
+                    it.displayPath !in buatPedDeleted
+            }?.sortedByDescending { it.storedSize }
+                ?.firstOrNull()
         if (entry == null) {
-            toast("File model .ydd/.yft tidak ditemukan " +
-                "di ZIP itu."); return
+            toast("File model .ydd/.yft/.ydr tidak " +
+                "ditemukan di ZIP itu."); return
         }
         openModelViewer(entry)
         applyBuatPedHidden()
@@ -18977,7 +19525,7 @@ class MainActivity : ComponentActivity() {
                 0 -> "RPF Editor" to
                     "Kelola & edit isi file RPF"
                 1 -> "Konversi DLC" to
-                    "Konversi ped jadi dlc.rpf"
+                    "Konversi ped/prop jadi dlc.rpf"
                 3 -> "Radio Konverter" to
                     "Edit radio & konversi MP3"
                 2 -> "Editor 3D" to
@@ -19161,7 +19709,7 @@ class MainActivity : ComponentActivity() {
         if (parsed == null) {
             editor3dStatus.text =
                 "Belum ada yang dibuka. Tekan Buka RPF apa saja, " +
-                "Buka file .ydd/.ytd/.ymt, atau Buka folder."
+                "Buka file .ydd/.ydr/.ytd/.ymt, atau Buka folder."
             return
         }
         val key = System.identityHashCode(parsed).toString() + "|" +
@@ -19191,7 +19739,8 @@ class MainActivity : ComponentActivity() {
         // tiap huruf pencarian (v0.9.13).
         fun pairBase(item: Editor3dItem): String {
             var base = item.entry.name.lowercase(Locale.US)
-                .removeSuffix(".ydd").removeSuffix(".yft")
+                .removeSuffix(".ydd").removeSuffix(".ydr")
+                .removeSuffix(".yft")
                 .removeSuffix(".ytd").removeSuffix(".ymt")
                 .removeSuffix("_hi")
                 .removeSuffix("+hi")
@@ -19272,7 +19821,7 @@ class MainActivity : ComponentActivity() {
         } else searched
         editor3dStatus.text =
             "${models.size} " +
-            "file .ydd/.yft/.ytd/.ymt" +
+            "file .ydd/.ydr/.yft/.ytd/.ymt" +
             (if (editor3dFavoritesOnly) " favorit" else "") +
             (if (q.isNotBlank()) " untuk \"$q\"" else "") +
             " · " + editor3dScanNote
@@ -19343,6 +19892,7 @@ class MainActivity : ComponentActivity() {
                     val n = e.name.lowercase(Locale.US)
                     if (e.kind != RpfEntryKind.DIRECTORY &&
                         (n.endsWith(".yft") || n.endsWith(".ydd") ||
+                            n.endsWith(".ydr") ||
                             n.endsWith(".ytd") ||
                             n.endsWith(".ymt"))
                     ) {
@@ -19440,9 +19990,10 @@ class MainActivity : ComponentActivity() {
                             .lowercase(Locale.US)
                         when {
                             n.endsWith(".ydd") -> 0
-                            n.endsWith(".yft") -> 1
-                            n.endsWith(".ymt") -> 3
-                            else -> 2
+                            n.endsWith(".ydr") -> 1
+                            n.endsWith(".yft") -> 2
+                            n.endsWith(".ymt") -> 4
+                            else -> 3
                         }
                     },
                     { it.entry.name.lowercase(Locale.US) },
@@ -19524,13 +20075,14 @@ class MainActivity : ComponentActivity() {
             uri to cleanFileName(queryName(uri))
         }
         val title = if (picked.size == 1) picked[0].second
-            else "${picked.size} file .ydd/.ytd/.ymt"
+            else "${picked.size} file .ydd/.ydr/.ytd/.ymt"
         openLooseEditor3d(title) {
             val items = mutableListOf<Triple<String, Uri, String>>()
             val skipped = mutableListOf<String>()
             for ((uri, name) in picked) {
                 val lower = name.lowercase(Locale.US)
                 if (lower.endsWith(".ydd") ||
+                    lower.endsWith(".ydr") ||
                     lower.endsWith(".ytd") ||
                     lower.endsWith(".yft") ||
                     lower.endsWith(".ymt")
@@ -19538,7 +20090,7 @@ class MainActivity : ComponentActivity() {
                     items.add(Triple(name, uri, name))
                 } else {
                     skipped.add(
-                        "$name bukan .ydd/.ytd/.ymt, dilewati.")
+                        "$name bukan .ydd/.ydr/.ytd/.ymt, dilewati.")
                 }
             }
             items to skipped
@@ -19624,6 +20176,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         val lower = name.lowercase(Locale.US)
                         if (lower.endsWith(".ydd") ||
+                            lower.endsWith(".ydr") ||
                             lower.endsWith(".ytd") ||
                             lower.endsWith(".yft") ||
                             lower.endsWith(".ymt")
@@ -19660,7 +20213,7 @@ class MainActivity : ComponentActivity() {
             Pair<List<Triple<String, Uri, String>>, List<String>>
     ) {
         info.text = ""
-        showProgress("Membaca file .ydd/.ytd/.ymt…")
+        showProgress("Membaca file .ydd/.ydr/.ytd/.ymt…")
         worker.execute {
             val copied = linkedMapOf<String, File>()
             val sources = linkedMapOf<String, Uri>()
@@ -19728,8 +20281,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 require(copied.isNotEmpty()) {
-                    "Tidak ada file .ydd/.ytd/.ymt yang bisa " +
-                        "dibaca. Pilih file .ydd/.ytd/.ymt atau " +
+                    "Tidak ada file .ydd/.ydr/.ytd/.ymt yang bisa " +
+                        "dibaca. Pilih file .ydd/.ydr/.ytd/.ymt atau " +
                         "folder yang berisi file itu."
                 }
                 tempArchive = File(
@@ -19755,6 +20308,9 @@ class MainActivity : ComponentActivity() {
                 }
                 val yddCount = copied.keys.count {
                     it.lowercase(Locale.US).endsWith(".ydd")
+                }
+                val ydrCount = copied.keys.count {
+                    it.lowercase(Locale.US).endsWith(".ydr")
                 }
                 val ytdCount = copied.keys.count {
                     it.lowercase(Locale.US).endsWith(".ytd")
@@ -19804,7 +20360,8 @@ class MainActivity : ComponentActivity() {
                     renderActions()
                     refreshStatus()
                     info.text =
-                        "$yddCount file .ydd, $ytdCount " +
+                        "$yddCount file .ydd, $ydrCount " +
+                        "file .ydr, $ytdCount " +
                         "file .ytd, dan $ymtCount file .ymt " +
                         "dibaca dari $finalTitle."
                     if (skipped.isNotEmpty()) {
@@ -21522,6 +22079,20 @@ class MainActivity : ComponentActivity() {
      *  bagian yang ada di model (baju/celana/sepatu/
      *  rambut/helm dan lain-lain) + Livery/Warna. */
     private fun modelCategories(): List<ModelCategory> {
+        // v1.0.44: model .ydr (prop seperti HP) bukan
+        // kendaraan, jadi Bagian Texture-nya tekstur
+        // tertanam .ydr dan .ytd pasangannya, bukan
+        // Bodi/Velg/Ban kendaraan.
+        if (isYdrEntry(modelEntry)) {
+            val cats = mutableListOf(
+                ModelCategory("ydr", "Tekstur .ydr", "bodi")
+            )
+            if (modelPairEntry != null) {
+                cats.add(ModelCategory(
+                    "ytd", "Tekstur .ytd", "livery"))
+            }
+            return cats
+        }
         if (!modelIsPed) {
             return listOf(
                 ModelCategory("bodi", "Bodi", "bodi"),
@@ -21576,6 +22147,21 @@ class MainActivity : ComponentActivity() {
      *  membuka edit isi .ytd bodi. */
     private fun modelCategoryAction(cat: ModelCategory) {
         when {
+            cat.key == "ydr" -> {
+                val model = modelEntry ?: return
+                closeModelViewer()
+                openYdrEmbeddedEditor(model, model)
+            }
+            cat.key == "ytd" -> {
+                val pair = modelPairEntry
+                if (pair == null) {
+                    toast("Tekstur pasangan .ytd tidak " +
+                        "ditemukan di folder ini.")
+                } else {
+                    closeModelViewer()
+                    openYtdEditor(pair, null, modelEntry)
+                }
+            }
             cat.key == "livery" -> cycleModelLiveryBy(1)
             cat.key == "warna" -> {
                 if (modelIsPed) {
@@ -21644,6 +22230,10 @@ class MainActivity : ComponentActivity() {
     private fun modelCategoryDetailText(
         cat: ModelCategory
     ): String = when {
+        cat.key == "ydr" ->
+            "Tekstur tertanam · ${modelEntry?.name ?: ""}"
+        cat.key == "ytd" ->
+            "Tekstur pasangan · ${modelPairEntry?.name ?: ""}"
         cat.key == "livery" -> "Livery · " + liveryDisplayName()
         cat.key == "warna" -> if (modelIsPed) {
             "Warna baju · varian " +
@@ -21935,6 +22525,11 @@ class MainActivity : ComponentActivity() {
         }
         modelCategoryDetail?.text =
             modelCategoryDetailText(selected)
+        // Panel Livery/Warna Kendaraan tidak berlaku
+        // untuk prop .ydr.
+        modelLiveryPanel?.visibility =
+            if (isYdrEntry(modelEntry)) View.GONE
+            else View.VISIBLE
         // Panel Livery.
         val count = liveryCount()
         val index = liveryIndex()
@@ -23213,15 +23808,33 @@ class MainActivity : ComponentActivity() {
         val base = entry.name
             .removeSuffix(".yft").removeSuffix(".YFT")
             .removeSuffix(".ydd").removeSuffix(".YDD")
-        val modelExt = if (entry.name.lowercase(Locale.US)
-                .endsWith(".ydd")
-            ) ".ydd" else ".yft"
+            .removeSuffix(".ydr").removeSuffix(".YDR")
+        val lowerEntryName = entry.name.lowercase(Locale.US)
+        val modelExt = when {
+            lowerEntryName.endsWith(".ydd") -> ".ydd"
+            lowerEntryName.endsWith(".ydr") -> ".ydr"
+            else -> ".yft"
+        }
         modelExtractButton?.text = "⇩ Ekstrak $modelExt"
         modelReplaceButton?.text = "⇄ Ganti $modelExt"
+        modelEditContentsButton?.text = if (modelExt == ".ydr") {
+            "✏️ Edit isi .ydr"
+        } else {
+            "✏️ Edit isi .ytd"
+        }
+        // v1.0.43: pasangan .ydr prop sering tanpa nomor
+        // urutnya (prop_phone_ing_03.ydr pasangannya
+        // prop_phone_ing.ytd / prop_ig_phone1.ytd), jadi
+        // nama tanpa akhiran _NNN ikut dicari.
+        val baseNoNum = base.replace(
+            Regex("_\\d{1,3}$"), ""
+        )
         val pairNames = listOf(
             "$base.ytd",
             base.removeSuffix("_hi") + ".ytd",
-            base.removeSuffix("_hi") + "+hi.ytd"
+            base.removeSuffix("_hi") + "+hi.ytd",
+            "$baseNoNum.ytd",
+            baseNoNum + "+hi.ytd"
         )
         // v0.9.15: pasangan pakaian/rambut/helm bukan
         // lowr_023_u.ytd melainkan lowr_diff_023_a_uni.ytd
@@ -23236,12 +23849,32 @@ class MainActivity : ComponentActivity() {
             (it.groupValues[1] + "_diff_" +
                 it.groupValues[2] + "_").lowercase(Locale.US)
         }
+        // Kata khas nama model .ydr (mis. "phone" dari
+        // prop_phone_ing_03) untuk mencari .ytd pasangan
+        // yang namanya beda pola (prop_ig_phone1.ytd).
+        val baseTokens = base.lowercase(Locale.US)
+            .split('_', '-', ' ')
+            .filter {
+                it.length >= 4 && it != "prop" &&
+                    it.any { c -> c.isLetter() }
+            }
         fun isPairYtdName(name: String): Boolean {
             val l = name.lowercase(Locale.US)
             if (!l.endsWith(".ytd")) return false
             if (pairNames.any { it.equals(name, true) }) return true
-            return pairDiffPrefix != null &&
-                l.startsWith(pairDiffPrefix)
+            if (pairDiffPrefix != null &&
+                l.startsWith(pairDiffPrefix)) return true
+            // .ydr: .ytd yang namanya awalan nama model
+            // (atau sebaliknya) dianggap pasangan.
+            if (modelExt == ".ydr") {
+                val ytdBase = l.removeSuffix(".ytd")
+                val modelBase = base.lowercase(Locale.US)
+                val noNum = baseNoNum.lowercase(Locale.US)
+                if (ytdBase.length >= 6 &&
+                    (modelBase.startsWith(ytdBase) ||
+                        ytdBase.startsWith(noNum))) return true
+            }
+            return false
         }
         modelEntry = entry
         val pairEntry = archiveSnap?.entries
@@ -23409,13 +24042,19 @@ class MainActivity : ComponentActivity() {
                             // ratusan .ytd arsip lain membuat
                             // pasangan teksturnya terdesak dan
                             // model abu-abu (lowr_023_u).
-                            (modelExt != ".ydd" ||
+                            ((modelExt != ".ydd" &&
+                                modelExt != ".ydr") ||
                                 isPairYtdName(e.name) ||
                                 e.path == entry.path ||
                                 e.name.lowercase(Locale.US)
                                     .startsWith(
                                         base.lowercase(Locale.US)
                                     ) ||
+                                (modelExt == ".ydr" &&
+                                    baseTokens.any { tok ->
+                                        e.name.lowercase(Locale.US)
+                                            .contains(tok)
+                                    }) ||
                                 arch.entries.count {
                                     it.name.lowercase(Locale.US)
                                         .endsWith(".ytd")
@@ -23894,7 +24533,9 @@ class MainActivity : ComponentActivity() {
                 // tidak digabung lagi.
                 var model = YftModel.parse(
                     yftBytes, ytdBytesList, paintColorsRgb,
-                    wheelScales, wheelColorRgb
+                    wheelScales, wheelColorRgb,
+                    isYdr = modelExt == ".ydr",
+                    modelBaseName = base
                 )
                 try {
                     val compRe = Regex(
@@ -25075,6 +25716,272 @@ class MainActivity : ComponentActivity() {
 
     // ---------- EDITOR ISI .YTD (v15) ----------
 
+    private fun isYdrEntry(entry: Rpf7Entry?): Boolean =
+        entry?.name?.lowercase(Locale.US)?.endsWith(".ydr") == true
+
+    /**
+     * Tampilkan editor daftar tekstur yang sudah dimuat,
+     * untuk isi .ytd maupun tekstur tertanam .ydr
+     * (v1.0.44). Ketuk bagian model langsung membuka
+     * Edit bebas tekstur bagian itu di sini.
+     */
+    private fun showTextureEditor(
+        entry: Rpf7Entry?, stagedPath: String?,
+        name: String, displayPath: String,
+        doc: YtdFile, embedded: YdrEmbeddedDoc?,
+        infoText: String
+    ) {
+        hideProgress()
+        ytdEntry = entry
+        ytdStagedPath = stagedPath
+        ytdDoc = doc
+        ytdEmbeddedDoc = embedded
+        ytdDirty = false
+        suppressYtdSearchCallback = true
+        ytdSearchInput.setText("")
+        suppressYtdSearchCallback = false
+        ytdSearchQuery = ""
+        ytdVisibleLimit = 40
+        ytdInPlaceIndex = -1
+        ytdTitle.text = name
+        ytdPath.text = if (embedded != null) {
+            "$displayPath • tekstur tertanam .ydr"
+        } else displayPath
+        if (::ytdAddButton.isInitialized) {
+            ytdAddButton.visibility = if (embedded != null) {
+                View.GONE
+            } else View.VISIBLE
+        }
+        ytdContainer.visibility = View.VISIBLE
+        renderYtdTextures()
+        info.text = infoText
+        val paintName = pendingPaintTextureName
+        val searchName = pendingYtdSearchName
+        pendingPaintTextureName = null
+        pendingYtdSearchName = null
+        if (paintName != null) {
+            val idx = doc.textures.indexOfFirst {
+                it.name.equals(paintName, true)
+            }.takeIf { it >= 0 } ?: doc.textures
+                .indexOfFirst {
+                    it.name.lowercase(Locale.US)
+                        .startsWith(
+                            paintName.lowercase(Locale.US)
+                                .substringBeforeLast('_')
+                        )
+                }
+            if (idx >= 0) {
+                openPaintEditor(idx)
+            } else {
+                toast(
+                    "Tekstur $paintName tidak ada di daftar " +
+                        "tekstur ini. Daftar tekstur dibuka " +
+                        "apa adanya."
+                )
+            }
+        } else if (searchName != null) {
+            suppressYtdSearchCallback = true
+            ytdSearchInput.setText(searchName)
+            suppressYtdSearchCallback = false
+            ytdSearchQuery = searchName
+            renderYtdTextures()
+        }
+    }
+
+    /**
+     * v1.0.44: buka tekstur tertanam di dalam .ydr di
+     * editor tekstur yang sama seperti isi .ytd, supaya
+     * bisa Edit bebas / ekstrak / replace. Hasil Simpan
+     * ditulis kembali ke file .ydr yang sama. Bila .ydr
+     * ini tidak punya tekstur tertanam dan [fallback]
+     * diberikan, jalur .ytd pasangan yang dipakai.
+     */
+    private fun openYdrEmbeddedEditor(
+        entry: Rpf7Entry,
+        returnToModel: Rpf7Entry? = null,
+        fallback: (() -> Unit)? = null,
+        requiredTexture: String? = null
+    ) {
+        if (blockedByAutoRebuild()) return
+        if (entry.encrypted) {
+            return toast("Entry terenkripsi belum didukung.")
+        }
+        val displayPath = entry.displayPath
+        if (stagedDeletions.any {
+                displayPath == it ||
+                    displayPath.startsWith("$it/")
+            }
+        ) {
+            return toast(
+                "File ini ditandai untuk dihapus. " +
+                    "Batalkan perubahan dulu untuk mengeditnya."
+            )
+        }
+        val stagedFile = stagedReplacements[displayPath]
+        val nestedSource = currentArchiveFile
+        val topUri = selectedUri
+        val cap = 256L * 1024 * 1024
+        ytdReturnToModel = returnToModel
+        info.text = "Membuka tekstur tertanam .ydr: $displayPath…"
+        showProgress("Membuka ${entry.name}…")
+        if (::modelGlView.isInitialized) modelGlView.clearModel()
+        recycleYtdThumbs()
+        ytdColorCache.clear()
+        pendingModelPhoto?.recycle()
+        pendingModelPhoto = null
+        worker.execute {
+            var temp: File? = null
+            try {
+                val bytes = when {
+                    stagedFile != null && stagedFile.isFile -> {
+                        require(stagedFile.length() <= cap) {
+                            "File .ydr lebih dari 256 MB, terlalu " +
+                                "besar untuk editor tekstur."
+                        }
+                        stagedFile.readBytes()
+                    }
+                    entry.storedSize > cap ->
+                        throw IllegalArgumentException(
+                            "File .ydr lebih dari 256 MB, terlalu " +
+                                "besar untuk editor tekstur."
+                        )
+                    else -> {
+                        temp = File(
+                            cacheDir,
+                            "ydr_open_${System.nanoTime()}.ydr"
+                        )
+                        FileOutputStream(temp).use { out ->
+                            if (nestedSource != null) {
+                                ParcelFileDescriptor.open(
+                                    nestedSource,
+                                    ParcelFileDescriptor.MODE_READ_ONLY
+                                ).use { pfd ->
+                                    Rpf7Archive.extractEntry(
+                                        pfd, entry, out)
+                                }
+                            } else if (topUri != null) {
+                                (contentResolver
+                                    .openFileDescriptor(topUri, "r")
+                                    ?: throw IllegalStateException(
+                                        "Sumber arsip tidak dapat dibuka."
+                                    )).use { pfd ->
+                                    Rpf7Archive.extractEntry(
+                                        pfd, entry, out)
+                                }
+                            } else {
+                                throw IllegalStateException(
+                                    "Sumber arsip tidak tersedia.")
+                            }
+                        }
+                        temp.readBytes()
+                    }
+                }
+                val embedded = YdrEmbedded.parse(bytes)
+                runOnUiThread {
+                    // Tekstur bagian yang diketuk tidak
+                    // tertanam (mis. layar HP ada di .ytd
+                    // pasangan): pakai jalur .ytd-nya.
+                    val missingRequired = embedded != null &&
+                        requiredTexture != null &&
+                        embedded.textures.none {
+                            it.name.equals(requiredTexture, true)
+                        }
+                    if (embedded == null || missingRequired) {
+                        hideProgress()
+                        if (fallback != null) {
+                            fallback()
+                        } else {
+                            ytdReturnToModel = null
+                            pendingPaintTextureName = null
+                            pendingYtdSearchName = null
+                            toast(
+                                if (missingRequired) {
+                                    "Tekstur $requiredTexture tidak " +
+                                        "tertanam di .ydr ini dan " +
+                                        ".ytd pasangannya tidak " +
+                                        "ditemukan."
+                                } else {
+                                    "File .ydr ini tidak punya " +
+                                        "tekstur tertanam. Teksturnya " +
+                                        "ada di .ytd pasangannya."
+                                }
+                            )
+                        }
+                    } else {
+                        showTextureEditor(
+                            entry, null, entry.name,
+                            displayPath, embedded.file,
+                            embedded,
+                            "Mengedit tekstur tertanam .ydr: " +
+                                displayPath
+                        )
+                    }
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    hideProgress()
+                    ytdReturnToModel = null
+                    pendingPaintTextureName = null
+                    pendingYtdSearchName = null
+                    val message = describeError(
+                        "Tidak dapat membuka tekstur tertanam .ydr", e)
+                    info.text = message
+                    toast(message)
+                }
+            } finally {
+                temp?.delete()
+            }
+        }
+    }
+
+    /**
+     * v1.0.44: Edit bebas model .ydr. Teksturnya bisa
+     * tertanam di dalam .ydr (bodi HP), di .ytd pasangan
+     * (layar HP), atau dua-duanya, jadi bila ada .ytd
+     * pasangan pengguna memilih dulu; tanpa .ytd pasangan
+     * langsung tekstur tertanamnya yang dibuka.
+     */
+    private fun openModelFreeEdit() {
+        val model = modelEntry
+        val pair = modelPairEntry
+        if (!isYdrEntry(model)) {
+            if (pair == null) {
+                toast("Tekstur pasangan .ytd tidak ditemukan " +
+                    "di folder ini.")
+            } else {
+                closeModelViewer()
+                openYtdEditor(pair, null, model)
+                toast("Pilih tekstur, lalu tekan Edit bebas.")
+            }
+            return
+        }
+        if (pair == null) {
+            closeModelViewer()
+            openYdrEmbeddedEditor(model!!, model)
+            toast("Pilih tekstur tertanam, lalu tekan Edit bebas.")
+            return
+        }
+        darkAlertBuilder()
+            .setTitle("✏️ Edit bebas .ydr")
+            .setMessage(
+                "Tekstur model .ydr ini ada yang tertanam " +
+                    "di dalam file .ydr dan ada yang di .ytd " +
+                    "pasangannya. Mau edit yang mana?"
+            )
+            .setNegativeButton("BATAL", null)
+            .setNeutralButton("TEKSTUR .YTD PASANGAN") { _, _ ->
+                closeModelViewer()
+                openYtdEditor(pair, null, model)
+                toast("Pilih tekstur, lalu tekan Edit bebas.")
+            }
+            .setPositiveButton("TEKSTUR TERTANAM .YDR") { _, _ ->
+                closeModelViewer()
+                openYdrEmbeddedEditor(model!!, model)
+                toast("Pilih tekstur tertanam, lalu tekan Edit bebas.")
+            }
+            .create().showDark()
+    }
+
     private fun openYtdEditor(
         entry: Rpf7Entry?, stagedPath: String?,
         returnToModel: Rpf7Entry? = null
@@ -25155,59 +26062,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 runOnUiThread {
-                    hideProgress()
-                    ytdEntry = entry
-                    ytdStagedPath = stagedPath
-                    ytdDoc = doc
-                    ytdDirty = false
-                    suppressYtdSearchCallback = true
-                    ytdSearchInput.setText("")
-                    suppressYtdSearchCallback = false
-                    ytdSearchQuery = ""
-                    ytdVisibleLimit = 40
-                    ytdInPlaceIndex = -1
-                    ytdTitle.text = name
-                    ytdPath.text = displayPath
-                    ytdContainer.visibility = View.VISIBLE
-                    renderYtdTextures()
-                    info.text = "Mengedit isi .ytd: $displayPath"
-                    // v1.0.23 ketuk bagian model: langsung
-                    // ke tekstur bagian itu, tanpa cari
-                    // manual di daftar.
-                    val paintName = pendingPaintTextureName
-                    val searchName = pendingYtdSearchName
-                    pendingPaintTextureName = null
-                    pendingYtdSearchName = null
-                    if (paintName != null) {
-                        val idx = doc.textures.indexOfFirst {
-                            it.name.equals(paintName, true)
-                        }.takeIf { it >= 0 } ?: doc.textures
-                            .indexOfFirst {
-                                it.name.lowercase(Locale.US)
-                                    .startsWith(
-                                        paintName.lowercase(
-                                            Locale.US
-                                        ).substringBeforeLast('_')
-                                    )
-                            }
-                        if (idx >= 0) {
-                            openPaintEditor(idx)
-                        } else {
-                            toast(
-                                "Tekstur $paintName tidak ada " +
-                                    "di .ytd pasangan ini " +
-                                    "(mungkin tertanam di " +
-                                    "model). Daftar tekstur " +
-                                    "dibuka apa adanya."
-                            )
-                        }
-                    } else if (searchName != null) {
-                        suppressYtdSearchCallback = true
-                        ytdSearchInput.setText(searchName)
-                        suppressYtdSearchCallback = false
-                        ytdSearchQuery = searchName
-                        renderYtdTextures()
-                    }
+                    showTextureEditor(
+                        entry, stagedPath, name, displayPath,
+                        doc, null,
+                        "Mengedit isi .ytd: $displayPath"
+                    )
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
@@ -28657,7 +29516,10 @@ class MainActivity : ComponentActivity() {
         }
         val formatChanged = format != tex.format
         // v0.9.25: tekstur kecil diperbesar otomatis 2x.
-        val upscale = !proxy &&
+        // Tekstur tertanam .ydr ukurannya tidak boleh
+        // berubah (data ditimpa di tempatnya), jadi tidak
+        // diperbesar otomatis seperti tekstur .ytd.
+        val upscale = !proxy && ytdEmbeddedDoc == null &&
             maxOf(oldWidth, oldHeight) in 16..1024 &&
             TexCodec.canEncode(format)
         val width = if (upscale) oldWidth * 2 else oldWidth
@@ -29037,6 +29899,54 @@ class MainActivity : ComponentActivity() {
                 ) {
                     convertedTexture = true
                 }
+                // v1.0.44: tekstur tertanam .ydr ukurannya
+                // tidak boleh berubah, jadi gambar/DDS
+                // pengganti yang ukurannya beda disesuaikan
+                // ke ukuran tekstur aslinya di sini, bukan
+                // ditolak saat Simpan.
+                if (ytdEmbeddedDoc != null &&
+                    (source.width != tex.width ||
+                        source.height != tex.height ||
+                        source.depth != tex.depth)
+                ) {
+                    val targetFormat =
+                        if (TexCodec.canEncode(tex.format)) {
+                            tex.format
+                        } else {
+                            TexFormat.ASTC_6x6
+                        }
+                    val pixels = when {
+                        source.format.isAstc ->
+                            AstcGpu.decodeMip0(
+                                source.format, source.width,
+                                source.height, source.levels,
+                                Rsc7.Slice(source.data)
+                            )
+                        TexCodec.canDecode(source.format) ->
+                            TexCodec.decodeMip0(
+                                source.format, source.width,
+                                source.height,
+                                Rsc7.Slice(source.data)
+                            )
+                        else -> throw IllegalArgumentException(
+                            "Gambar pengganti ukurannya harus " +
+                                "sama dengan tekstur tertanam " +
+                                "${tex.width}x${tex.height}."
+                        )
+                    }
+                    val resized = TexCodec.resize(
+                        pixels, source.width, source.height,
+                        tex.width, tex.height
+                    )
+                    source = DdsTexture(
+                        targetFormat, tex.width, tex.height,
+                        tex.depth, tex.levels,
+                        TexCodec.encodeChain(
+                            targetFormat, tex.width,
+                            tex.height, tex.levels, resized
+                        )
+                    )
+                }
                 val data = source.data
                 val effectiveLevels = source.levels
                 runOnUiThread {
@@ -29120,6 +30030,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applyTextureAdd(name: String, uri: Uri) {
+        if (ytdEmbeddedDoc != null) {
+            toast("Tekstur baru tidak bisa ditambahkan ke " +
+                "dalam .ydr. Edit atau replace tekstur " +
+                "tertanam yang sudah ada.")
+            return
+        }
         val doc = ytdDoc ?: return
         showProgress("Membuka $name…")
         worker.execute {
@@ -29389,32 +30305,68 @@ class MainActivity : ComponentActivity() {
 
     private fun editTextureDirect(textureName: String) {
         val pair = modelPairEntry
+        val model = modelEntry
+        pendingPaintTextureName = textureName
+        pendingYtdSearchName = null
+        // v1.0.44: bagian model .ydr yang teksturnya
+        // tertanam (bodi HP) dibuka dari dalam .ydr-nya;
+        // yang tidak tertanam (layar HP) jatuh ke .ytd
+        // pasangannya seperti semula.
+        if (isYdrEntry(model)) {
+            closeModelViewer()
+            openYdrEmbeddedEditor(
+                model!!, model,
+                fallback = if (pair == null) null else {
+                    {
+                        pendingPaintTextureName = textureName
+                        openYtdEditor(pair, null, model)
+                    }
+                },
+                requiredTexture = textureName
+            )
+            return
+        }
         if (pair == null) {
+            pendingPaintTextureName = null
             toast(
                 "Tekstur pasangan .ytd tidak ditemukan " +
                     "di folder ini."
             )
             return
         }
-        pendingPaintTextureName = textureName
-        pendingYtdSearchName = null
         closeModelViewer()
-        openYtdEditor(pair, null, modelEntry)
+        openYtdEditor(pair, null, model)
     }
 
     private fun openTextureListFor(textureName: String) {
         val pair = modelPairEntry
+        val model = modelEntry
+        pendingPaintTextureName = null
+        pendingYtdSearchName = textureName
+        if (isYdrEntry(model)) {
+            closeModelViewer()
+            openYdrEmbeddedEditor(
+                model!!, model,
+                fallback = if (pair == null) null else {
+                    {
+                        pendingYtdSearchName = textureName
+                        openYtdEditor(pair, null, model)
+                    }
+                },
+                requiredTexture = textureName
+            )
+            return
+        }
         if (pair == null) {
+            pendingYtdSearchName = null
             toast(
                 "Tekstur pasangan .ytd tidak ditemukan " +
                     "di folder ini."
             )
             return
         }
-        pendingPaintTextureName = null
-        pendingYtdSearchName = textureName
         closeModelViewer()
-        openYtdEditor(pair, null, modelEntry)
+        openYtdEditor(pair, null, model)
     }
 
     private fun openModelFromTexture(textureName: String) {
@@ -29442,7 +30394,8 @@ class MainActivity : ComponentActivity() {
         }
         fun modelBase(name: String): String =
             name.lowercase(Locale.US)
-                .removeSuffix(".ydd").removeSuffix(".yft")
+                .removeSuffix(".ydd").removeSuffix(".ydr")
+                .removeSuffix(".yft")
         fun scoreOf(
             name: String, path: String,
             displayPath: String
@@ -29468,6 +30421,7 @@ class MainActivity : ComponentActivity() {
             e.kind != RpfEntryKind.DIRECTORY &&
                 !e.encrypted &&
                 (e.name.lowercase(Locale.US).endsWith(".ydd") ||
+                    e.name.lowercase(Locale.US).endsWith(".ydr") ||
                     e.name.lowercase(Locale.US).endsWith(".yft"))
         }.orEmpty()
         // .ydd didahulukan daripada .yft bernama sama:
@@ -29506,7 +30460,8 @@ class MainActivity : ComponentActivity() {
         val nestedTarget = editor3dItems
             .filter { item ->
                 val n = item.entry.name.lowercase(Locale.US)
-                (n.endsWith(".ydd") || n.endsWith(".yft")) &&
+                (n.endsWith(".ydd") || n.endsWith(".ydr") ||
+                    n.endsWith(".yft")) &&
                     !item.entry.encrypted
             }
             .sortedWith(compareBy(
@@ -29663,6 +30618,7 @@ class MainActivity : ComponentActivity() {
         ytdEntry = null
         ytdStagedPath = null
         ytdDoc = null
+        ytdEmbeddedDoc = null
         ytdDirty = false
         ytdInPlaceIndex = -1
         val returnTo = ytdReturnToModel
@@ -29682,6 +30638,7 @@ class MainActivity : ComponentActivity() {
     private fun saveYtdEditor() {
         if (blockedByAutoRebuild()) return
         val doc = ytdDoc ?: return
+        val embedded = ytdEmbeddedDoc
         val entry = ytdEntry
         val stagedPath = ytdStagedPath
         val displayPath = entry?.displayPath ?: stagedPath ?: return
@@ -29706,14 +30663,31 @@ class MainActivity : ComponentActivity() {
                 // diverifikasi dari file: tidak ada ByteArray hasil
                 // utuh + salinan BAOS di RAM.
                 staged.outputStream().buffered(256 * 1024).use { out ->
-                    val inPlaceOk = if (ytdInPlaceIndex >= 0) {
-                        val tex = doc.textures[ytdInPlaceIndex]
-                        doc.buildInPlaceReplaceTo(ytdInPlaceIndex, tex.data, out)
-                    } else false
-                    if (!inPlaceOk) doc.buildTo(out)
+                    if (embedded != null) {
+                        // v1.0.44: hasil edit tekstur tertanam
+                        // ditulis kembali ke file .ydr yang
+                        // sama, bukan membangun .ytd baru.
+                        embedded.buildTo(out)
+                    } else {
+                        val inPlaceOk = if (ytdInPlaceIndex >= 0) {
+                            val tex = doc.textures[ytdInPlaceIndex]
+                            doc.buildInPlaceReplaceTo(ytdInPlaceIndex, tex.data, out)
+                        } else false
+                        if (!inPlaceOk) doc.buildTo(out)
+                    }
                 }
-                require(YtdFile.verifyFile(staged) == doc.textures.size) {
-                    "Verifikasi .ytd gagal: jumlah tekstur berubah."
+                if (embedded != null) {
+                    require(
+                        YdrEmbedded.verify(staged.readBytes()) ==
+                            doc.textures.size
+                    ) {
+                        "Verifikasi .ydr gagal: jumlah tekstur " +
+                            "tertanam berubah."
+                    }
+                } else {
+                    require(YtdFile.verifyFile(staged) == doc.textures.size) {
+                        "Verifikasi .ytd gagal: jumlah tekstur berubah."
+                    }
                 }
                 val stagedFile = staged
                 val originalBackup = if (entry != null) {
@@ -29751,19 +30725,31 @@ class MainActivity : ComponentActivity() {
                         // kembali abu-abu 0 tekstur.
                         pendingAutoSaveAfterModel = true
                         info.text =
-                            "Edit .ytd diterima: " +
+                            (if (embedded != null) {
+                                "Edit tekstur tertanam .ydr diterima: "
+                            } else {
+                                "Edit .ytd diterima: "
+                            }) +
                             "$displayPath. Memuat ulang " +
                             "model, lalu auto rebuild…"
                         renderEntries()
                         renderActions()
                     } else if (autoRebuildEnabled) {
-                        info.text = "Edit .ytd diterima: $displayPath. Auto rebuild dimulai…"
+                        info.text = (if (embedded != null) {
+                            "Edit tekstur tertanam .ydr diterima: "
+                        } else {
+                            "Edit .ytd diterima: "
+                        }) + "$displayPath. Auto rebuild dimulai…"
                         renderEntries()
                         renderActions()
                         maybeAutoSave()
                     } else {
                         toast(
-                            "Edit .ytd disiapkan: $displayPath. Tekan " + saveLabel() +
+                            (if (embedded != null) {
+                                "Edit tekstur tertanam .ydr disiapkan: "
+                            } else {
+                                "Edit .ytd disiapkan: "
+                            }) + "$displayPath. Tekan " + saveLabel() +
                                 " untuk menerapkan."
                         )
                     }
@@ -29775,7 +30761,12 @@ class MainActivity : ComponentActivity() {
                     // Thumbnail tadi dibebaskan sebelum simpan;
                     // render ulang supaya pratinjau tampil lagi.
                     if (ytdDoc != null) renderYtdTextures()
-                    val message = describeError("Gagal menyiapkan file .ytd", e)
+                    val message = describeError(
+                        if (embedded != null) {
+                            "Gagal menyiapkan file .ydr"
+                        } else {
+                            "Gagal menyiapkan file .ytd"
+                        }, e)
                     info.text = message
                     toast(message)
                 }
@@ -30020,6 +31011,10 @@ class MainActivity : ComponentActivity() {
         val newFoldersSnapshot = LinkedHashSet(stagedNewFolders)
         val activeSnapshot = activeCacheFiles()
         val nestedTitle = fileName.text.toString()
+        val chainSnapshot = currentChain()
+        val parentChainSnapshot =
+            archiveStack.mapNotNull { it.parentEntryPath }
+        val parentEntrySnapshot = currentParentEntryPath
         info.text = "Me-rebuild $nestedTitle… Jangan tutup aplikasi."
         showProgress("Me-rebuild $nestedTitle…")
         worker.execute {
@@ -30061,6 +31056,12 @@ class MainActivity : ComponentActivity() {
                 )
                 runOnUiThread {
                     hideProgress()
+                    rememberPendingReplaced(
+                        replacementsSnapshot.keys, chainSnapshot)
+                    parentEntrySnapshot?.let {
+                        rememberPendingReplaced(
+                            listOf(it), parentChainSnapshot)
+                    }
                     toast("Rebuild $nestedTitle selesai: ${result.entryCount} entry, ${formatSize(result.outputBytes)}")
                     doNavigateToParent(temp)
                 }
@@ -30216,6 +31217,7 @@ class MainActivity : ComponentActivity() {
         val newFoldersSnapshot = LinkedHashSet(stagedNewFolders)
         val stagedFiles =
             (replacementsSnapshot.values + additionsSnapshot.values).distinct()
+        val chainSnapshot = currentChain()
         val activeSnapshot = activeCacheFiles()
         info.text = "Menyimpan perubahan ke arsip yang sama… Jangan tutup aplikasi."
         showProgress("Menyimpan perubahan…")
@@ -30250,6 +31252,8 @@ class MainActivity : ComponentActivity() {
                 )
                 runOnUiThread {
                     hideProgress()
+                    commitReplacedMarks(
+                        replacementsSnapshot.keys, chainSnapshot)
                     stagedReplacements.clear()
                     stagedAdditions.clear()
                     stagedDeletions.clear()
