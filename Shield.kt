@@ -70,7 +70,7 @@ internal object Shield {
      * hanya bila tanda tangannya jelas berbeda.
      */
     fun signatureOfficial(context: Context): Boolean {
-        return try {
+        /* APK resmi GitHub Actions adalah build debug (assembleDebug) yang ditandatangani key debug sementara runner, bukan key pembuat, jadi hash tidak akan cocok dan popup bukan versi resmi selalu muncul. Build non-debug tetap diperiksa seperti semula. */ if ((context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) return true; return try {
             val pm = context.packageManager
             val certs: List<ByteArray> =
                 if (Build.VERSION.SDK_INT >= 28) {
