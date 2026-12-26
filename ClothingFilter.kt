@@ -12,6 +12,14 @@ import java.util.Locale
 
 internal enum class ClothingFilter(val labelId: String, val labelEn: String) {
     ALL("Semua jenis", "All types"),
+    // v1.0.46 saran OpenIV: saring per format file, di atas
+    // filter jenis pakaian. Pencarian nama tetap bersamaan.
+    FMT_YDR("Model .ydr", ".ydr models"),
+    FMT_YDD("Model .ydd", ".ydd models"),
+    FMT_YFT("Model .yft", ".yft models"),
+    FMT_YTD("Tekstur .ytd", ".ytd textures"),
+    FMT_YMT("Outfit .ymt", ".ymt outfits"),
+    FMT_XML("XML / .meta", "XML / .meta"),
     UPPER("Badan atas (uppr/jbib)", "Upper body (uppr/jbib)"),
     HOODIE("Hoodie", "Hoodie"),
     PANTS("Celana (lowr)", "Pants (lowr)"),
@@ -44,6 +52,16 @@ internal enum class ClothingFilter(val labelId: String, val labelEn: String) {
         if (isDirectory) return false
         val name = fileName.lowercase(Locale.US)
         if (this == RPF) return name.endsWith(".rpf")
+        when (this) {
+            FMT_YDR -> return name.endsWith(".ydr")
+            FMT_YDD -> return name.endsWith(".ydd")
+            FMT_YFT -> return name.endsWith(".yft")
+            FMT_YTD -> return name.endsWith(".ytd")
+            FMT_YMT -> return name.endsWith(".ymt")
+            FMT_XML -> return name.endsWith(".xml") ||
+                name.endsWith(".meta")
+            else -> Unit
+        }
         val base = name.substringBeforeLast('.', name)
         val tokens = base.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
         fun has(vararg codes: String): Boolean =
@@ -62,7 +80,9 @@ internal enum class ClothingFilter(val labelId: String, val labelEn: String) {
             return base.startsWith("p_$code")
         }
         return when (this) {
-            ALL, RPF -> true // RPF sudah ditangani di atas
+            // Format dan RPF sudah ditangani di atas.
+            ALL, RPF, FMT_YDR, FMT_YDD, FMT_YFT,
+            FMT_YTD, FMT_YMT, FMT_XML -> true
             // Hoodie biasanya file uppr/jbib bernama hood: jenis
             // hoodie menang dari badan atas, dan badan atas tidak
             // ikut menampilkan hoodie.
@@ -92,7 +112,8 @@ internal enum class ClothingFilter(val labelId: String, val labelEn: String) {
         /** Jenis pertama yang cocok selain Semua jenis, untuk uji. */
         fun classify(fileName: String, isDirectory: Boolean = false): ClothingFilter =
             values().firstOrNull {
-                it != ALL && it.matches(fileName, isDirectory)
+                it != ALL && !it.name.startsWith("FMT_") &&
+                    it.matches(fileName, isDirectory)
             } ?: ALL
     }
 }

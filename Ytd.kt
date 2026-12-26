@@ -1578,6 +1578,229 @@ internal class YtdFile(
     }
 }
 
+// ---------- Tekstur tertanam .ydr (v1.0.44) ----------
+
+/**
+ * v1.0.44 permintaan Yudha: .ydr bisa diedit bebas juga.
+ * Contoh file kirimannya prop_phone_ing_03.ydr (iPhone 17
+ * Pro): tekstur bodi iPhone17ProSilver 2048x2048
+ * A8R8G8B8 tertanam di dalam .ydr itu sendiri, sedangkan
+ * tekstur layar phone_screen ada di .ytd pasangannya.
+ * Dulu Edit bebas hanya membuka .ytd pasangan, jadi
+ * tekstur bodi tertanam tidak bisa diedit sama sekali.
+ *
+ * Kelas ini membaca textureDictionary tertanam di
+ * shaderGroup drawable .ydr sebagai daftar YtdTexture
+ * yang sama seperti isi .ytd (jadi kartu tekstur, Edit
+ * bebas, ekstrak DDS/PNG, dan replace yang sudah ada
+ * bisa dipakai apa adanya), lalu menulis hasil editnya
+ * kembali ke file .ydr yang sama: system segment dan
+ * flags asli dipertahankan byte demi byte (hanya field
+ * format/stride/mip struct tekstur yang disesuaikan bila
+ * formatnya berubah), data tekstur ditimpa di tempatnya
+ * di graphics segment. Ukuran tekstur tidak boleh
+ * berubah dan data hasil edit tidak boleh lebih besar
+ * dari tempat aslinya, supaya geometry, skeleton, dan
+ * pointer lain di file .ydr tidak bergeser sama sekali.
+ */
+internal class YdrEmbeddedDoc(
+    val file: YtdFile,
+    private val system: ByteArray,
+    private val graphics: ByteArray,
+    private val systemFlags: Int,
+    private val graphicsFlags: Int,
+    private val structOffsets: IntArray,
+    private val dataOffsets: IntArray,
+    private val originalSizes: IntArray,
+    private val originalDims: List<Triple<Int, Int, Int>>
+) {
+    val textures: MutableList<YtdTexture> get() = file.textures
+
+    /** Tulis .ydr hasil edit ke [out]. */
+    fun buildTo(out: OutputStream) {
+        require(textures.size == originalSizes.size) {
+            "Jumlah tekstur tertanam .ydr tidak boleh berubah. " +
+                "Tekstur baru tidak bisa ditambahkan ke dalam .ydr."
+        }
+        val sys = system.copyOf()
+        val sw = BinWriter(sys)
+        val patches = mutableListOf<Triple<Int, ByteArray, Int>>()
+        for ((i, tex) in textures.withIndex()) {
+            val (ow, oh, od) = originalDims[i]
+            require(tex.width == ow && tex.height == oh &&
+                tex.depth == od) {
+                "Ukuran tekstur tertanam '${tex.name}' harus tetap " +
+                    "${ow}x$oh supaya file .ydr tidak rusak. " +
+                    "Gunakan gambar dengan ukuran yang sama."
+            }
+            val data = tex.data
+            require(data.size <= originalSizes[i]) {
+                "Data tekstur '${tex.name}' hasil edit lebih besar " +
+                    "dari tempat aslinya di dalam .ydr. " +
+                    "Gunakan format/ukuran yang sama."
+            }
+            // Struct tekstur disesuaikan dengan format hasil
+            // edit (mis. ETC/BC7 yang disimpan sebagai ASTC);
+            // field lain di struct tidak disentuh.
+            val structOff = structOffsets[i]
+            sw.u16(structOff + 0x50, tex.width)
+            sw.u16(structOff + 0x52, tex.height)
+            sw.u16(structOff + 0x54, tex.depth)
+            val stride = if (tex.stride > 0) tex.stride
+                else tex.format.stride(tex.width)
+            require(stride <= 0xFFFF) {
+                "Tekstur '${tex.name}' terlalu lebar untuk stride .ydr."
+            }
+            sw.u16(structOff + 0x56, stride)
+            sw.u32(structOff + 0x58, tex.formatCode)
+            sw.u8(structOff + 0x5D, tex.levels)
+            // Data yang lebih kecil dari tempat aslinya
+            // dilengkapi nol sampai ukuran tempatnya, jadi
+            // layout graphics segment persis seperti semula.
+            val padded = if (data.size == originalSizes[i]) data
+                else data.copyOf(originalSizes[i])
+            patches.add(Triple(dataOffsets[i], padded, i))
+        }
+        val sorted = patches.sortedBy { it.first }
+        for (i in 1 until sorted.size) {
+            require(sorted[i - 1].first +
+                sorted[i - 1].second.size <= sorted[i].first) {
+                "Data tekstur tertanam .ydr tumpang tindih, " +
+                    "tidak bisa ditulis ulang dengan aman."
+            }
+        }
+        val segments = mutableListOf<Rsc7.LayoutSegment>()
+        segments.add(Rsc7.LayoutSegment(Rsc7.Slice(sys), sys.size))
+        var pos = 0
+        for ((offset, data, _) in sorted) {
+            if (offset > pos) {
+                segments.add(Rsc7.LayoutSegment(
+                    Rsc7.Slice(graphics, pos, offset - pos),
+                    offset - pos
+                ))
+            }
+            segments.add(Rsc7.LayoutSegment(
+                Rsc7.Slice(data), data.size))
+            pos = offset + data.size
+        }
+        if (pos < graphics.size) {
+            segments.add(Rsc7.LayoutSegment(
+                Rsc7.Slice(graphics, pos, graphics.size - pos),
+                graphics.size - pos
+            ))
+        }
+        Rsc7.buildFromSegmentsTo(
+            165,
+            systemFlags and 0x0FFFFFFF,
+            graphicsFlags and 0x0FFFFFFF,
+            segments,
+            out
+        )
+    }
+}
+
+internal object YdrEmbedded {
+    /**
+     * Baca tekstur tertanam satu drawable .ydr. Mengembalikan
+     * null bila file ini tidak punya tekstur tertanam yang
+     * bisa diedit (shaderGroup/dictionary kosong), supaya
+     * pemanggil jatuh ke .ytd pasangannya seperti semula.
+     */
+    fun parse(bytes: ByteArray): YdrEmbeddedDoc? {
+        val parts = Rsc7.parse(bytes)
+        require(parts.version == 165) {
+            "Versi resource .ydr ${parts.version} belum didukung " +
+                "editor tekstur tertanam (perlu 165)."
+        }
+        val system = parts.system
+        val graphics = parts.graphics
+        require(system.size >= 0x58) {
+            "System segment .ydr terlalu kecil."
+        }
+        val r = BinReader(system)
+        fun sysOff(ptr: Long, what: String): Int? {
+            if (ptr == 0L) return null
+            val off = ptr - Rsc7.SYSTEM_BASE
+            return if (off in 0 until system.size.toLong()) {
+                off.toInt()
+            } else null
+        }
+        val sg = sysOff(r.u64(0x10), "shaderGroup") ?: return null
+        if (sg + 0x20 > system.size) return null
+        val dict = sysOff(r.u64(sg + 0x08), "textureDictionary")
+            ?: return null
+        if (dict + 0x40 > system.size) return null
+        val count = r.u16(dict + 0x38)
+        if (count !in 1..512) return null
+        val arr = sysOff(r.u64(dict + 0x30), "daftar tekstur")
+            ?: return null
+        if (arr + count * 8 > system.size) return null
+        val textures = mutableListOf<YtdTexture>()
+        val structOffsets = mutableListOf<Int>()
+        val dataOffsets = mutableListOf<Int>()
+        val originalSizes = mutableListOf<Int>()
+        val originalDims = mutableListOf<Triple<Int, Int, Int>>()
+        for (i in 0 until count) {
+            val t = sysOff(r.u64(arr + i * 8), "tekstur $i")
+                ?: continue
+            if (t + 0x78 > system.size) continue
+            val nameOff = sysOff(r.u64(t + 0x28), "nama tekstur")
+                ?: continue
+            val name = r.cString(nameOff, system.size)
+            if (name.isBlank()) continue
+            val width = r.u16(t + 0x50)
+            val height = r.u16(t + 0x52)
+            val depth = max(1, r.u16(t + 0x54))
+            val formatCode = r.u32(t + 0x58)
+            val levels = max(1, r.u8(t + 0x5D))
+            if (width <= 0 || height <= 0 || levels > 16) continue
+            val format = TexFormat.fromCode(formatCode) ?: continue
+            val dataOff = r.u64(t + 0x70) - Rsc7.GRAPHICS_BASE
+            val dataSize = format.chainSize(
+                width, height, levels, depth)
+            if (dataOff < 0 ||
+                dataOff + dataSize > graphics.size ||
+                dataSize > Int.MAX_VALUE) continue
+            textures.add(YtdTexture(
+                name, width, height, depth, format, levels,
+                ByteArray(0),
+                system.copyOfRange(
+                    t, minOf(system.size, t + 176)),
+                formatCode,
+                r.u16(t + 0x56),
+                backing = graphics,
+                backingOffset = dataOff.toInt(),
+                backingSize = dataSize.toInt()
+            ))
+            structOffsets.add(t)
+            dataOffsets.add(dataOff.toInt())
+            originalSizes.add(dataSize.toInt())
+            originalDims.add(Triple(width, height, depth))
+        }
+        if (textures.isEmpty()) return null
+        val file = YtdFile(
+            165,
+            system.copyOfRange(dict, minOf(system.size, dict + 64)),
+            textures,
+            system, graphics,
+            dataOffsets.toIntArray(),
+            parts.systemFlags, parts.graphicsFlags
+        )
+        return YdrEmbeddedDoc(
+            file, system, graphics,
+            parts.systemFlags, parts.graphicsFlags,
+            structOffsets.toIntArray(),
+            dataOffsets.toIntArray(),
+            originalSizes.toIntArray(),
+            originalDims
+        )
+    }
+
+    /** Jumlah tekstur tertanam hasil tulis (verifikasi). */
+    fun verify(bytes: ByteArray): Int =
+        parse(bytes)?.textures?.size ?: 0
+}
+
 // ---------- DDS ----------
 
 internal class DdsTexture(
