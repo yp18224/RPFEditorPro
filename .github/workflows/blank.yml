@@ -168,4 +168,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create v1.0.70 RPFEditorPro-v1.0.70.apk --title "RPF Editor Pro v1.0.70" --notes "Rilis v1.0.70: membuka RPF besar tanpa batas, tanpa enkripsi." || gh release upload v1.0.70 RPFEditorPro-v1.0.70.apk --clobber
+          gh release create v1.0.70 RPFEditorPro-v1.0.70.apk --title "RPF Editor Pro v1.0.70" --notes "Rilis v1.0.70: perbaikan Pasang Mod .oiv, arsip bersarang dan target yang tidak ada di port." || gh release upload v1.0.70 RPFEditorPro-v1.0.70.apk --clobber
