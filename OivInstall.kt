@@ -465,4 +465,503 @@ object OivInstall {
         Regex("""dlcpacks:/${Regex.escape(name)}/?""",
             RegexOption.IGNORE_CASE).containsMatchIn(xmlText)
 
+    // ---------- v1.0.66 Uninstall .oiv ----------
+    // Catatan install (manifest) disimpan terpisah dari
+    // riwayat: menghapus riwayat tidak menghapus kemampuan
+    // uninstall. Isinya hanya daftar file, bukan file mod.
+
+    enum class ManifestKind { ADDED, REPLACED, DELETED }
+
+    data class ManifestEntry(
+        val kind: ManifestKind,
+        /** Arsip tujuan terpetakan, mis. update/update.rpf. */
+        val archivePath: String,
+        val nestedChain: List<String> = emptyList(),
+        val innerPath: String = "",
+        /** Path file lepas relatif game, null = di dalam arsip. */
+        val loosePath: String? = null,
+        val backupUri: String = "",
+        val backupDisplay: String = ""
+    ) {
+        val fileName: String get() =
+            (loosePath ?: innerPath).substringAfterLast('/')
+        /** Kunci file untuk deteksi install lebih baru. */
+        val key: String get() =
+            (loosePath?.let { "loose|$it" }
+                ?: archivePath + "|" +
+                    nestedChain.joinToString("|") + "|" +
+                    innerPath).lowercase()
+    }
+
+    data class Manifest(
+        val id: String,
+        val modName: String,
+        val date: String,
+        val entries: List<ManifestEntry>,
+        val dlcNames: List<String> = emptyList()
+    )
+
+    private fun esc(s: String): String = s
+        .replace("%", "%25").replace("\t", "%09")
+        .replace("\n", "%0A").replace("\r", "%0D")
+    private fun unesc(s: String): String = s
+        .replace("%0D", "\r").replace("%0A", "\n")
+        .replace("%09", "\t").replace("%25", "%")
+
+    fun encodeManifest(m: Manifest): String = buildString {
+        append(listOf("M", esc(m.id), esc(m.modName),
+            esc(m.date), esc(m.dlcNames.joinToString(",")))
+            .joinToString("\t"))
+        for (e in m.entries) {
+            append("\n")
+            append(listOf("E", e.kind.name, esc(e.archivePath),
+                esc(e.nestedChain.joinToString(">")),
+                esc(e.innerPath), esc(e.loosePath ?: ""),
+                esc(e.backupUri), esc(e.backupDisplay))
+                .joinToString("\t"))
+        }
+    }
+
+    fun decodeManifest(text: String): Manifest? {
+        val lines = text.lines().filter { it.isNotBlank() }
+        val head = lines.firstOrNull()?.split("\t") ?: return null
+        if (head.size < 5 || head[0] != "M") return null
+        val entries = lines.drop(1).mapNotNull { line ->
+            val p = line.split("\t")
+            if (p.size < 8 || p[0] != "E") return@mapNotNull null
+            val kind = try {
+                ManifestKind.valueOf(p[1])
+            } catch (_: Throwable) { return@mapNotNull null }
+            ManifestEntry(
+                kind, unesc(p[2]),
+                unesc(p[3]).takeIf { it.isNotEmpty() }
+                    ?.split(">") ?: emptyList(),
+                unesc(p[4]),
+                unesc(p[5]).takeIf { it.isNotEmpty() },
+                unesc(p[6]), unesc(p[7])
+            )
+        }
+        return Manifest(
+            unesc(head[1]), unesc(head[2]), unesc(head[3]),
+            entries,
+            unesc(head[4]).takeIf { it.isNotEmpty() }
+                ?.split(",") ?: emptyList()
+        )
+    }
+
+    enum class UninstallKind {
+        DELETE_LOOSE, RESTORE_LOOSE,
+        DELETE_INNER, RESTORE_INNER,
+        PAYLOAD_INNER, PAYLOAD_LOOSE,
+        REMOVE_DLCLIST, SKIP
+    }
+
+    data class UninstallAction(
+        val kind: UninstallKind,
+        val archivePath: String = "",
+        val nestedChain: List<String> = emptyList(),
+        val innerPath: String = "",
+        val loosePath: String? = null,
+        val backupUri: String = "",
+        val backupDisplay: String = "",
+        /** Sumber payload di paket uninstall.oiv modder. */
+        val source: String = "",
+        val dlcName: String = "",
+        val skipReason: String? = null
+    ) {
+        val fileName: String get() = when {
+            kind == UninstallKind.REMOVE_DLCLIST ->
+                "dlclist.xml (dlcpacks:/$dlcName/)"
+            loosePath != null ->
+                loosePath.substringAfterLast('/')
+            else -> innerPath.substringAfterLast('/')
+        }
+        val key: String get() =
+            (loosePath?.let { "loose|$it" }
+                ?: archivePath + "|" +
+                    nestedChain.joinToString("|") + "|" +
+                    innerPath).lowercase()
+    }
+
+    /** Rencana uninstall dari manifest install kita. */
+    fun uninstallFromManifest(m: Manifest): List<UninstallAction> {
+        val out = mutableListOf<UninstallAction>()
+        for (e in m.entries) {
+            out.add(when {
+                e.kind == ManifestKind.DELETED ->
+                    // Install menghapus file: uninstall
+                    // mengembalikannya dari backup/asli.
+                    if (e.loosePath != null) UninstallAction(
+                        UninstallKind.RESTORE_LOOSE,
+                        e.archivePath, e.nestedChain, e.innerPath,
+                        e.loosePath, e.backupUri, e.backupDisplay)
+                    else UninstallAction(
+                        UninstallKind.RESTORE_INNER,
+                        e.archivePath, e.nestedChain, e.innerPath,
+                        null, e.backupUri, e.backupDisplay)
+                e.loosePath != null &&
+                    e.kind == ManifestKind.ADDED ->
+                    UninstallAction(
+                        UninstallKind.DELETE_LOOSE,
+                        e.archivePath, e.nestedChain, e.innerPath,
+                        e.loosePath, e.backupUri, e.backupDisplay)
+                e.loosePath != null ->
+                    UninstallAction(
+                        UninstallKind.RESTORE_LOOSE,
+                        e.archivePath, e.nestedChain, e.innerPath,
+                        e.loosePath, e.backupUri, e.backupDisplay)
+                e.kind == ManifestKind.ADDED ->
+                    UninstallAction(
+                        UninstallKind.DELETE_INNER,
+                        e.archivePath, e.nestedChain, e.innerPath,
+                        null, e.backupUri, e.backupDisplay)
+                else -> UninstallAction(
+                    UninstallKind.RESTORE_INNER,
+                    e.archivePath, e.nestedChain, e.innerPath,
+                    null, e.backupUri, e.backupDisplay)
+            })
+        }
+        for (n in m.dlcNames) {
+            out.add(UninstallAction(
+                UninstallKind.REMOVE_DLCLIST, dlcName = n))
+        }
+        return out
+    }
+
+    /**
+     * Rencana uninstall dari file .oiv yang dipilih lagi.
+     * [originalKeys] = kunci file yang ada di arsip/file asli
+     * game (format sama dengan ManifestEntry.key): file mod
+     * yang ada di asli di-replace -> dikembalikan; yang tidak
+     * ada = tambahan -> dihapus.
+     * Bila paketnya uninstall.oiv modder (perintah delete /
+     * add pengembali), perintahnya dijalankan apa adanya
+     * dengan aturan aman yang sama.
+     */
+    fun uninstallFromPlan(
+        plan: Plan, originalKeys: Set<String>,
+        isUninstaller: Boolean
+    ): List<UninstallAction> {
+        val out = mutableListOf<UninstallAction>()
+        for (a in plan.actions) {
+            val arch = a.mappedArchivePath
+            if (a.skipReason != null) {
+                out.add(UninstallAction(
+                    UninstallKind.SKIP, arch, a.nestedChain,
+                    a.innerPath, a.loosePath,
+                    skipReason = a.skipReason))
+                continue
+            }
+            if (isUninstaller) {
+                out.add(when (a.kind) {
+                    Kind.DELETE ->
+                        if (a.loosePath != null) UninstallAction(
+                            UninstallKind.DELETE_LOOSE, arch,
+                            a.nestedChain, a.innerPath, a.loosePath)
+                        else UninstallAction(
+                            UninstallKind.DELETE_INNER, arch,
+                            a.nestedChain, a.innerPath)
+                    Kind.ADD ->
+                        if (a.loosePath != null) UninstallAction(
+                            UninstallKind.PAYLOAD_LOOSE, arch,
+                            a.nestedChain, a.innerPath, a.loosePath,
+                            source = a.source)
+                        else UninstallAction(
+                            UninstallKind.PAYLOAD_INNER, arch,
+                            a.nestedChain, a.innerPath,
+                            source = a.source)
+                })
+            } else if (a.kind == Kind.ADD) {
+                val probe = ManifestEntry(
+                    ManifestKind.ADDED, arch, a.nestedChain,
+                    a.innerPath, a.loosePath)
+                val existed = probe.key in originalKeys
+                out.add(when {
+                    a.loosePath != null && existed ->
+                        UninstallAction(
+                            UninstallKind.RESTORE_LOOSE, arch,
+                            a.nestedChain, a.innerPath, a.loosePath)
+                    a.loosePath != null -> UninstallAction(
+                        UninstallKind.DELETE_LOOSE, arch,
+                        a.nestedChain, a.innerPath, a.loosePath)
+                    existed -> UninstallAction(
+                        UninstallKind.RESTORE_INNER, arch,
+                        a.nestedChain, a.innerPath)
+                    else -> UninstallAction(
+                        UninstallKind.DELETE_INNER, arch,
+                        a.nestedChain, a.innerPath)
+                })
+            } else {
+                // Install menghapus file: kembalikan dari asli.
+                out.add(
+                    if (a.loosePath != null) UninstallAction(
+                        UninstallKind.RESTORE_LOOSE, arch,
+                        a.nestedChain, a.innerPath, a.loosePath)
+                    else UninstallAction(
+                        UninstallKind.RESTORE_INNER, arch,
+                        a.nestedChain, a.innerPath))
+            }
+        }
+        if (!isUninstaller) {
+            for (n in plan.dlcNames) {
+                out.add(UninstallAction(
+                    UninstallKind.REMOVE_DLCLIST, dlcName = n))
+            }
+        }
+        return out
+    }
+
+    /** true bila paket tampak uninstall.oiv dari modder. */
+    fun looksLikeUninstaller(plan: Plan): Boolean {
+        if (plan.modName.contains("uninstall", true) ||
+            plan.modName.contains("uninstal", true)
+        ) return true
+        val runnable = plan.runnable
+        return runnable.isNotEmpty() &&
+            runnable.all { it.kind == Kind.DELETE }
+    }
+
+    /** Cabut baris dlclist nama DLC; teks+true bila tercabut. */
+    fun removeDlclistLine(
+        xmlText: String, name: String
+    ): Pair<String, Boolean> {
+        val re = Regex(
+            """[ \t]*<Item>\s*dlcpacks:/${Regex.escape(name)}/?\s*</Item>[ \t]*\r?\n?""",
+            RegexOption.IGNORE_CASE)
+        if (!re.containsMatchIn(xmlText)) return xmlText to false
+        return re.replace(xmlText, "") to true
+    }
+
+    // ---------- v1.0.68 Peringatan minimap/peta PC ----------
+    // File minimap/peta PC (scaleform_minimap.rpf,
+    // scaleform_generic.rpf, file minimap/map/scaleform)
+    // yang dipasang ke port bisa membuat minimap kosong
+    // atau bug. Deteksi murni dari nama/path perintah;
+    // peringatan saja, pengguna tetap bisa memasang.
+
+    fun isMinimapOrMapAction(action: Action): Boolean {
+        if (action.kind != Kind.ADD &&
+            action.kind != Kind.DELETE) return false
+        val name = action.fileName.lowercase()
+        // Nama file: minimap/scaleform/map (mis.
+        // scaleform_minimap.rpf, minimap_0_0.ytd,
+        // mapzoomdata.meta). "mapping"/"mapped" bukan peta.
+        if (name.contains("minimap") ||
+            name.contains("scaleform")) return true
+        if (name.contains("map") &&
+            !name.contains("mapping") &&
+            !name.contains("mapped")) return true
+        val paths = listOf(
+            action.innerPath, action.innerRaw,
+            action.mappedArchivePath,
+            action.loosePath ?: ""
+        ) + action.nestedChain
+        for (raw in paths) {
+            val path = normalize(raw).lowercase()
+            if (path.isEmpty()) continue
+            if (path.contains("minimap") ||
+                path.contains("scaleform")) return true
+            // Path cdimages scaleform, mis.
+            // android/data/cdimages/scaleform_...rpf
+            // (tertangkap scaleform di atas) dan folder
+            // peta persis map/maps di dalam path.
+            val segments = path.split('/')
+            if (segments.any { it == "map" || it == "maps" }) {
+                return true
+            }
+            if (path.contains("/cdimages/") &&
+                segments.last().contains("map") &&
+                !segments.last().contains("mapping")) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Semua perintah minimap/peta di rencana (termasuk
+     *  yang dilewati demi keamanan). */
+    fun minimapOrMapActions(plan: Plan): List<Action> =
+        plan.actions.filter { isMinimapOrMapAction(it) }
+
+    /** Perintah minimap/peta yang benar-benar dijalankan. */
+    fun runnableMinimapOrMapActions(plan: Plan): List<Action> =
+        plan.runnable.filter { isMinimapOrMapAction(it) }
+
+    // ---------- v1.0.68 Cek Mod sebelum pasang ----------
+    // Penilaian murni: pemanggil mengumpulkan fakta dari
+    // folder game, fungsi ini memutuskan aman/peringatan/
+    // gagal per butir. Tidak mengubah file apa pun.
+
+    enum class CheckLevel { OK, WARN, FAIL }
+
+    data class CheckItem(
+        val level: CheckLevel,
+        /** Kode butir, diterjemahkan UI menjadi kalimat. */
+        val code: String,
+        /** Nama arsip/DLC/file terkait, boleh kosong. */
+        val detail: String = ""
+    )
+
+    data class ArchiveCheck(
+        val name: String,
+        val existsInMods: Boolean,
+        val existsOriginal: Boolean
+    ) {
+        val exists: Boolean get() =
+            existsInMods || existsOriginal
+    }
+
+    data class CheckInput(
+        val gameFolderChosen: Boolean,
+        val archives: List<ArchiveCheck>,
+        val spaceNeedBytes: Long,
+        val freeBytes: Long,
+        val dangerousSkipped: Int,
+        val minimapFiles: List<String>,
+        val dlcNames: List<String>,
+        /** Nama DLC -> baris dlclist sudah ada (true),
+         *  belum ada (false), tidak terbaca (null). */
+        val dlclistPresent: Map<String, Boolean?>,
+        val runnableCount: Int
+    )
+
+    fun checkMod(input: CheckInput): List<CheckItem> {
+        val out = mutableListOf<CheckItem>()
+        out.add(CheckItem(
+            if (input.gameFolderChosen) CheckLevel.OK
+            else CheckLevel.FAIL,
+            "game_folder"))
+        if (input.runnableCount <= 0) {
+            out.add(CheckItem(CheckLevel.FAIL, "no_runnable"))
+        }
+        if (input.archives.isEmpty()) {
+            out.add(CheckItem(CheckLevel.OK, "archive_none"))
+        } else {
+            for (arch in input.archives) {
+                out.add(CheckItem(
+                    if (arch.exists) CheckLevel.OK
+                    else CheckLevel.FAIL,
+                    when {
+                        arch.existsInMods -> "archive_mods"
+                        arch.existsOriginal ->
+                            "archive_original"
+                        else -> "archive_missing"
+                    },
+                    arch.name))
+            }
+        }
+        out.add(CheckItem(
+            if (input.freeBytes > input.spaceNeedBytes)
+                CheckLevel.OK else CheckLevel.FAIL,
+            "space"))
+        out.add(CheckItem(
+            if (input.dangerousSkipped > 0) CheckLevel.WARN
+            else CheckLevel.OK,
+            if (input.dangerousSkipped > 0)
+                "dangerous_skipped" else "dangerous_none",
+            if (input.dangerousSkipped > 0)
+                input.dangerousSkipped.toString() else ""))
+        out.add(CheckItem(
+            if (input.minimapFiles.isNotEmpty())
+                CheckLevel.WARN else CheckLevel.OK,
+            if (input.minimapFiles.isNotEmpty())
+                "minimap" else "minimap_none",
+            input.minimapFiles.joinToString(", ")))
+        if (input.dlcNames.isEmpty()) {
+            out.add(CheckItem(CheckLevel.OK, "dlclist_none"))
+        } else {
+            for (name in input.dlcNames) {
+                val present = input.dlclistPresent[name]
+                out.add(CheckItem(
+                    if (present == null) CheckLevel.WARN
+                    else CheckLevel.OK,
+                    when (present) {
+                        true -> "dlclist_present"
+                        false -> "dlclist_needed"
+                        null -> "dlclist_unknown"
+                    },
+                    name))
+            }
+        }
+        return out
+    }
+
+    // ---------- v1.0.68 Mod lama di dlcpacks mods ----------
+    // DLC tambahan lama di
+    // mods/update/android/dlcpacks/<nama>/dlc.rpf yang
+    // belum ada catatan install-nya dan TIDAK ada
+    // padanannya di folder game asli. Bila padanan asli
+    // ada (mpheist dll) itu DLC bawaan, jangan tampilkan.
+
+    data class LegacyMod(
+        val name: String,
+        /** Path file lepas relatif folder game. */
+        val loosePath: String
+    )
+
+    fun legacyDlcMods(
+        relPaths: Collection<String>,
+        manifestDlcNames: Set<String>,
+        manifestLoosePaths: Set<String>
+    ): List<LegacyMod> {
+        val manifestNames = manifestDlcNames
+            .map { it.lowercase() }.toSet()
+        val manifestLoose = manifestLoosePaths
+            .map { normalize(it).lowercase() }.toSet()
+        // Nama DLC yang ada padanan aslinya di luar mods.
+        val originalNames = mutableSetOf<String>()
+        // Nama DLC di dalam mods -> nama tampil aslinya.
+        val modsNames = linkedMapOf<String, String>()
+        for (raw in relPaths) {
+            val segments = normalize(raw).split('/')
+                .filter { it.isNotEmpty() }
+            if (segments.size < 5) continue
+            val tail = segments.takeLast(5)
+            if (!tail[0].equals("update", true) ||
+                !tail[1].equals("android", true) ||
+                !tail[2].equals("dlcpacks", true) ||
+                !tail[4].equals("dlc.rpf", true)) continue
+            val name = tail[3]
+            if (name.isEmpty() || name == "." ||
+                name == "..") continue
+            val beforeUpdate = segments
+                .getOrNull(segments.size - 6)
+            if (beforeUpdate != null &&
+                beforeUpdate.equals("mods", true)) {
+                modsNames.putIfAbsent(name.lowercase(), name)
+            } else {
+                originalNames.add(name.lowercase())
+            }
+        }
+        return modsNames.entries
+            .filter { (lower, _) ->
+                lower !in originalNames &&
+                    lower !in manifestNames &&
+                    ("update/android/dlcpacks/$lower/dlc.rpf"
+                        !in manifestLoose)
+            }
+            .map { (_, name) ->
+                LegacyMod(
+                    name,
+                    "update/android/dlcpacks/$name/dlc.rpf")
+            }
+            .sortedBy { it.name.lowercase() }
+    }
+
+    /** Rencana uninstall mod lama: hapus dlc.rpf lepas
+     *  (folder kosong dibersihkan jalur uninstall yang
+     *  ada) dan cabut baris dlclist-nya. */
+    fun legacyUninstallActions(
+        mod: LegacyMod
+    ): List<UninstallAction> = listOf(
+        UninstallAction(
+            UninstallKind.DELETE_LOOSE,
+            archivePath = "update/update.rpf",
+            innerPath = mod.loosePath,
+            loosePath = mod.loosePath),
+        UninstallAction(
+            UninstallKind.REMOVE_DLCLIST,
+            dlcName = mod.name)
+    )
+
 }
