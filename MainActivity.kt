@@ -713,6 +713,18 @@ internal object Lang {
         "✨ Apa yang baru di v1.0.62" to "✨ What's new in v1.0.62",
         "✨ Apa yang baru di v1.0.67" to "✨ What's new in v1.0.67",
         "✨ Apa yang baru di v1.0.68" to "✨ What's new in v1.0.68",
+        "✨ Apa yang baru di v1.0.69" to "✨ What's new in v1.0.69",
+        "✨ Apa yang baru di v1.0.70" to "✨ What's new in v1.0.70",
+        "• Perbaikan Pasang Mod .oiv: bila satu target arsip atau arsip bersarang tidak ada di port ini, target itu dilewati dengan laporan jelas di Rencana Pasang dan hasil install, sedangkan target lain yang ada tetap dipasang. Install hanya diblokir bila semua target tidak ada." to
+            "• Install .oiv Mod fix: when one archive or nested archive target does not exist on this port, that target is skipped with a clear report in the Install Plan and install result, while other existing targets are still installed. Installing is only blocked when no target exists.",
+        "Dilewati, target tidak ada" to "Skipped, target does not exist",
+        "Semua arsip tujuan tidak ditemukan di folder game." to "No destination archive was found in the game folder.",
+        "• Perbaikan Pasang Mod .oiv: bila arsip bersarang tujuan belum ada di salinan mods yang kecil, misalnya v_clouds.rpf untuk mod awan di update.rpf, aplikasi kini menyalin arsip bersarang itu dulu dari file asli game ke salinan mods, membuat folder perantaranya, lalu memasang file mod ke dalamnya. Rencana Pasang menyebut langkah salin ini. File asli di folder game tidak diubah." to
+            "• Install .oiv Mod fix: when the destination nested archive is not yet in the small mods copy, for example v_clouds.rpf for a cloud mod in update.rpf, the app now copies that nested archive first from the original game file into the mods copy, creating the folders in between, then installs the mod files into it. The Install Plan mentions this copy step. Original files in the game folder are not changed.",
+        "Arsip bersarang disalin dulu dari file asli ke salinan mods:" to
+            "The nested archive will first be copied from the original file into the mods copy:",
+        "Arsip bersarang tidak ditemukan di salinan mods maupun file asli game:" to
+            "Nested archive not found in the mods copy or the original game file:",
         "• Peringatan minimap/peta PC di Rencana Pasang Mod .oiv: mod yang memasang atau menghapus file scaleform_minimap.rpf, scaleform_generic.rpf, atau file minimap/peta lain ditandai jelas, karena file peta PC bisa membuat minimap port kosong atau bug. Kamu tetap bisa menekan Pasang Sekarang atau Batal." to
             "• PC minimap/map warning in the Install .oiv Mod plan: a mod that installs or deletes scaleform_minimap.rpf, scaleform_generic.rpf, or other minimap/map files is clearly marked, because PC map files can make the port minimap empty or buggy. You can still tap Install Now or Cancel.",
         "• Menu baru Cek Mod di layar Pasang Mod .oiv: periksa file .oiv sebelum dipasang tanpa mengubah apa pun, meliputi folder game, arsip tujuan, ruang penyimpanan, perintah berbahaya yang dilewati, file minimap/peta, dan kebutuhan dlclist.xml, dengan hasil aman, peringatan, atau gagal per butir." to
@@ -4681,6 +4693,9 @@ class MainActivity : ComponentActivity() {
     // v1.0.58: arsip bersarang yang tidak ditemukan di
     // salinan mods, kunci "arsip|rantai bersarang" huruf kecil.
     private var oivNestedMissing: Set<String> = emptySet()
+    // v1.0.69: kunci arsip|rantai yang arsip bersarangnya
+    // disalin dulu dari file asli ke salinan mods.
+    private var oivNestedCopyFromOriginal: Set<String> = emptySet()
     // v1.0.66 Uninstall .oiv: isi arsip tujuan saat rencana
     // dibuat (untuk tahu Tambah/Ganti di manifest), dan
     // rencana uninstall yang sedang ditampilkan.
@@ -8173,8 +8188,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun installedVersionName(): String = try {
         packageManager.getPackageInfo(packageName, 0).versionName
-            ?.trim()?.removePrefix("v")?.ifBlank { null } ?: "1.0.68"
-    } catch (_: Throwable) { "1.0.68" }
+            ?.trim()?.removePrefix("v")?.ifBlank { null } ?: "1.0.70"
+    } catch (_: Throwable) { "1.0.70" }
 
     private fun maybeShowWhatsNew(): Boolean {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
@@ -8203,19 +8218,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(bodyText(
-                "• Peringatan minimap/peta PC di Rencana Pasang Mod .oiv: mod yang memasang atau menghapus file scaleform_minimap.rpf, scaleform_generic.rpf, atau file minimap/peta lain ditandai jelas, karena file peta PC bisa membuat minimap port kosong atau bug. Kamu tetap bisa menekan Pasang Sekarang atau Batal."
-            ))
-            addView(bodyText(
-                "• Menu baru Cek Mod di layar Pasang Mod .oiv: periksa file .oiv sebelum dipasang tanpa mengubah apa pun, meliputi folder game, arsip tujuan, ruang penyimpanan, perintah berbahaya yang dilewati, file minimap/peta, dan kebutuhan dlclist.xml, dengan hasil aman, peringatan, atau gagal per butir."
-            ))
-            addView(bodyText(
-                "• Backup otomatis sebelum rebuild RPF biasa, pilihan ON/OFF baru di Menu pilihan dan bawaannya ON: sebelum rebuild manual atau auto menimpa file RPF asli teratas, file aslinya disalin dulu ke Download/RPFEditorPro/backup folder tanggal-edit-rpf dengan nama aslinya, sekali per sesi edit per file. Ini terpisah dari backup sebelum pasang mod .oiv."
-            ))
-            addView(bodyText(
-                "• Mod lama di daftar Mod Terpasang: DLC tambahan lama di mods/update/android/dlcpacks yang belum ada catatan install-nya dan tidak ada padanannya di folder game asli kini tampil sebagai Mod lama dan bisa di-uninstall, termasuk mencabut baris dlclist.xml-nya. DLC bawaan seperti mpheist tidak ditampilkan."
-            ))
-            addView(bodyText(
-                "• Cari di semua RPF kini ada tombol Batal pencarian dan progresnya tetap bergerak saat arsip di dalam dipindai; hasil tampil bertahap dan ketuk hasil membuka arsip serta folder file itu, termasuk bila foldernya berisi banyak file atau filter jenis sedang aktif."
+                "• Perbaikan Pasang Mod .oiv: bila satu target arsip atau arsip bersarang tidak ada di port ini, target itu dilewati dengan laporan jelas di Rencana Pasang dan hasil install, sedangkan target lain yang ada tetap dipasang. Install hanya diblokir bila semua target tidak ada."
             ))
             addView(bodyText("⚠️ Selalu backup file RPF", bold = true))
             addView(bodyText(
@@ -18740,7 +18743,12 @@ class MainActivity : ComponentActivity() {
         // sebelum diubah; file asli tidak disentuh.
         val needsModsCopy: Boolean = false,
         val sourceRel: String = "",
-        val archivePath: String = ""
+        val archivePath: String = "",
+        // v1.0.69: arsip asli game yang sama (bukan mods),
+        // sumber salin arsip bersarang yang belum ada di
+        // salinan mods kecil. Null bila tidak ditemukan.
+        val originalUri: Uri? = null,
+        val originalSize: Long = 0L
     )
 
     private data class OivBackup(
@@ -19671,11 +19679,35 @@ Catatan:
             }
         } catch (_: Throwable) { }
         val inMods = sc == 0 || sc == 2
+        // v1.0.69: cari juga padanan aslinya di luar mods.
+        val original = rpfs
+            .filter { (_, rel) ->
+                val r = rel.lowercase()
+                !r.contains("/mods/") && !r.startsWith("mods/") &&
+                (r.endsWith("/$want") || r == want ||
+                    r.substringAfterLast('/') == base)
+            }
+            .minByOrNull { (_, rel) ->
+                val r = rel.lowercase()
+                if (r.endsWith("/$want") || r == want) 0 else 1
+            }
+        var originalSize = 0L
+        if (original != null) {
+            try {
+                contentResolver.openFileDescriptor(
+                    original.first, "r")?.use {
+                    originalSize =
+                        Os.fstat(it.fileDescriptor).st_size
+                }
+            } catch (_: Throwable) { }
+        }
         return OivTarget(
             best.first, "mods/$want", size,
             needsModsCopy = !inMods,
             sourceRel = best.second,
-            archivePath = want
+            archivePath = want,
+            originalUri = original?.first,
+            originalSize = originalSize
         )
     }
 
@@ -19875,6 +19907,26 @@ Catatan:
         return currentFile
     }
 
+    /**
+     * v1.0.69: ekstrak rantai bersarang dari arsip ASLI game
+     * (untuk disalin ke salinan mods yang belum punya).
+     */
+    private fun oivExtractNestedFromOriginal(
+        target: OivTarget, chain: List<String>, stageDir: File
+    ): File? {
+        val uri = target.originalUri ?: return null
+        if (uri == target.uri && !target.needsModsCopy) {
+            // Target mods dan asli file yang sama tidak masuk
+            // akal; perlakukan tidak ada sumber asli terpisah.
+            // (needsModsCopy: uri memang file asli.)
+            return null
+        }
+        val original = target.copy(
+            uri = uri, size = target.originalSize,
+            needsModsCopy = false)
+        return oivExtractNested(original, chain, stageDir)
+    }
+
     private fun onOivFilePicked(uri: Uri) {
         val tree = oivGameTreeUri()
         if (tree == null) {
@@ -19949,6 +20001,8 @@ Catatan:
                 // tidak ditemukan dicatat supaya rencana jujur
                 // dan install tidak memasang ke tingkat salah.
                 val nestedMissing = mutableSetOf<String>()
+                val nestedCopyFromOriginal =
+                    mutableSetOf<String>()
                 val nestedGroups = plan.runnable
                     .filter { it.nestedChain.isNotEmpty() }
                     .groupBy {
@@ -19965,8 +20019,28 @@ Catatan:
                                 chain.joinToString("|") {
                                     it.lowercase() }
                             val target = targets[arch]
-                            val nestedFile = target?.let {
+                            var nestedFile = target?.let {
                                 oivExtractNested(it, chain, probeDir)
+                            }
+                            // v1.0.69: salinan mods kecil bisa
+                            // belum punya arsip bersarang ini;
+                            // coba dari arsip asli game. Bila
+                            // ada, install menyalinnya dulu ke
+                            // mods, bukan gagal.
+                            val source = OivInstall.nestedSource(
+                                nestedFile != null, false)
+                            if (source ==
+                                OivInstall.NestedSource.MISSING &&
+                                target != null &&
+                                !target.needsModsCopy
+                            ) {
+                                nestedFile =
+                                    oivExtractNestedFromOriginal(
+                                        target, chain, probeDir)
+                                if (nestedFile != null) {
+                                    nestedCopyFromOriginal
+                                        .add(missKey)
+                                }
                             }
                             if (nestedFile == null) {
                                 nestedMissing.add(missKey)
@@ -20069,12 +20143,43 @@ Catatan:
                     } catch (_: Throwable) { }
                     probeDir.deleteRecursively()
                 }
+                // v1.0.70: target yang arsip/arsip bersarangnya
+                // tidak ada di port ini dilewati dengan laporan,
+                // target lain tetap dipasang. Blokir hanya bila
+                // tidak ada satu pun yang bisa dipasang.
+                val missingArchs = plan.runnable
+                    .filter { it.loosePath == null }
+                    .map { it.archivePath }.distinct()
+                    .filter { it !in targets }.toSet()
+                val adjustedPlan = plan.copy(actions =
+                    plan.actions.map { a ->
+                        val nestedKey = a.archivePath.lowercase() +
+                            "|" + a.nestedChain.joinToString("|") {
+                                it.lowercase() }
+                        when {
+                            a.skipReason != null -> a
+                            a.loosePath == null &&
+                                a.archivePath in missingArchs ->
+                                a.copy(skipReason =
+                                    "arsip tujuan tidak ditemukan " +
+                                    "di port ini, target ini dilewati")
+                            a.nestedChain.isNotEmpty() &&
+                                nestedKey in nestedMissing ->
+                                a.copy(skipReason =
+                                    "arsip bersarang tidak ditemukan " +
+                                    "di salinan mods maupun file " +
+                                    "asli game, target ini dilewati")
+                            else -> a
+                        }
+                    })
                 runOnUiThread {
-                    oivPlan = plan
+                    oivPlan = adjustedPlan
                     oivUri = uri
                     oivTargets = targets
                     oivPayloadX64 = payloadX64
                     oivNestedMissing = nestedMissing
+                    oivNestedCopyFromOriginal =
+                        nestedCopyFromOriginal
                     oivPlanExisting = existing
                     renderOivPlan(existing)
                 }
@@ -20155,6 +20260,7 @@ Catatan:
             val exists = existsKey in existing
             val nestedMissing = action in nestedMissingActions
             val label = when {
+                action.skipReason != null && action.skipReason.contains("tidak ditemukan") -> "Dilewati, target tidak ada"
                 action.skipReason != null -> "Dilewati demi keamanan"
                 action.kind == OivInstall.Kind.DELETE -> "Hapus"
                 exists -> "Ganti"
@@ -20178,8 +20284,8 @@ Catatan:
                     (if (mapNote != null) " ($mapNote)" else "") +
                     (if (nestedMissing)
                         " (arsip bersarang tidak ditemukan " +
-                        "di salinan mods; tidak dipasang ke " +
-                        "tingkat lain)"
+                        "di salinan mods maupun file asli; " +
+                        "tidak dipasang ke tingkat lain)"
                      else "")
             } else if (target != null) {
                 "ke ${target.displayPath}" +
@@ -20300,12 +20406,33 @@ Catatan:
         }
         oivContent.addView(oivText(modsNote, 13f, muted = true)
             .apply { setPadding(0, dp(8), 0, 0) })
+        val nestedCopyNames = plan.runnable.filter { a ->
+            a.nestedChain.isNotEmpty() &&
+            (a.archivePath.lowercase() + "|" +
+                a.nestedChain.joinToString("|") {
+                    it.lowercase() }) in
+                oivNestedCopyFromOriginal
+        }.map { it.nestedPath ?: "" }.distinct()
+        if (nestedCopyNames.isNotEmpty()) {
+            oivContent.addView(oivText(
+                "Arsip bersarang disalin dulu dari file asli " +
+                "ke salinan mods: " +
+                nestedCopyNames.joinToString(", ") +
+                ". Salinan mods belum berisi arsip itu, jadi " +
+                "aplikasi menyalinnya dari file asli game " +
+                "(folder perantara dibuat) sebelum memasang " +
+                "file mod ke dalamnya. File asli tidak diubah.",
+                13f
+            ).apply { setPadding(0, dp(8), 0, 0) })
+        }
         if (nestedMissingNames.isNotEmpty()) {
             oivContent.addView(oivText(
                 "Arsip bersarang tidak ditemukan di salinan " +
-                "mods: " + nestedMissingNames.joinToString(", ") +
-                ". File tidak dipasang ke tingkat lain. " +
-                "Periksa folder game yang dipilih.",
+                "mods maupun file asli game: " +
+                nestedMissingNames.joinToString(", ") +
+                ". Target ini dilewati dan tidak dipasang ke " +
+                "tingkat lain; target lain yang ada tetap " +
+                "dipasang.",
                 13f
             ).apply { setPadding(0, dp(8), 0, 0) })
         }
@@ -20317,15 +20444,14 @@ Catatan:
                     OivInstall.mapArchivePath(arch) +
                         if (note != null) " ($note)" else ""
                 } +
-                ". Periksa folder game yang dipilih. " +
-                "Mod tidak dipasang ke tempat lain.",
+                ". Target ini dilewati; target lain yang ada " +
+                "tetap dipasang.",
                 13f
             ).apply { setPadding(0, dp(8), 0, 0) })
         }
         oivAddButton(oivContent, "Pasang Sekarang") {
-            if (missing.isNotEmpty() ||
-                nestedMissingNames.isNotEmpty()) {
-                toast("Arsip tujuan tidak ditemukan di folder game.")
+            if (plan.runnable.isEmpty()) {
+                toast("Semua arsip tujuan tidak ditemukan di folder game.")
             } else if (!oivAutoBackup()) {
                 darkAlertBuilder()
                     .setTitle("Tanpa backup otomatis")
@@ -20721,7 +20847,10 @@ Catatan:
         stageDir: File,
         payloadFor: (OivInstall.Action) -> Pair<File, String?>,
         onAction: (OivInstall.Action, String?) -> Unit
-    ): Pair<String, File> {
+    ): Triple<String, File, Boolean> {
+        // Triple ketiga: true = entri bersarang belum ada di
+        // salinan mods, hasil salin dari asli ditambahkan
+        // (folder perantara dibuat writer), bukan replace.
         fun rebuildFile(
             file: File,
             replacements: Map<String, File>,
@@ -20831,30 +20960,100 @@ Catatan:
             return rebuildFile(
                 file, replacements, additions, deletions, renames)
         }
-        fun process(file: File, depth: Int): File {
+        fun extractEntryFile(
+            file: File, nestedPath: String, tag: String
+        ): File? {
+            val parsed = try {
+                ParcelFileDescriptor.open(
+                    file, ParcelFileDescriptor.MODE_READ_ONLY
+                ).use { pfd ->
+                    Rpf7Archive.parse(pfd, file.length())
+                }
+            } catch (_: Throwable) { null } ?: return null
+            val entry = oivFindNestedEntry(parsed, nestedPath)
+                ?: return null
+            val out = File(stageDir,
+                "nested_${tag}_${System.nanoTime()}.rpf")
+            return try {
+                out.outputStream().buffered(1024 * 1024)
+                    .use { dst ->
+                        ParcelFileDescriptor.open(
+                            file,
+                            ParcelFileDescriptor.MODE_READ_ONLY
+                        ).use { pfd ->
+                            Rpf7Archive.extractEntry(
+                                pfd, entry, dst)
+                        }
+                    }
+                if (out.length() > 0) out else null
+            } catch (_: Throwable) { null }
+        }
+        fun process(
+            file: File, depth: Int, originalFile: File?
+        ): File {
             if (depth == chain.lastIndex) return applyActions(file)
             val parsed = ParcelFileDescriptor.open(
                 file, ParcelFileDescriptor.MODE_READ_ONLY
             ).use { pfd -> Rpf7Archive.parse(pfd, file.length()) }
             val entry = oivFindNestedEntry(parsed, chain[depth + 1])
-                ?: throw IllegalStateException(
+            if (entry == null) {
+                // v1.0.69: tingkat ini belum ada di salinan
+                // mods; salin dari arsip asli yang sejajar,
+                // pasang ke dalamnya, lalu tambahkan sebagai
+                // entri baru (folder perantara dibuat).
+                val originalInner = originalFile?.let {
+                    extractEntryFile(it, chain[depth + 1], "orig")
+                } ?: throw IllegalStateException(
                     "Arsip bersarang tidak ditemukan di salinan " +
-                    "mods: " + chain[depth + 1] +
+                    "mods maupun file asli game: " +
+                    chain[depth + 1] +
                     ". File tidak dipasang ke tingkat lain.")
-            val inner = File(stageDir,
-                "nested_in_${depth}_${System.nanoTime()}.rpf")
-            inner.outputStream().buffered(1024 * 1024).use { out ->
-                ParcelFileDescriptor.open(
-                    file, ParcelFileDescriptor.MODE_READ_ONLY
-                ).use { pfd ->
-                    Rpf7Archive.extractEntry(pfd, entry, out)
-                }
+                val rebuiltInner = process(
+                    originalInner, depth + 1, originalInner)
+                return rebuildFile(
+                    file, linkedMapOf(),
+                    linkedMapOf(chain[depth + 1] to rebuiltInner),
+                    linkedSetOf())
             }
-            val rebuiltInner = process(inner, depth + 1)
+            val inner = extractEntryFile(
+                file, chain[depth + 1], "in_${depth}")
+                ?: throw IllegalStateException(
+                    "Arsip bersarang tidak dapat dibaca: " +
+                    chain[depth + 1])
+            val originalInner = originalFile?.let {
+                extractEntryFile(it, chain[depth + 1], "orig")
+            }
+            val rebuiltInner = process(inner, depth + 1, originalInner)
             return rebuildFile(
                 file,
                 linkedMapOf(entry.displayPath to rebuiltInner),
                 linkedMapOf(), linkedSetOf())
+        }
+        fun extractOriginalOuter(): File? {
+            val uri = target.originalUri ?: return null
+            if (uri == target.uri) return null
+            val parsed = try {
+                contentResolver.openFileDescriptor(uri, "r")
+                    ?.use { pfd ->
+                        Rpf7Archive.parse(
+                            pfd, target.originalSize)
+                    }
+            } catch (_: Throwable) { null } ?: return null
+            val entry = oivFindNestedEntry(parsed, chain[0])
+                ?: return null
+            val out = File(stageDir,
+                "nested_orig_outer_${System.nanoTime()}.rpf")
+            return try {
+                out.outputStream().buffered(1024 * 1024)
+                    .use { dst ->
+                        contentResolver.openFileDescriptor(
+                            uri, "r")?.use { pfd ->
+                            Rpf7Archive.extractEntry(
+                                pfd, entry, dst)
+                        } ?: return null
+                    }
+                if (out.length() > 0) out else null
+            } catch (_: Throwable) { null }
         }
         val outerParsed = contentResolver
             .openFileDescriptor(target.uri, "r")?.use { pfd ->
@@ -20863,10 +21062,20 @@ Catatan:
                 "Arsip tujuan tidak dapat dibuka: " +
                 target.displayPath)
         val outerEntry = oivFindNestedEntry(outerParsed, chain[0])
-            ?: throw IllegalStateException(
-                "Arsip bersarang tidak ditemukan di salinan " +
-                "mods: " + chain[0] +
-                ". File tidak dipasang ke tingkat lain.")
+        if (outerEntry == null) {
+            // v1.0.69 CloudsV: salinan mods/update/update.rpf
+            // kecil belum berisi v_clouds.rpf; salin arsip
+            // bersarang itu dari update.rpf asli, pasang file
+            // ke dalamnya, tambahkan ke salinan mods.
+            val originalOuter = extractOriginalOuter()
+                ?: throw IllegalStateException(
+                    "Arsip bersarang tidak ditemukan di salinan " +
+                    "mods maupun file asli game: " + chain[0] +
+                    ". File tidak dipasang ke tingkat lain.")
+            return Triple(
+                chain[0],
+                process(originalOuter, 0, originalOuter), true)
+        }
         val extracted = File(stageDir,
             "nested_outer_${System.nanoTime()}.rpf")
         extracted.outputStream().buffered(1024 * 1024).use { out ->
@@ -20880,7 +21089,9 @@ Catatan:
         require(extracted.length() > 0) {
             "Arsip bersarang kosong di salinan mods: " + chain[0]
         }
-        return outerEntry.displayPath to process(extracted, 0)
+        return Triple(
+            outerEntry.displayPath,
+            process(extracted, 0, extractOriginalOuter()), false)
     }
 
     private fun startOivInstall() {
@@ -21414,7 +21625,8 @@ Catatan:
                         .filter { it.nestedChain.isNotEmpty() }
                         .groupBy { it.nestedChain }
                     for ((chain, groupActions) in nestedGroups) {
-                        val (entryPath, rebuiltNested) =
+                        val (entryPath, rebuiltNested,
+                            nestedIsAddition) =
                             oivApplyNestedChain(
                                 target, chain, groupActions,
                                 stageDir, { payloadFor(it) }
@@ -21442,7 +21654,17 @@ Catatan:
                                 }
                                 setStep(step, "Selesai"); step++
                             }
-                        replacements[entryPath] = rebuiltNested
+                        if (nestedIsAddition) {
+                            additions[entryPath] = rebuiltNested
+                            installedLines.add(
+                                "Arsip bersarang disalin dulu " +
+                                "dari file asli ke salinan " +
+                                "mods: $entryPath\n" +
+                                target.displayPath)
+                        } else {
+                            replacements[entryPath] =
+                                rebuiltNested
+                        }
                     }
                     for (action in directActions) {
                         setStep(step, "Berjalan")
@@ -22722,7 +22944,8 @@ Catatan:
                             setStep(step, "Selesai"); step++
                         }
                         if (synthetic.isNotEmpty()) {
-                            val (entryPath, rebuiltNested) =
+                            val (entryPath, rebuiltNested,
+                                nestedIsAddition) =
                                 oivApplyNestedChain(
                                     modsTarget, chain, synthetic,
                                     stageDir,
@@ -22736,8 +22959,13 @@ Catatan:
                                             null
                                     }
                                 ) { _, _ -> }
-                            replacements[entryPath] =
-                                rebuiltNested
+                            if (nestedIsAddition) {
+                                additions[entryPath] =
+                                    rebuiltNested
+                            } else {
+                                replacements[entryPath] =
+                                    rebuiltNested
+                            }
                         }
                     }
                     for (a in archActions.filter {
