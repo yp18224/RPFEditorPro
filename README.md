@@ -6,8 +6,8 @@ RPF Editor Pro - aplikasi Android untuk membuka dan mengedit file RPF GTA V lang
 
 Format RPF yang didukung: RPF7 Legacy NONE/OPEN.
 
-**Unduh APK v1.0.48:**
-https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.48/RPFEditorPro-v1.0.48.apk
+**Unduh APK v1.0.62:**
+https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.62/RPFEditorPro-v1.0.62.apk
 
 ▶️ **YouTube: [RPF Editor Pro](https://www.youtube.com/@RPFEditorPro)**
 
@@ -16,7 +16,7 @@ https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.48/RPFEditorPro-v
 
 ## Fitur
 
-- **Baru di v1.0.48:** pemeriksa update sekarang membaca versi aplikasi yang terpasang langsung, jadi tidak lagi terbaca v1.0.44 dan popup versi baru tidak muncul berulang.
+- **Baru di v1.0.62:** menu Pasang Mod .oiv aman ke folder mods (file asli tidak diubah), Rencana Pasang dan Install Selesai, folder x64 otomatis jadi android, dlclist.xml otomatis, backup otomatis ON/OFF + Menu Backup, tombol Panduan, Riwayat File Terakhir menu sendiri, Hapus riwayat install .oiv.
 - **Baru di v1.0.47:** Editor 3D membuka file .ydr lengkap dengan tekstur tertanam dan .ytd pasangannya, Edit bebas tekstur .ydr, Konversi DLC dan Buat Ped mendukung prop .ydr, Filter format di daftar file, ketuk file untuk preview 3D/tekstur, Info file, tanda DIGANTI, dan tombol Semua RPF.
 - **Baru di v1.0.36:** batas impor folder 10000 file dan keterangan versi baru dengan tombol update
 - **Baru di v1.0.30:** `dlclist.xml` dan file XML biasa lain yang masih membawa tanda enkripsi lama dikenali dari isinya dan langsung dibuka sebagai teks biasa, tidak lagi salah dibaca terenkripsi; XML yang memang terenkripsi tetap didekripsi
@@ -218,7 +218,7 @@ https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.48/RPFEditorPro-v
 
 Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android. Fitur penyempurnaan konversi untuk beberapa mod masih terus berjalan perbaikannya. Mohon dukungan kopi penyemangat link Saweria di atas terimakasih🫡
 
-v1.0.48 — perbaikan pemeriksa update: versi aplikasi yang terpasang dibaca langsung, tidak lagi terbaca v1.0.44. Sebelumnya v1.0.47 — Editor 3D membuka .ydr, Edit bebas tekstur .ydr, Konversi DLC dan Buat Ped prop .ydr, Filter format, preview langsung, Info file, tanda DIGANTI, dan tombol Semua RPF. Sebelumnya, v1.0.30 — yang baru sejak v0.9.9: layar awal menu besar
+v1.0.62 — menu Pasang Mod .oiv aman ke folder mods, dlclist otomatis, backup otomatis, tombol Panduan, Riwayat menu sendiri. Sebelumnya v1.0.48 — perbaikan pemeriksa update: versi aplikasi yang terpasang dibaca langsung, tidak lagi terbaca v1.0.44. Sebelumnya v1.0.47 — Editor 3D membuka .ydr, Edit bebas tekstur .ydr, Konversi DLC dan Buat Ped prop .ydr, Filter format, preview langsung, Info file, tanda DIGANTI, dan tombol Semua RPF. Sebelumnya, v1.0.30 — yang baru sejak v0.9.9: layar awal menu besar
 RPF Editor, Konversi DLC, Radio Konverter, dan Editor 3D
 ditambah kartu lebar Konversi FiveM dan Riwayat file
 terakhir; tema Carbon Emas dan Terang Krem dengan ikon
@@ -259,7 +259,7 @@ pengembangan.
 ➡️ Import file mod tanpa aktifkan konversi.
 ➡️ Jika mod gagal memuat/crash/terpotong gunakan file backup rpf yang belum di mod kemudian import mod dan aktifkan konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.48/RPFEditorPro-v1.0.48.apk
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.62/RPFEditorPro-v1.0.62.apk
 
 
 
@@ -267,6 +267,7 @@ Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.48/RPF
 
 ## Riwayat versi
 
+- **v1.0.62** — Pasang Mod .oiv aman ke folder mods, dlclist otomatis, backup otomatis + Menu Backup, tombol Panduan, Riwayat menu sendiri.
 - **v1.0.48** — pemeriksa update membaca versi terpasang langsung.
 - **v1.0.47** — Editor 3D .ydr, Edit bebas tekstur .ydr, Konversi DLC dan Buat Ped prop .ydr, Filter format, preview langsung, Info file, tanda DIGANTI, tombol Semua RPF.
 - **v1.0.36** — pencarian semua file RPF, foto galeri, Buat Ped dlc.rpf, favorit, riwayat yang lebih jelas, dan pembacaan arsip RPF bersarang.
