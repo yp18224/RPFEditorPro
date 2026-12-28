@@ -710,6 +710,9 @@ internal object Lang {
         "✨ Apa yang baru di v1.0.60" to "✨ What's new in v1.0.60",
         "✨ Apa yang baru di v1.0.61" to "✨ What's new in v1.0.61",
         "✨ Apa yang baru di v1.0.62" to "✨ What's new in v1.0.62",
+        "✨ Apa yang baru di v1.0.65" to "✨ What's new in v1.0.65",
+        "• Layar proses Pasang Mod .oiv kini beranimasi: langkah selesai bertanda centang hijau, langkah berjalan berputar, langkah menunggu berdenyut pelan, teks Selesai/Berjalan/Menunggu tetap tampil. Label kode bahasa di tombol Bahasa kini tampil utuh tidak terpotong." to
+            "• The Install .oiv Mod progress screen is now animated: finished steps show a green check, the running step spins, waiting steps pulse gently, and the Done/Running/Waiting text stays visible. The language code label on the Language button now shows in full, not clipped.",
         "• Menu baru Pasang Mod .oiv: pasang paket .oiv PC dengan aman, pilih folder game sekali saja." to
             "• New Install .oiv Mod menu: install PC .oiv packages safely, pick your game folder once.",
         "• Mod selalu dipasang ke folder mods, file asli tidak diubah. Rencana Pasang ditampilkan dulu, keterangan Install Selesai sesudahnya." to
@@ -5110,6 +5113,9 @@ class MainActivity : ComponentActivity() {
         languageCodeText = TextView(this).apply {
             text = Lang.code
             textSize = 15f
+            maxLines = 1
+            ellipsize = null
+            includeFontPadding = false
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Theme.text())
@@ -5123,14 +5129,14 @@ class MainActivity : ComponentActivity() {
             contentDescription = "Bahasa aplikasi"
             setPadding(dp(6), dp(4), dp(6), dp(4))
             setOnClickListener { showLanguageDialog() }
-            addView(languageGlobe, LinearLayout.LayoutParams(dp(30), dp(30)))
+            addView(languageGlobe, LinearLayout.LayoutParams(dp(28), dp(28)))
             addView(languageCodeText, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { marginStart = dp(2) })
         }
         controlsRow.addView(languagePill,
-            LinearLayout.LayoutParams(dp(66), dp(42)))
+            LinearLayout.LayoutParams(dp(78), dp(42)))
         themeToggleButton = makeButton(
             if (Theme.light) "☀" else "☾",
             accent = false
@@ -5162,7 +5168,7 @@ class MainActivity : ComponentActivity() {
             maxLines = 1
             ellipsize = null
             setTextColor(Theme.c(154, 163, 178))
-        }, LinearLayout.LayoutParams(dp(66), ViewGroup.LayoutParams.WRAP_CONTENT))
+        }, LinearLayout.LayoutParams(dp(78), ViewGroup.LayoutParams.WRAP_CONTENT))
         controlLabels.addView(TrTextView(this).apply {
             text = "Tema"
             textSize = 10f
@@ -7511,8 +7517,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun installedVersionName(): String = try {
         packageManager.getPackageInfo(packageName, 0).versionName
-            ?.trim()?.removePrefix("v")?.ifBlank { null } ?: "1.0.62"
-    } catch (_: Throwable) { "1.0.62" }
+            ?.trim()?.removePrefix("v")?.ifBlank { null } ?: "1.0.65"
+    } catch (_: Throwable) { "1.0.65" }
 
     private fun maybeShowWhatsNew(): Boolean {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
@@ -7541,25 +7547,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(bodyText(
-                "• Menu baru Pasang Mod .oiv: pasang paket .oiv PC dengan aman, pilih folder game sekali saja."
-            ))
-            addView(bodyText(
-                "• Mod selalu dipasang ke folder mods, file asli tidak diubah. Rencana Pasang ditampilkan dulu, keterangan Install Selesai sesudahnya."
-            ))
-            addView(bodyText(
-                "• Folder x64 otomatis jadi android, termasuk di dalam dlc.rpf; arsip bersarang dipasang ke tempat yang benar."
-            ))
-            addView(bodyText(
-                "• DLC kendaraan/ped file lepas di mods + baris dlclist.xml otomatis."
-            ))
-            addView(bodyText(
-                "• Backup otomatis ON/OFF + Menu Backup. Tombol Panduan di layar Pasang Mod .oiv."
-            ))
-            addView(bodyText(
-                "• Riwayat File Terakhir menu sendiri, home bisa digulir penuh."
-            ))
-            addView(bodyText(
-                "• Riwayat install .oiv kini bisa dihapus lewat tombol Hapus riwayat di samping judulnya."
+                "• Layar proses Pasang Mod .oiv kini beranimasi: langkah selesai bertanda centang hijau, langkah berjalan berputar, langkah menunggu berdenyut pelan, teks Selesai/Berjalan/Menunggu tetap tampil. Label kode bahasa di tombol Bahasa kini tampil utuh tidak terpotong."
             ))
             addView(bodyText("⚠️ Selalu backup file RPF", bold = true))
             addView(bodyText(
@@ -19549,30 +19537,61 @@ Catatan:
         val stepsCard = oivCard()
         val stepLabels = mutableListOf<String>()
         stepLabels.add("Membaca file .oiv")
-        oivTargets.values.filter { it.needsModsCopy }.forEach {
-            stepLabels.add("Menyalin ke folder mods " +
-                it.displayPath.substringAfterLast('/'))
+        // v1.0.64: urutan langkah mengikuti pengerjaan per
+        // arsip satu per satu (salin/backup/aksi/simpan
+        // arsip itu selesai dulu, baru arsip berikutnya).
+        val looseForSteps = plan.runnable
+            .filter { it.loosePath != null }
+        if (oivAutoBackup() && looseForSteps.isNotEmpty()) {
+            stepLabels.add("Membuat backup file lepas lama")
         }
-        if (oivAutoBackup()) {
-            oivTargets.values.forEach {
-                stepLabels.add("Membuat backup " +
-                    it.displayPath.substringAfterLast('/'))
-            }
-            if (plan.runnable.any { it.loosePath != null }) {
-                stepLabels.add("Membuat backup file lepas lama")
-            }
-        }
-        plan.runnable.forEach {
+        looseForSteps.forEach {
             stepLabels.add(
                 (if (it.kind == OivInstall.Kind.DELETE)
                     "Menghapus " else "Memasang ") + it.fileName
             )
         }
-        stepLabels.add("Mengganti folder x64 jadi android")
+        val archivesForSteps = plan.runnable
+            .filter { it.loosePath == null }
+            .groupBy { it.archivePath }
+        for ((arch, acts) in archivesForSteps) {
+            val t = oivTargets[arch]
+            if (t != null && t.needsModsCopy) {
+                stepLabels.add("Menyalin ke folder mods " +
+                    t.displayPath.substringAfterLast('/'))
+            } else if (t != null && oivAutoBackup()) {
+                stepLabels.add("Membuat backup " +
+                    t.displayPath.substringAfterLast('/'))
+            }
+            acts.forEach {
+                stepLabels.add(
+                    (if (it.kind == OivInstall.Kind.DELETE)
+                        "Menghapus " else "Memasang ") +
+                    it.fileName
+                )
+            }
+            stepLabels.add("Menyimpan " +
+                (t?.displayPath?.substringAfterLast('/')
+                    ?: OivInstall.mapArchivePath(arch)
+                        .substringAfterLast('/')))
+        }
         if (plan.dlcNames.isNotEmpty()) {
             stepLabels.add("Menulis dlclist.xml otomatis")
         }
         stepLabels.add("Menyimpan dan memeriksa hasil")
+        // v1.0.65 permintaan Yudha: tanda visual beranimasi
+        // tiap langkah proses .oiv. Selesai = centang hijau,
+        // Berjalan = lingkaran berputar (ProgressBar
+        // indeterminate, animasi bawaan Android yang ringan),
+        // Menunggu = titik redup berdenyut pelan (alpha).
+        // Teks status tetap tampil di samping ikon.
+        data class OivStepUi(
+            val state: TextView,
+            val check: TextView,
+            val spinner: ProgressBar,
+            val dot: TextView,
+            var pulse: android.animation.ObjectAnimator? = null
+        )
         val stepViews = stepLabels.mapIndexed { i, label ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -19582,10 +19601,57 @@ Catatan:
             row.addView(oivText("${i + 1}. $label", 13f),
                 LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val iconBox = android.widget.FrameLayout(this)
+            val check = TextView(this).apply {
+                text = "✓"
+                textSize = 16f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(Theme.c(74, 222, 128))
+                visibility = View.GONE
+            }
+            val spinner = ProgressBar(this).apply {
+                isIndeterminate = true
+                indeterminateTintList =
+                    android.content.res.ColorStateList.valueOf(
+                        Theme.accentVariant(1))
+                visibility = View.GONE
+            }
+            val dot = TextView(this).apply {
+                text = "●"
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(Theme.c(154, 163, 178))
+            }
+            iconBox.addView(check, android.widget.FrameLayout
+                .LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            iconBox.addView(spinner, android.widget.FrameLayout
+                .LayoutParams(dp(20), dp(20), Gravity.CENTER))
+            iconBox.addView(dot, android.widget.FrameLayout
+                .LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            row.addView(iconBox, LinearLayout.LayoutParams(
+                dp(28), dp(28)).apply { marginEnd = dp(4) })
             val state = oivText("Menunggu", 13f, muted = true)
             row.addView(state)
             stepsCard.addView(row)
-            state
+            val ui = OivStepUi(state, check, spinner, dot)
+            ui.pulse = android.animation.ObjectAnimator
+                .ofFloat(dot, "alpha", 0.25f, 0.9f).apply {
+                    duration = 900
+                    repeatMode =
+                        android.animation.ValueAnimator.REVERSE
+                    repeatCount =
+                        android.animation.ValueAnimator.INFINITE
+                    start()
+                }
+            ui
+        }
+        fun stopOivStepAnimations() {
+            stepViews.forEach { ui ->
+                ui.pulse?.cancel()
+                ui.dot.alpha = 1f
+                ui.spinner.visibility = View.GONE
+            }
         }
         oivContent.addView(stepsCard, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -19600,7 +19666,35 @@ Catatan:
         }
         fun setStep(index: Int, state: String) {
             runOnUiThread {
-                stepViews.getOrNull(index)?.text = state
+                val ui = stepViews.getOrNull(index)
+                    ?: return@runOnUiThread
+                ui.state.text = state
+                when (state) {
+                    "Selesai" -> {
+                        ui.pulse?.cancel()
+                        ui.dot.visibility = View.GONE
+                        ui.spinner.visibility = View.GONE
+                        ui.check.visibility = View.VISIBLE
+                        ui.check.scaleX = 0.4f
+                        ui.check.scaleY = 0.4f
+                        ui.check.animate().scaleX(1f).scaleY(1f)
+                            .setDuration(220).start()
+                    }
+                    "Berjalan" -> {
+                        ui.pulse?.cancel()
+                        ui.dot.visibility = View.GONE
+                        ui.check.visibility = View.GONE
+                        ui.spinner.visibility = View.VISIBLE
+                    }
+                    else -> {
+                        ui.check.visibility = View.GONE
+                        ui.spinner.visibility = View.GONE
+                        ui.dot.visibility = View.VISIBLE
+                        if (ui.pulse?.isRunning != true) {
+                            ui.pulse?.start()
+                        }
+                    }
+                }
             }
         }
         fun setStage(title: String, done: Long, total: Long) {
@@ -19697,58 +19791,43 @@ Catatan:
                     payloadCache[action.source] = result
                     return result
                 }
-                // Periksa ruang: backup + temp rebuild.
-                val targetBytes = oivTargets.values.sumOf { it.size }
-                val copyBytes = oivTargets.values
-                    .filter { it.needsModsCopy }.sumOf { it.size }
-                val need = targetBytes + copyBytes +
-                    if (oivAutoBackup()) targetBytes else 0L
-                require(oivFreeBytes() > need) {
-                    "Penyimpanan tidak cukup. Butuh sekitar " +
-                    formatSize(need) + " bebas untuk backup " +
-                    "dan proses pasang, sisa sekarang " +
+                // v1.0.64: periksa ruang per arsip satu per
+                // satu, bukan jumlah semua arsip. Backup
+                // hanya dihitung bila ON, dan salinan mods
+                // yang baru dibuat tidak dibackup.
+                val archivesInOrder = plan.runnable
+                    .filter { it.loosePath == null }
+                    .map { it.archivePath }.distinct()
+                val updForDlclist = if (plan.dlcNames.isEmpty())
+                    null else oivTargets.entries.firstOrNull {
+                        it.key.equals("update/update.rpf", true)
+                    }?.value
+                val space = OivInstall.spaceNeed(
+                    archivesInOrder.mapNotNull { arch ->
+                        oivTargets[arch]?.let { t ->
+                            OivInstall.SpaceTarget(
+                                t.displayPath
+                                    .substringAfterLast('/'),
+                                t.size, t.needsModsCopy)
+                        }
+                    },
+                    backupOn = oivAutoBackup(),
+                    extraTemp = updForDlclist?.size ?: 0L,
+                    extraTempName = "update.rpf (dlclist.xml)"
+                )
+                require(oivFreeBytes() > space.bytes) {
+                    "Penyimpanan tidak cukup untuk arsip " +
+                    (space.archive ?: "-") +
+                    ". Butuh sekitar " +
+                    formatSize(space.bytes) +
+                    " bebas untuk proses pasang" +
+                    (if (oivAutoBackup())
+                        " termasuk backup" else
+                        " (backup otomatis OFF)") +
+                    ", sisa sekarang " +
                     formatSize(oivFreeBytes()) + "."
                 }
-                // Salin dulu ke folder mods bila belum ada;
-                // sesudah ini target selalu salinan mods.
-                if (oivTargets.values.any { it.needsModsCopy }) {
-                    val updated = oivTargets.toMutableMap()
-                    for ((arch, target) in oivTargets) {
-                        if (!target.needsModsCopy) continue
-                        setStep(step, "Berjalan")
-                        val modsUri = oivCopyToMods(target) {
-                            done, total ->
-                            setStage(
-                                "Menyalin ke folder mods " +
-                                target.displayPath
-                                    .substringAfterLast('/'),
-                                done, total)
-                        }
-                        updated[arch] = target.copy(
-                            uri = modsUri, needsModsCopy = false)
-                        setStep(step, "Selesai"); step++
-                    }
-                    oivTargets = updated
-                }
                 val backups = mutableListOf<OivBackup>()
-                if (oivAutoBackup()) {
-                    for (target in oivTargets.values) {
-                        setStep(step, "Berjalan")
-                        val backup = oivMakeBackup(
-                            target, plan.modName
-                        ) { done, total ->
-                            setStage(
-                                "Menyalin backup " +
-                                target.displayPath
-                                    .substringAfterLast('/'),
-                                done, total
-                            )
-                        }
-                        backups.add(backup)
-                        setStep(step, "Selesai"); step++
-                    }
-                    oivSaveBackups(backups + oivLoadBackups())
-                }
                 // File lepas dlcpacks: backup lama bila ada,
                 // lalu salin payload ke mods/<loosePath>.
                 val installedLines = mutableListOf<String>()
@@ -19855,10 +19934,48 @@ Catatan:
                     .filter { it.loosePath == null }
                     .groupBy { it.archivePath }
                 for ((arch, actions) in byArchive) {
-                    val target = oivTargets[arch]
+                    var target = oivTargets[arch]
                         ?: throw IllegalStateException(
                             "Arsip tujuan tidak ditemukan: " +
                             OivInstall.mapArchivePath(arch))
+                    // v1.0.64: arsip ini diselesaikan dulu
+                    // (salin ke mods / backup / pasang /
+                    // simpan, temp dihapus) sebelum arsip
+                    // berikutnya disentuh.
+                    if (target.needsModsCopy) {
+                        setStep(step, "Berjalan")
+                        val modsUri = oivCopyToMods(target) {
+                            done, total ->
+                            setStage(
+                                "Menyalin ke folder mods " +
+                                target.displayPath
+                                    .substringAfterLast('/'),
+                                done, total)
+                        }
+                        target = target.copy(
+                            uri = modsUri, needsModsCopy = false)
+                        oivTargets = oivTargets + (arch to target)
+                        setStep(step, "Selesai"); step++
+                    } else if (oivAutoBackup()) {
+                        setStep(step, "Berjalan")
+                        val backup = oivMakeBackup(
+                            target, plan.modName
+                        ) { done, total ->
+                            setStage(
+                                "Menyalin backup " +
+                                target.displayPath
+                                    .substringAfterLast('/'),
+                                done, total
+                            )
+                        }
+                        backups.add(backup)
+                        oivSaveBackups(backups + oivLoadBackups()
+                            .filter { old ->
+                                backups.none {
+                                    it.backupUri == old.backupUri }
+                            })
+                        setStep(step, "Selesai"); step++
+                    }
                     // v1.0.57: keterangan pemetaan nama arsip
                     // ikut Install Selesai dan riwayat.
                     OivInstall.archiveMapNote(arch)?.let { note ->
@@ -20073,8 +20190,8 @@ Catatan:
                         "Menyimpan ${target.displayPath}",
                         result.outputBytes, result.outputBytes)
                     temp.delete()
+                    setStep(step, "Selesai"); step++
                 }
-                setStep(step, "Selesai"); step++
                 // v1.0.53: tulis baris dlclist.xml ke salinan
                 // mods update.rpf. Kegagalan di sini tidak
                 // menggagalkan install: baris manual ditampilkan.
@@ -20246,10 +20363,17 @@ Catatan:
                         "file asli di folder game tidak diubah.\n")
                     append("\nBackup:\n")
                     append(backupLines.joinToString("\n")
-                        .ifEmpty { "Tanpa backup otomatis (OFF)" })
+                        .ifEmpty {
+                            if (oivAutoBackup())
+                                "Tidak perlu backup: salinan " +
+                                "mods baru dibuat, file asli " +
+                                "tidak diubah"
+                            else "Tanpa backup otomatis (OFF)"
+                        })
                 }
                 oivSaveHistory(summary)
                 runOnUiThread {
+                    stopOivStepAnimations()
                     oivInstalling = false
                     oivPlan = null
                     oivUri = null
@@ -20259,7 +20383,18 @@ Catatan:
                         dlclistLines, dlclistManual)
                 }
             } catch (e: Throwable) {
+                // v1.0.64: install gagal ikut tercatat di
+                // riwayat beserta alasannya.
+                try {
+                    oivSaveHistory(
+                        "Install Gagal — ${plan.modName}\n" +
+                        "\nAlasan:\n" +
+                        (e.message ?: e.javaClass.simpleName) +
+                        "\n\nPeriksa backup di Menu Backup " +
+                        "bila game bermasalah.")
+                } catch (_: Throwable) { }
                 runOnUiThread {
+                    stopOivStepAnimations()
                     oivInstalling = false
                     renderOivHome(describeError(
                         "Pasang mod .oiv gagal. Periksa backup " +

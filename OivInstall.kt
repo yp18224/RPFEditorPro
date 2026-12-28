@@ -11,6 +11,44 @@ object OivInstall {
 
     enum class Kind { ADD, DELETE }
 
+    /**
+     * v1.0.64: kebutuhan ruang bebas yang realistis.
+     * Arsip dikerjakan satu per satu dan temp rebuild-nya
+     * dihapus sebelum arsip berikutnya, jadi kebutuhan
+     * bukan jumlah semua arsip. Yang menetap hanya salinan
+     * mods baru dan backup (bila ON; salinan mods yang baru
+     * dibuat tidak perlu dibackup karena file asli utuh).
+     * Puncak = menetap kumulatif + temp arsip terbesar
+     * yang sedang dikerjakan pada tahap itu.
+     */
+    data class SpaceTarget(
+        val name: String, val size: Long,
+        val needsModsCopy: Boolean
+    )
+    data class SpaceNeed(val bytes: Long, val archive: String?)
+
+    fun spaceNeed(
+        targets: List<SpaceTarget>, backupOn: Boolean,
+        loosePermanent: Long = 0L, extraTemp: Long = 0L,
+        extraTempName: String? = null
+    ): SpaceNeed {
+        var permanent = loosePermanent
+        var peak = permanent
+        var peakName: String? = null
+        for (t in targets) {
+            if (t.needsModsCopy) permanent += t.size
+            else if (backupOn) permanent += t.size
+            val need = permanent + t.size
+            if (need > peak) { peak = need; peakName = t.name }
+        }
+        if (extraTemp > 0 && permanent + extraTemp > peak) {
+            peak = permanent + extraTemp
+            peakName = extraTempName
+        }
+        return SpaceNeed(peak, peakName)
+    }
+
+
     data class Action(
         val kind: Kind,
         /** Nama file sumber di dalam paket .oiv (untuk ADD). */
@@ -95,9 +133,15 @@ object OivInstall {
     fun mapArchivePath(path: String): String {
         val p = normalize(path)
         if (p.isEmpty()) return p
-        val dir = p.substringBeforeLast('/', "")
-        val mapped = mapArchiveName(p.substringAfterLast('/'))
-        return if (dir.isEmpty()) mapped else "$dir/$mapped"
+        // v1.0.63: folder x64 di tengah path arsip juga menjadi
+        // android, mis. update/x64/dlcpacks/mpheist/dlc.rpf ->
+        // update/android/dlcpacks/mpheist/dlc.rpf, supaya target
+        // mods dan pencarian arsip asli menunjuk tempat port.
+        val parts = p.split('/').map {
+            if (it.equals("x64", true)) "android" else it
+        }.toMutableList()
+        parts[parts.lastIndex] = mapArchiveName(parts.last())
+        return parts.joinToString("/")
     }
 
     /** Keterangan pemetaan, null bila nama tidak berubah. */
@@ -298,16 +342,22 @@ object OivInstall {
         // inner update/x64/dlcpacks/rmodsian/dlc.rpf,
         // x64 menjadi android juga untuk jalur lepas).
         fromDlcpacks(innerPath)?.let { return it }
-        // Arsip tujuan sendiri di dlcpacks/<nama>/dlc.rpf dan
-        // isi perintah hanya nama file di dalamnya.
+        // Arsip tujuan sendiri di dlcpacks/<nama>/dlc.rpf:
+        // jalur lepas HANYA bila file yang ditambah adalah
+        // dlc.rpf itu sendiri (kasus add-on baru). Bila isi
+        // perintah file lain, mis. heist_mp.rpf ke
+        // x64/data/cdimages/ di dalam dlc.rpf mpheist
+        // (laporan Yudha v1.0.63), file itu harus masuk KE
+        // DALAM dlc.rpf tujuan di folder mods, bukan dibuat
+        // sebagai folder lepas di luar dlc.rpf. null = di
+        // dalam arsip seperti biasa.
         val arch = normalize(archivePath)
         if (arch.lowercase().contains("dlcpacks/")) {
             val inner = normalize(innerPath)
-            return if (inner.isEmpty() ||
+            if (inner.isEmpty() ||
                 inner.equals(arch.substringAfterLast('/'), true)
-            ) fromDlcpacks(arch)
-            else fromDlcpacks(arch.substringBeforeLast('/') + "/" + inner)
-                ?: fromDlcpacks(arch)
+            ) return fromDlcpacks(arch)
+            return null
         }
         return null
     }
