@@ -6,8 +6,8 @@ RPF Editor Pro - aplikasi Android untuk membuka dan mengedit file RPF GTA V lang
 
 Format RPF yang didukung: RPF7 Legacy NONE/OPEN.
 
-**Unduh APK v1.0.68:**
-https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.68/RPFEditorPro-v1.0.68.apk
+**Unduh APK v1.0.70:**
+https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.70/RPFEditorPro-v1.0.70.apk
 
 ▶️ **YouTube: [RPF Editor Pro](https://www.youtube.com/@RPFEditorPro)**
 
@@ -19,6 +19,7 @@ https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.68/RPFEditorPro-v
 
 ## Fitur
 
+- **Baru di v1.0.70:** perbaikan Pasang Mod .oiv: arsip bersarang disalin dulu dari file asli game bila salinan mods belum punya, dan target .oiv yang tidak ada di port Android dilewati serta dilaporkan sementara target lain tetap dipasang, misalnya mod visual dan awan.
 - **Baru di v1.0.68:** Uninstall .oiv (daftar Mod Terpasang, dari file .oiv/uninstall.oiv, Rencana Uninstall, file yang diganti dikembalikan dari backup/file asli, dlclist dicabut, folder kosong dibersihkan), peringatan minimap/peta PC, Cek Mod sebelum pasang, backup sebelum rebuild RPF biasa, mod lama dlcpacks bisa di-uninstall, cari file ketuk langsung buka, bahasa .oiv penuh.
 - **Baru di v1.0.65:** perbaikan Pasang Mod .oiv (file dlcpacks masuk ke dalam dlc.rpf, hitungan ruang benar dan proses per arsip, riwayat install gagal tercatat), animasi status proses .oiv, label Bahasa utuh.
 - **Baru di v1.0.62:** menu Pasang Mod .oiv aman ke folder mods (file asli tidak diubah), Rencana Pasang dan Install Selesai, folder x64 otomatis jadi android, dlclist.xml otomatis, backup otomatis ON/OFF + Menu Backup, tombol Panduan, Riwayat File Terakhir menu sendiri, Hapus riwayat install .oiv.
@@ -223,7 +224,7 @@ https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.68/RPFEditorPro-v
 
 Harap perhatikan tidak semua mod GTA V PC bisa berjalan pada GTA V port Android. Fitur penyempurnaan konversi untuk beberapa mod masih terus berjalan perbaikannya. Mohon dukungan kopi penyemangat link Saweria di atas terimakasih🫡
 
-v1.0.68 — perbaikan Pasang Mod .oiv dan animasi status proses. Sebelumnya v1.0.62 — menu Pasang Mod .oiv aman ke folder mods, dlclist otomatis, backup otomatis, tombol Panduan, Riwayat menu sendiri. Sebelumnya v1.0.48 — perbaikan pemeriksa update: versi aplikasi yang terpasang dibaca langsung, tidak lagi terbaca v1.0.44. Sebelumnya v1.0.47 — Editor 3D membuka .ydr, Edit bebas tekstur .ydr, Konversi DLC dan Buat Ped prop .ydr, Filter format, preview langsung, Info file, tanda DIGANTI, dan tombol Semua RPF. Sebelumnya, v1.0.30 — yang baru sejak v0.9.9: layar awal menu besar
+v1.0.70 — perbaikan Pasang Mod .oiv: arsip bersarang disalin dari file asli bila salinan mods belum punya, target yang tidak ada di port dilewati dan dilaporkan, target lain tetap dipasang. Sebelumnya v1.0.68 — Uninstall .oiv, peringatan minimap/peta, Cek Mod, backup sebelum rebuild, mod lama dlcpacks, cari file ketuk langsung buka. Sebelumnya v1.0.65 — perbaikan Pasang Mod .oiv dan animasi status proses. Sebelumnya v1.0.62 — menu Pasang Mod .oiv aman ke folder mods, dlclist otomatis, backup otomatis, tombol Panduan, Riwayat menu sendiri. Sebelumnya v1.0.48 — perbaikan pemeriksa update: versi aplikasi yang terpasang dibaca langsung, tidak lagi terbaca v1.0.44. Sebelumnya v1.0.47 — Editor 3D membuka .ydr, Edit bebas tekstur .ydr, Konversi DLC dan Buat Ped prop .ydr, Filter format, preview langsung, Info file, tanda DIGANTI, dan tombol Semua RPF. Sebelumnya, v1.0.30 — yang baru sejak v0.9.9: layar awal menu besar
 RPF Editor, Konversi DLC, Radio Konverter, dan Editor 3D
 ditambah kartu lebar Konversi FiveM dan Riwayat file
 terakhir; tema Carbon Emas dan Terang Krem dengan ikon
@@ -264,7 +265,7 @@ pengembangan.
 ➡️ Import file mod tanpa aktifkan konversi.
 ➡️ Jika mod gagal memuat/crash/terpotong gunakan file backup rpf yang belum di mod kemudian import mod dan aktifkan konversi ytd dan yddnya.
 
-Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.68/RPFEditorPro-v1.0.68.apk
+Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.70/RPFEditorPro-v1.0.70.apk
 
 
 
@@ -272,7 +273,9 @@ Unduh APK: https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.68/RPF
 
 ## Riwayat versi
 
-- **v1.0.68** — perbaikan Pasang Mod .oiv (dlcpacks, ruang, riwayat gagal), animasi status proses, label Bahasa utuh.
+- **v1.0.70** — arsip bersarang .oiv disalin dari file asli bila salinan mods belum punya; target yang tidak ada di port dilewati dan dilaporkan, target lain tetap dipasang.
+- **v1.0.68** — Uninstall .oiv, peringatan minimap/peta PC, Cek Mod, backup sebelum rebuild, mod lama dlcpacks, cari file ketuk langsung buka, bahasa .oiv penuh.
+- **v1.0.65** — perbaikan Pasang Mod .oiv (dlcpacks, ruang, riwayat gagal), animasi status proses, label Bahasa utuh.
 - **v1.0.62** — Pasang Mod .oiv aman ke folder mods, dlclist otomatis, backup otomatis + Menu Backup, tombol Panduan, Riwayat menu sendiri.
 - **v1.0.48** — pemeriksa update membaca versi terpasang langsung.
 - **v1.0.47** — Editor 3D .ydr, Edit bebas tekstur .ydr, Konversi DLC dan Buat Ped prop .ydr, Filter format, preview langsung, Info file, tanda DIGANTI, tombol Semua RPF.

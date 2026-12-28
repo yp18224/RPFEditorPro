@@ -11,6 +11,24 @@ object OivInstall {
 
     enum class Kind { ADD, DELETE }
 
+    /** v1.0.69: sumber arsip bersarang tujuan. */
+    enum class NestedSource { MODS, ORIGINAL, MISSING }
+
+    /**
+     * Salinan mods bisa kecil (patch) dan belum berisi arsip
+     * bersarang yang ada di arsip asli game. Bila begitu,
+     * arsip bersarang disalin dulu dari asli ke salinan mods
+     * (folder perantara dibuat), baru file dipasang ke
+     * dalamnya. Gagal hanya bila tidak ada di keduanya.
+     * Bila sudah ada di mods, tidak disalin ulang.
+     */
+    fun nestedSource(inMods: Boolean, inOriginal: Boolean): NestedSource =
+        when {
+            inMods -> NestedSource.MODS
+            inOriginal -> NestedSource.ORIGINAL
+            else -> NestedSource.MISSING
+        }
+
     /**
      * v1.0.64: kebutuhan ruang bebas yang realistis.
      * Arsip dikerjakan satu per satu dan temp rebuild-nya
