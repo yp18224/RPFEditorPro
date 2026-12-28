@@ -14,6 +14,9 @@ https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.65/RPFEditorPro-v
 ☕ **Saweria: [Yudhapratama18224](https://saweria.co/Yudhapratama18224)**
 — dukung pengembangan RPF Editor Pro
 
+💸 **PayPal: [yp182244](https://www.paypal.me/yp182244)**
+— dukung pengembangan RPF Editor Pro
+
 ## Fitur
 
 - **Baru di v1.0.65:** perbaikan Pasang Mod .oiv (file dlcpacks masuk ke dalam dlc.rpf, hitungan ruang benar dan proses per arsip, riwayat install gagal tercatat), animasi status proses .oiv, label Bahasa utuh.
