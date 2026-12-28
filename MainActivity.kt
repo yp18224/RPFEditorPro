@@ -93,6 +93,7 @@ import java.util.WeakHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicBoolean
 import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
@@ -710,7 +711,87 @@ internal object Lang {
         "✨ Apa yang baru di v1.0.60" to "✨ What's new in v1.0.60",
         "✨ Apa yang baru di v1.0.61" to "✨ What's new in v1.0.61",
         "✨ Apa yang baru di v1.0.62" to "✨ What's new in v1.0.62",
-        "✨ Apa yang baru di v1.0.65" to "✨ What's new in v1.0.65",
+        "✨ Apa yang baru di v1.0.67" to "✨ What's new in v1.0.67",
+        "✨ Apa yang baru di v1.0.68" to "✨ What's new in v1.0.68",
+        "• Peringatan minimap/peta PC di Rencana Pasang Mod .oiv: mod yang memasang atau menghapus file scaleform_minimap.rpf, scaleform_generic.rpf, atau file minimap/peta lain ditandai jelas, karena file peta PC bisa membuat minimap port kosong atau bug. Kamu tetap bisa menekan Pasang Sekarang atau Batal." to
+            "• PC minimap/map warning in the Install .oiv Mod plan: a mod that installs or deletes scaleform_minimap.rpf, scaleform_generic.rpf, or other minimap/map files is clearly marked, because PC map files can make the port minimap empty or buggy. You can still tap Install Now or Cancel.",
+        "• Menu baru Cek Mod di layar Pasang Mod .oiv: periksa file .oiv sebelum dipasang tanpa mengubah apa pun, meliputi folder game, arsip tujuan, ruang penyimpanan, perintah berbahaya yang dilewati, file minimap/peta, dan kebutuhan dlclist.xml, dengan hasil aman, peringatan, atau gagal per butir." to
+            "• New Check Mod menu on the Install .oiv Mod screen: check an .oiv file before installing without changing anything, covering the game folder, destination archives, storage space, dangerous commands that will be skipped, minimap/map files, and dlclist.xml needs, with a safe, warning, or failed result per item.",
+        "• Backup otomatis sebelum rebuild RPF biasa, pilihan ON/OFF baru di Menu pilihan dan bawaannya ON: sebelum rebuild manual atau auto menimpa file RPF asli teratas, file aslinya disalin dulu ke Download/RPFEditorPro/backup folder tanggal-edit-rpf dengan nama aslinya, sekali per sesi edit per file. Ini terpisah dari backup sebelum pasang mod .oiv." to
+            "• Automatic backup before a normal RPF rebuild, a new ON/OFF option in Options and ON by default: before a manual or auto rebuild overwrites the top original RPF file, the original is copied first to Download/RPFEditorPro/backup in a date-edit-rpf folder with its original name, once per edit session per file. This is separate from the backup before installing an .oiv mod.",
+        "• Mod lama di daftar Mod Terpasang: DLC tambahan lama di mods/update/android/dlcpacks yang belum ada catatan install-nya dan tidak ada padanannya di folder game asli kini tampil sebagai Mod lama dan bisa di-uninstall, termasuk mencabut baris dlclist.xml-nya. DLC bawaan seperti mpheist tidak ditampilkan." to
+            "• Old mods in the Installed Mods list: older add-on DLCs in mods/update/android/dlcpacks with no install record and no counterpart in the original game folder now show as Old mod and can be uninstalled, including removing their dlclist.xml line. Built-in DLCs such as mpheist are not shown.",
+        "• Cari di semua RPF kini ada tombol Batal pencarian dan progresnya tetap bergerak saat arsip di dalam dipindai; hasil tampil bertahap dan ketuk hasil membuka arsip serta folder file itu, termasuk bila foldernya berisi banyak file atau filter jenis sedang aktif." to
+            "• Search in all RPFs now has a Cancel search button and its progress keeps moving while nested archives are scanned; results are shown in stages and tapping a result opens that file's archive and folder, including when the folder holds many files or a type filter is active.",
+        "⚠️ Peringatan minimap/peta PC" to "⚠️ PC minimap/map warning",
+        "Mod ini memasang atau menghapus file minimap/peta PC. File peta PC bisa membuat minimap port ini kosong atau bug. Periksa nama file di bawah ini; kamu tetap bisa menekan Pasang Sekarang untuk lanjut atau Batal untuk membatalkan." to
+            "This mod installs or deletes PC minimap/map files. PC map files can make this port's minimap empty or buggy. Check the file names below; you can still tap Install Now to continue or Cancel to cancel.",
+        "File minimap/peta:" to "Minimap/map files:",
+        "🔎 Cek Mod" to "🔎 Check Mod",
+        "Cek Mod" to "Check Mod",
+        "Hasil Cek Mod" to "Check Mod Result",
+        "Memeriksa file .oiv…" to "Checking .oiv file…",
+        "Pemeriksaan ini tidak mengubah file apa pun." to "This check does not change any files.",
+        "Pasang Mod Ini" to "Install This Mod",
+        "Folder game sudah dipilih." to "The game folder is already chosen.",
+        "Folder game belum dipilih. Pilih folder game dulu sebelum memasang mod." to
+            "The game folder has not been chosen yet. Pick the game folder first before installing the mod.",
+        "Tidak ada perintah pasang yang bisa dijalankan dari paket ini." to
+            "There are no install commands in this package that can be run.",
+        "Tidak ada arsip tujuan yang dibutuhkan, mod ini file lepas saja." to
+            "No destination archive is needed; this mod is loose files only.",
+        "Arsip tujuan ada di folder mods." to "The destination archive is in the mods folder.",
+        "Arsip tujuan ada di folder game asli dan akan disalin dulu ke mods." to
+            "The destination archive is in the original game folder and will be copied to mods first.",
+        "Arsip tujuan tidak ditemukan di folder mods maupun folder game asli." to
+            "The destination archive was not found in the mods folder or the original game folder.",
+        "Ruang penyimpanan cukup untuk proses pasang." to
+            "There is enough storage space for the install process.",
+        "Ruang penyimpanan tidak cukup untuk proses pasang." to
+            "There is not enough storage space for the install process.",
+        "Tidak ada perintah berbahaya." to "There are no dangerous commands.",
+        "Ada perintah berbahaya yang akan dilewati demi keamanan." to
+            "There are dangerous commands that will be skipped for safety.",
+        "Tidak ada file minimap/peta PC." to "There are no PC minimap/map files.",
+        "Ada file minimap/peta PC yang bisa membuat minimap port kosong atau bug." to
+            "There are PC minimap/map files that can make the port minimap empty or buggy.",
+        "Tidak perlu baris dlclist.xml." to "No dlclist.xml line is needed.",
+        "Baris dlclist.xml sudah ada." to "The dlclist.xml line already exists.",
+        "Baris dlclist.xml dibutuhkan dan akan ditulis otomatis saat pasang." to
+            "A dlclist.xml line is needed and will be written automatically when installing.",
+        "Baris dlclist.xml dibutuhkan, tetapi dlclist.xml tidak terbaca sebagai teks, jadi barisnya mungkin perlu ditambah manual." to
+            "A dlclist.xml line is needed, but dlclist.xml cannot be read as text, so the line may need to be added manually.",
+        "Backup otomatis sebelum rebuild RPF" to "Automatic backup before RPF rebuild",
+        "File RPF asli disalin dulu ke Download/RPFEditorPro/backup sebelum rebuild manual/auto menimpanya, sekali per sesi edit. Terpisah dari backup mod .oiv." to
+            "The original RPF file is copied first to Download/RPFEditorPro/backup before a manual/auto rebuild overwrites it, once per edit session. Separate from the .oiv mod backup.",
+        "Rebuild RPF biasa menimpa file asli tanpa backup otomatis. Backup mod .oiv tidak berubah." to
+            "A normal RPF rebuild overwrites the original file without automatic backup. The .oiv mod backup is unchanged.",
+        "Membuat backup RPF asli…" to "Creating original RPF backup…",
+        "Backup RPF asli gagal" to "Original RPF backup failed",
+        "Backup file RPF asli sebelum rebuild gagal dibuat, jadi file asli belum ditimpa. Lanjut rebuild tanpa backup, atau batal dan periksa penyimpanan dulu?" to
+            "The backup of the original RPF file before the rebuild could not be created, so the original file has not been overwritten yet. Continue the rebuild without a backup, or cancel and check storage first?",
+        "LANJUT TANPA BACKUP" to "CONTINUE WITHOUT BACKUP",
+        "Backup RPF asli dibuat di Download/RPFEditorPro/backup." to
+            "Original RPF backup created in Download/RPFEditorPro/backup.",
+        "Rebuild dibatalkan, file asli tidak ditimpa." to
+            "Rebuild cancelled; the original file was not overwritten.",
+        "Mod lama" to "Old mod",
+        "↻ Periksa ulang" to "↻ Check again",
+        "Periksa ulang mod lama" to "Check old mods again",
+        "Memeriksa mod lama di folder mods…" to "Checking old mods in the mods folder…",
+        "Tidak ada catatan install dan tidak ada padanannya di folder game asli, jadi ini mod tambahan, bukan DLC bawaan." to
+            "There is no install record and no counterpart in the original game folder, so this is an add-on mod, not a built-in DLC.",
+        "Belum ada catatan mod terpasang. Mod yang dipasang mulai versi ini tercatat di sini dan bisa di-uninstall dari daftar ini." to
+            "No installed mod records yet. Mods installed from this version on are recorded here and can be uninstalled from this list.",
+        "✕ Batal pencarian" to "✕ Cancel search",
+        "Batal pencarian" to "Cancel search",
+        "Membatalkan pencarian…" to "Cancelling search…",
+        "Pencarian dibatalkan, ini hasil sementara yang sudah ketemu." to
+            "Search cancelled; these are the temporary results found so far.",
+        "Pencarian dibatalkan sebelum selesai, belum ada hasil yang ketemu." to
+            "The search was cancelled before it finished; no results were found yet.",
+        "• Bahasa Pasang Mod .oiv kini penuh mengikuti bahasa yang dipilih: judul, langkah proses, rencana, hasil, panduan, dialog, dan keterangan uninstall tidak lagi campur Indonesia-Inggris. Folder kosong sisa uninstall, misalnya folder dlcpacks mod yang file-nya sudah dicabut, kini ikut dihapus bila benar-benar kosong." to
+            "• The Install .oiv Mod language now fully follows the chosen language: titles, process steps, plans, results, guide, dialogs, and uninstall notes no longer mix Indonesian and English. Empty folders left after uninstall, such as a mod dlcpacks folder whose file was removed, are now deleted too when truly empty.",
         "• Layar proses Pasang Mod .oiv kini beranimasi: langkah selesai bertanda centang hijau, langkah berjalan berputar, langkah menunggu berdenyut pelan, teks Selesai/Berjalan/Menunggu tetap tampil. Label kode bahasa di tombol Bahasa kini tampil utuh tidak terpotong." to
             "• The Install .oiv Mod progress screen is now animated: finished steps show a green check, the running step spins, waiting steps pulse gently, and the Done/Running/Waiting text stays visible. The language code label on the Language button now shows in full, not clipped.",
         "• Menu baru Pasang Mod .oiv: pasang paket .oiv PC dengan aman, pilih folder game sekali saja." to
@@ -751,7 +832,12 @@ Catatan:
 - Kalau mod bermasalah, hapus salinan di mods atau kembalikan dari Menu Backup, game kembali seperti semula.
 - Folder PC x64 diubah otomatis menjadi android, termasuk di dalam dlc.rpf, dan nama arsip x64h.rpf menjadi androidh.rpf.
 - DLC kendaraan/ped dipasang sebagai file lepas di folder mods dan baris dlclist.xml ditulis otomatis.
-- Penghapusan yang berbahaya dilewati dan diberi tahu alasannya.""" to
+- Penghapusan yang berbahaya dilewati dan diberi tahu alasannya.
+Cara Uninstall .oiv:
+1. Dari daftar Mod Terpasang di layar Pasang Mod .oiv, tekan Uninstall pada mod-nya. Cara ini tetap bisa walau Riwayat install .oiv sudah dihapus, karena catatan install disimpan terpisah dari riwayat.
+2. Atau tekan Uninstall dari File .oiv, lalu pilih file .oiv mod yang sama seperti waktu memasang.
+3. Atau tekan Uninstall dari File .oiv, lalu pilih file uninstall.oiv dari modder-nya bila mod itu menyertakannya.
+Periksa Rencana Uninstall dulu, lalu tekan Uninstall Sekarang. File tambahan dari mod dihapus, file yang diganti mod diisi ulang dari backup bila ada, atau dari file asli game yang belum pernah disentuh. Baris dlclist.xml mod itu dicabut. Hanya folder mods yang diubah, file asli di folder game tidak diubah. Penghapusan yang berbahaya dilewati dan diberi tahu alasannya.""" to
             """1. Tap Choose Game Folder, find your game app folder, for example com.thegwchr.fuzzy, tap Use this folder, then Allow. Only once, the app remembers it.
 2. Set Automatic backup before installing a mod ON or OFF. The default is ON.
 3. Tap Choose .oiv File, pick the mod.
@@ -904,6 +990,50 @@ Notes:
         "Menunggu" to "Waiting",
         "Terpasang" to "Installed",
         "Dilewati demi keamanan" to "Skipped for safety",
+        // v1.0.67: teks .oiv statis yang sebelumnya tertinggal
+        // bahasa Indonesia saat bahasa lain dipilih.
+        "Meng-uninstall Mod .oiv" to "Uninstalling .oiv Mod",
+        "Memasang Mod .oiv" to "Installing .oiv Mod",
+        "Rencana Uninstall" to "Uninstall Plan",
+        "Uninstall Sekarang" to "Uninstall Now",
+        "Uninstall Selesai" to "Uninstall Complete",
+        "Mod Terpasang" to "Installed Mods",
+        "↩ Uninstall" to "↩ Uninstall",
+        "↩ Uninstall dari File .oiv" to "↩ Uninstall from .oiv File",
+        "📦 Pilih File .oiv" to "📦 Choose .oiv File",
+        "📂 Pilih Folder Game" to "📂 Choose Game Folder",
+        "🗂 Menu Backup" to "🗂 Backup Menu",
+        "🗑 Hapus riwayat" to "🗑 Clear history",
+        "HAPUS RIWAYAT" to "CLEAR HISTORY",
+        "LANJUT PASANG" to "CONTINUE INSTALL",
+        "KEMBALIKAN" to "RESTORE",
+        "Menyiapkan…" to "Preparing…",
+        "Progres pemasangan mod .oiv" to "Install .oiv mod progress",
+        "Progres uninstall mod .oiv" to "Uninstall .oiv mod progress",
+        "Tanpa backup otomatis" to "Without automatic backup",
+        "Dicabut/dikembalikan" to "Removed/restored",
+        "Dilewati" to "Skipped",
+        "Hapus file tambahan" to "Delete added file",
+        "Kembalikan file asli" to "Restore original file",
+        "Kembalikan dari uninstall.oiv" to "Restore from uninstall.oiv",
+        "Cabut baris dlclist.xml" to "Remove dlclist.xml line",
+        "Tulis dlclist.xml otomatis" to "Write dlclist.xml automatically",
+        "Membuat backup file lepas lama" to "Backing up old loose files",
+        "Menyimpan dan memeriksa hasil" to "Saving and checking the result",
+        "Menulis dlclist.xml otomatis" to "Writing dlclist.xml automatically",
+        "Membaca file .oiv" to "Reading .oiv file",
+        "Membaca file .oiv…" to "Reading .oiv file…",
+        "Memeriksa folder game…" to "Checking the game folder…",
+        "Folder x64 diganti nama jadi android" to "x64 folder renamed to android",
+        "Keterangan install" to "Install details",
+        "Install .oiv" to "Install .oiv",
+        "↩ Kembalikan" to "↩ Restore",
+        "Kembalikan backup?" to "Restore backup?",
+        "Hapus backup" to "Delete backup",
+        "Hapus backup?" to "Delete backup?",
+        "Mengembalikan backup gagal" to "Restoring the backup failed",
+        "Folder game belum dipilih." to "The game folder has not been chosen yet.",
+        "Pilih folder game dulu." to "Pick the game folder first.",
         "Tambah" to "Add",
         "Ganti" to "Replace",
         "Hapus" to "Delete",
@@ -2177,6 +2307,187 @@ Notes:
             "Watch / Necklace / Accessories",
         "Tulis tangan" to "Handwriting",
         "Tulis teksnya di sini" to "Write the text here",
+        // v1.0.67: frasa .oiv install+uninstall (dinamis).
+        "Meng-uninstall Mod .oiv" to "Uninstalling .oiv Mod",
+        "Memasang Mod .oiv" to "Installing .oiv Mod",
+        "jangan tutup aplikasi" to "do not close the app",
+        "Jangan tutup aplikasi" to "Do not close the app",
+        "Mencabut baris dlclist.xml" to "Removing dlclist.xml line",
+        "Cabut baris dlclist.xml" to "Remove dlclist.xml line",
+        "Baris dlclist.xml dicabut:" to "dlclist.xml line removed:",
+        "Baris dlclist.xml sudah ada:" to "dlclist.xml line already exists:",
+        "Baris dlclist.xml ditambahkan:" to "dlclist.xml line added:",
+        "Baris dlclist.xml belum ditulis" to "dlclist.xml line not written yet",
+        "belum dicabut otomatis" to "not removed automatically yet",
+        "Baris dlclist.xml" to "dlclist.xml line",
+        "dicabut dari dlclist.xml di mods/update/update.rpf." to "removed from dlclist.xml in mods/update/update.rpf.",
+        "sudah tidak ada" to "is already gone",
+        "tidak ada di salinan mods update.rpf" to "is not in the mods copy of update.rpf",
+        "hapus manual baris" to "delete this line manually:",
+        "Mengembalikan" to "Restoring",
+        "Dikembalikan" to "Restored",
+        "Kembalikan" to "Restore",
+        "Menyalin ke folder mods" to "Copying to the mods folder",
+        "Menyalin backup" to "Copying backup",
+        "Menyalin" to "Copying",
+        "Membuat backup file lepas lama" to "Backing up old loose files",
+        "Membuat backup" to "Creating backup",
+        "Menyiapkan…" to "Preparing…",
+        "Progres pemasangan mod .oiv" to "Install .oiv mod progress",
+        "Progres uninstall mod .oiv" to "Uninstall .oiv mod progress",
+        "Folder kosong dihapus:" to "Empty folder deleted:",
+        "Dicabut/dikembalikan" to "Removed/restored",
+        "Dilewati demi keamanan:" to "Skipped for safety:",
+        "Dilewati demi keamanan" to "Skipped for safety",
+        "Dilewati:" to "Skipped:",
+        "tidak dilakukan:" to "not done:",
+        "file ini dibutuhkan game" to "this file is needed by the game",
+        "di port ini namanya" to "in this port is named",
+        "sumber pengembali tidak ditemukan (backup/file asli), file mods tidak diubah" to "restore source not found (backup/original file), the mods file was not changed",
+        "Diisi ulang dari backup" to "Refilled from the backup",
+        "Diisi ulang dari file asli game yang belum pernah disentuh." to "Refilled from the untouched original game file.",
+        "Hanya folder mods yang diubah, file asli di folder game tidak diubah." to "Only the mods folder is changed; original files in the game folder are not changed.",
+        "Dipasang ke folder mods, file asli di folder game tidak diubah." to "Installed into the mods folder; original files in the game folder are not changed.",
+        "file asli di folder game tidak diubah" to "original files in the game folder are not changed",
+        "di folder utama" to "in the main folder",
+        "Di dalam" to "Inside",
+        "di dalam" to "inside",
+        "(file lepas di folder dlcpacks, bukan di dalam update.rpf)" to "(loose file in the dlcpacks folder, not inside update.rpf)",
+        "arsip bersarang tidak ditemukan di salinan mods; tidak dipasang ke tingkat lain" to "nested archive not found in the mods copy; not installed at another level",
+        "Sekali saja, aplikasi mengingatnya." to "Just once, the app remembers it.",
+        "Tekan tombol Pilih Folder Game di bawah." to "Tap the Choose Game Folder button below.",
+        "Cari folder aplikasi game kamu, contohnya" to "Find your game app folder, for example",
+        "Tekan Gunakan folder ini, lalu Izinkan." to "Tap Use this folder, then Allow.",
+        "Cukup pilih folder aplikasi game-nya saja, semua file di dalamnya ikut terbaca." to "Just pick the game app folder itself; all files inside it are read too.",
+        "Aplikasi mencari sendiri folder game, update, dan mods di dalamnya." to "The app finds the game, update, and mods folders inside it by itself.",
+        "Folder game sudah dipilih. Kamu bisa memilih ulang kalau folder game-nya pindah." to "The game folder is already chosen. You can choose again if the game folder moves.",
+        "RPF asli disalin dulu ke Download/RPFEditorPro/backup sebelum mod .oiv dipasang" to "The original RPF is copied first to Download/RPFEditorPro/backup before an .oiv mod is installed",
+        "RPF asli disalin dulu ke" to "The original RPF is copied first to",
+        "dengan nama file aslinya. Ketuk ON atau OFF di bawah untuk mengubahnya." to "with its original file name. Tap ON or OFF below to change it.",
+        "Mod dipasang tanpa backup otomatis. Ketuk ON atau OFF di bawah untuk mengubahnya." to "Mods are installed without automatic backup. Tap ON or OFF below to change it.",
+        "Mod .oiv dipasang tanpa backup otomatis" to ".oiv mods are installed without automatic backup",
+        "Backup otomatis sebelum pasang mod:" to "Automatic backup before installing a mod:",
+        "Backup otomatis sebelum pasang mod" to "Automatic backup before installing a mod",
+        "Pilih folder game dulu, contohnya" to "Pick the game folder first, for example",
+        "lalu Izinkan." to "then Allow.",
+        "Belum ada catatan mod terpasang." to "No installed mod records yet.",
+        "Mod yang dipasang mulai versi ini tercatat di sini dan bisa di-uninstall dari daftar ini." to "Mods installed from this version on are recorded here and can be uninstalled from this list.",
+        "Mod lama bisa di-uninstall lewat tombol Uninstall dari File .oiv di atas." to "Older mods can be uninstalled with the Uninstall from .oiv File button above.",
+        "Folder game ditemukan. Sekarang tekan Pilih File .oiv untuk memasang mod." to "Game folder found. Now tap Choose .oiv File to install a mod.",
+        "Folder ini sepertinya bukan folder game:" to "This folder does not look like the game folder:",
+        "tidak ditemukan update.rpf di dalamnya." to "no update.rpf was found inside it.",
+        "Coba pilih folder aplikasi game kamu, contohnya" to "Try picking your game app folder, for example",
+        "tidak dapat dibuat" to "could not be created",
+        "tidak dapat ditulis" to "could not be written",
+        "tidak dapat dibuka" to "could not be opened",
+        "tidak dapat dibaca" to "could not be read",
+        "tidak dapat diperiksa" to "could not be checked",
+        "Salinan mods" to "The mods copy",
+        "salinan mods" to "mods copy",
+        "File asli tidak dapat dibaca untuk disalin ke mods." to "The original file could not be read to copy into mods.",
+        "tidak utuh" to "is incomplete",
+        "File ini bukan paket .oiv:" to "This file is not an .oiv package:",
+        "assembly.xml tidak ditemukan di dalamnya." to "assembly.xml was not found inside it.",
+        "Paket .oiv ini tidak berisi perintah pasang." to "This .oiv package contains no install commands.",
+        "Paket .oiv ini tidak berisi perintah." to "This .oiv package contains no commands.",
+        "File di dalam paket .oiv tidak ditemukan:" to "File inside the .oiv package not found:",
+        "Payload hilang:" to "Missing payload:",
+        "Tulis dlclist.xml otomatis" to "Write dlclist.xml automatically",
+        "ditambahkan ke dlclist.xml di mods/update/update.rpf (common/data/)." to "is added to dlclist.xml in mods/update/update.rpf (common/data/).",
+        "Kalau barisnya sudah ada, tidak ditulis dobel." to "If the line already exists, it is not written twice.",
+        "Mod kendaraan add-on dipasang sebagai file lepas di folder dlcpacks mods, bukan di dalam update.rpf." to "Add-on vehicle mods are installed as loose files in the mods dlcpacks folder, not inside update.rpf.",
+        "folder x64 diganti nama jadi android" to "the x64 folder is renamed to android",
+        "Folder x64 diganti nama jadi android" to "x64 folder renamed to android",
+        "Di dalam file .rpf ini masih ada folder x64." to "Inside this .rpf file there is still an x64 folder.",
+        "Sebelum dipasang, isinya digabung ke folder android di dalam file .rpf itu sendiri, lalu folder x64 dihapus." to "Before installing, its contents are merged into the android folder inside that .rpf file itself, then the x64 folder is deleted.",
+        "File android yang sudah ada menang bila namanya sama." to "Existing android files win when names are the same.",
+        "Di dalam salinan RPF folder mods masih ada folder x64 sisa install lama." to "Inside the mods folder RPF copy there is still an x64 folder left from an old install.",
+        "Isinya digabung ke folder android, lalu folder x64 dihapus." to "Its contents are merged into the android folder, then the x64 folder is deleted.",
+        "File dari mod ini menang bila namanya sama." to "Files from this mod win when names are the same.",
+        "Backup dulu ke" to "Back up first to",
+        "dengan nama file aslinya" to "with its original file name",
+        "<tanggal>" to "<date>",
+        "Backup otomatis OFF: mod dipasang tanpa backup." to "Automatic backup OFF: the mod is installed without a backup.",
+        "Salinan mods belum ada untuk" to "There is no mods copy yet for",
+        "akan disalin dulu dari file aslinya sebelum dipasang." to "it will be copied from the original file first before installing.",
+        "Arsip bersarang tidak ditemukan di salinan mods:" to "Nested archive not found in the mods copy:",
+        "File tidak dipasang ke tingkat lain." to "The file is not installed at another level.",
+        "Periksa folder game yang dipilih." to "Check the chosen game folder.",
+        "Arsip tujuan tidak ditemukan di folder game:" to "Destination archive not found in the game folder:",
+        "Arsip tujuan tidak ditemukan di folder game." to "Destination archive not found in the game folder.",
+        "Arsip tujuan tidak ditemukan:" to "Destination archive not found:",
+        "Mod tidak dipasang ke tempat lain." to "The mod is not installed anywhere else.",
+        "Tanpa backup otomatis" to "Without automatic backup",
+        "Backup otomatis sedang OFF, jadi mod ini dipasang tanpa backup." to "Automatic backup is OFF, so this mod is installed without a backup.",
+        "Kalau game crash, file asli tidak bisa dikembalikan dari aplikasi. Lanjut pasang?" to "If the game crashes, the original file cannot be restored from the app. Continue installing?",
+        "File asli tidak dapat dibaca untuk backup." to "The original file could not be read for backup.",
+        "belum terganti" to "has not been renamed yet",
+        "Arsip bersarang tidak dapat dibaca:" to "Nested archive could not be read:",
+        "Arsip bersarang kosong di salinan mods:" to "Nested archive is empty in the mods copy:",
+        "File yang dilewati demi keamanan tidak dipasang dan akan ditampilkan di keterangan selesai." to "Files skipped for safety are not installed and will be shown in the completion notes.",
+        "isi .rpf tidak dapat diperiksa, dipasang apa adanya" to "the .rpf contents could not be checked, installed as-is",
+        "Penyimpanan tidak cukup untuk arsip" to "Not enough storage for archive",
+        "Butuh sekitar" to "About",
+        "bebas untuk proses pasang" to "free is needed for the install process",
+        "termasuk backup" to "including backup",
+        "sisa sekarang" to "remaining now",
+        "File lepas tidak utuh:" to "Loose file is incomplete:",
+        "tambah manual:" to "add it manually:",
+        "dlclist.xml tidak ditemukan" to "dlclist.xml not found",
+        "dlclist.xml tidak terbaca sebagai teks (mungkin terenkripsi)" to "dlclist.xml cannot be read as text (possibly encrypted)",
+        "Tidak perlu backup: salinan mods baru dibuat, file asli tidak diubah" to "No backup needed: a new mods copy was created, the original file was not changed",
+        "Install Gagal" to "Install Failed",
+        "Uninstall Gagal" to "Uninstall Failed",
+        "Alasan:" to "Reason:",
+        "Periksa backup di Menu Backup bila game bermasalah." to "Check the backup in the Backup Menu if the game has problems.",
+        "Pasang mod .oiv gagal. Periksa backup di Menu Backup bila game bermasalah" to "Installing the .oiv mod failed. Check the backup in the Backup Menu if the game has problems",
+        "Uninstall mod .oiv gagal" to "Uninstalling the .oiv mod failed",
+        "Membaca file .oiv gagal" to "Reading the .oiv file failed",
+        "Mod yang dipasang sesudahnya menyentuh file yang sama:" to "A mod installed afterwards touches the same file:",
+        "Uninstall ini mengembalikan keadaan sebelum mod ini, jadi mod sesudahnya bisa ikut hilang pada file itu." to "This uninstall restores the state from before this mod, so the later mod may also be lost on that file.",
+        "Hapus file tambahan" to "Delete added file",
+        "Kembalikan file asli" to "Restore original file",
+        "Kembalikan dari uninstall.oiv" to "Restore from uninstall.oiv",
+        "tidak ada di folder mods, game memakai file asli" to "is not in the mods folder, the game uses the original file",
+        "Arsip mods tidak dapat dibuka:" to "The mods archive could not be opened:",
+        "Arsip mods tidak dapat dibaca." to "The mods archive could not be read.",
+        "Sisa penyimpanan:" to "Remaining storage:",
+        "Belum ada backup." to "No backups yet.",
+        "Backup dibuat otomatis sebelum pasang mod .oiv bila pilihan backup otomatis ON di Menu pilihan." to "Backups are created automatically before installing an .oiv mod when the automatic backup option is ON in Options.",
+        "File asli dari backup ini akan menimpa file yang sekarang dipakai game. Lanjut?" to "The original file from this backup will overwrite the file the game currently uses. Continue?",
+        "akan dihapus dari folder Download." to "will be deleted from the Download folder.",
+        "Ukuran hasil kembalikan tidak cocok:" to "Restored size does not match:",
+        "Backup dikembalikan:" to "Backup restored:",
+        "Mengembalikan backup gagal" to "Restoring the backup failed",
+        "Install Selesai" to "Install Complete",
+        "Uninstall Selesai" to "Uninstall Complete",
+        "Rencana Pasang" to "Install Plan",
+        "Rencana Uninstall" to "Uninstall Plan",
+        "Mod Terpasang" to "Installed Mods",
+        "Uninstall dari File .oiv" to "Uninstall from .oiv File",
+        "Pilih File .oiv" to "Choose .oiv File",
+        "Pilih Folder Game" to "Choose Game Folder",
+        "Buka Menu Backup" to "Open Backup Menu",
+        "Menu Backup" to "Backup Menu",
+        "Salin baris dlclist.xml" to "Copy dlclist.xml line",
+        "Panduan Pasang Mod .oiv" to "Install .oiv Mod Guide",
+        "Pasang Mod .oiv" to "Install .oiv Mod",
+        "Hapus riwayat" to "Clear history",
+        "Keterangan install" to "Install details",
+        "Memeriksa folder game…" to "Checking the game folder…",
+        "Membaca file .oiv…" to "Reading .oiv file…",
+        "Folder game belum dipilih." to "The game folder has not been chosen yet.",
+        "Pilih folder game dulu." to "Pick the game folder first.",
+        "sebelum pasang mod" to "before installing a mod",
+        // v1.0.68: frasa dinamis fitur baru.
+        "Cek Mod gagal" to "Check Mod failed",
+        "Perintah yang dilewati:" to "Commands that will be skipped:",
+        "Mod lama •" to "Old mod •",
+        "Mencari \"" to "Searching \"",
+        "\" di semua RPF…" to "\" in all RPFs…",
+        "arsip di dalam dipindai" to "nested archives scanned",
+        "Tampilkan semua hasil (" to "Show all results (",
+        " lagi)" to " more)",
         "Sans ringan" to "Sans Light"
     )
 
@@ -2348,7 +2659,78 @@ Notes:
         "tas" to "bag", "tulis" to "write",
         "ditulis" to "written", "izin" to "permission",
         "sampai" to "until", "pintu" to "door",
-        "jam" to "watch"
+        "jam" to "watch",
+        // v1.0.67: kata .oiv.
+        "tutup" to "close",
+        "baris" to "line",
+        "cabut" to "remove",
+        "mencabut" to "removing",
+        "dicabut" to "removed",
+        "mengembalikan" to "restoring",
+        "dikembalikan" to "restored",
+        "kembalikan" to "restore",
+        "menyiapkan" to "preparing",
+        "menyalin" to "copying",
+        "menimpa" to "overwrite",
+        "salinan" to "copy",
+        "alasan" to "reason",
+        "keamanan" to "safety",
+        "rencana" to "plan",
+        "pemasangan" to "installation",
+        "perintah" to "commands",
+        "paket" to "package",
+        "berisi" to "contains",
+        "dalamnya" to "inside it",
+        "mengingatnya" to "remembers it",
+        "mengubahnya" to "change it",
+        "izinkan" to "allow",
+        "contohnya" to "for example",
+        "sekali" to "once",
+        "ulang" to "again",
+        "kalau" to "if",
+        "pindah" to "moves",
+        "disalin" to "copied",
+        "tanpa" to "without",
+        "sepertinya" to "seems",
+        "dapat" to "can",
+        "dibutuhkan" to "needed",
+        "dilakukan" to "done",
+        "ditambahkan" to "added",
+        "barisnya" to "the line",
+        "dobel" to "twice",
+        "sebagai" to "as",
+        "digabung" to "merged",
+        "bila" to "if",
+        "tanggal" to "date",
+        "bersarang" to "nested",
+        "terganti" to "renamed",
+        "demi" to "for",
+        "adanya" to "as-is",
+        "butuh" to "needs",
+        "sekitar" to "about",
+        "termasuk" to "including",
+        "tambahan" to "added",
+        "diisi" to "refilled",
+        "disentuh" to "touched",
+        "pengembali" to "restore",
+        "sesudahnya" to "afterwards",
+        "menyentuh" to "touches",
+        "keadaan" to "state",
+        "cocok" to "match",
+        "progres" to "progress",
+        "berbahaya" to "dangerous",
+        "penghapusan" to "deletion",
+        "diberi" to "given",
+        "alasannya" to "the reason",
+        "bawaannya" to "the default",
+        "atur" to "set",
+        "kosongnya" to "empty",
+        "baca" to "read", "bermasalah" to "has problems",
+        "beserta" to "with", "cari" to "find", "dibaca" to "read",
+        "ikut" to "also", "lewat" to "through", "lokasi" to "location",
+        "mana" to "where", "menang" to "wins", "mencari" to "finding",
+        "mulai" to "starting", "sebagian" to "some", "sendiri" to "itself",
+        "sisa" to "remaining", "tahu" to "know", "apa" to "what",
     )
 
     // v1.0.14: Spanyol, Portugis, Rusia, Arab. Frasa
@@ -2458,6 +2840,41 @@ Notes:
             "DELETE" to "ELIMINAR", "ADD" to "AÑADIR",
             "APPLY" to "APLICAR", "SAVE" to "GUARDAR",
             "What's new" to "Novedades",
+                        "Uninstalling .oiv Mod" to "Desinstalando mod .oiv",
+            "Installing .oiv Mod" to "Instalando mod .oiv",
+            "do not close the app" to "no cierres la aplicación",
+            "Removing dlclist.xml line" to "Quitando la línea de dlclist.xml",
+            "Empty folder deleted:" to "Carpeta vacía eliminada:",
+            "Copying to the mods folder" to "Copiando a la carpeta mods",
+            "Creating backup" to "Creando copia de seguridad",
+            "Preparing…" to "Preparando…",
+            "Uninstall Plan" to "Plan de desinstalación",
+            "Install Plan" to "Plan de instalación",
+            "Installed Mods" to "Mods instalados",
+            "Uninstall from .oiv File" to "Desinstalar desde archivo .oiv",
+            "Choose .oiv File" to "Elegir archivo .oiv",
+            "Choose Game Folder" to "Elegir carpeta del juego",
+            "Backup Menu" to "Menú de copias",
+            "Skipped for safety" to "Omitido por seguridad",
+            "Removed/restored" to "Quitado/restaurado",
+            "Delete added file" to "Eliminar archivo añadido",
+            "Restore original file" to "Restaurar archivo original",
+            "Remove dlclist.xml line" to "Quitar línea de dlclist.xml",
+            "Write dlclist.xml automatically" to "Escribir dlclist.xml automáticamente",
+            "Install Complete" to "Instalación completada",
+            "Uninstall Complete" to "Desinstalación completada",
+            "Without automatic backup" to "Sin copia automática",
+            "Automatic backup before installing a mod" to "Copia automática antes de instalar un mod",
+            "this file is needed by the game" to "este archivo lo necesita el juego",
+            "not done:" to "no hecho:",
+            "Reason:" to "Motivo:",
+            "Remaining storage:" to "Almacenamiento restante:",
+            "No backups yet." to "Aún no hay copias.",
+            "Reading .oiv file…" to "Leyendo archivo .oiv…",
+            "Checking the game folder…" to "Comprobando la carpeta del juego…",
+                        "Running" to "En curso",
+            "Waiting" to "Esperando",
+            "Done" to "Listo",
             "Always back up your RPF file" to "Haz siempre una copia de tu archivo RPF"
         ),
         "pt" to listOf(
@@ -2563,6 +2980,41 @@ Notes:
             "DELETE" to "EXCLUIR", "ADD" to "ADICIONAR",
             "APPLY" to "APLICAR", "SAVE" to "SALVAR",
             "What's new" to "Novidades",
+                        "Uninstalling .oiv Mod" to "Desinstalando mod .oiv",
+            "Installing .oiv Mod" to "Instalando mod .oiv",
+            "do not close the app" to "não feche o aplicativo",
+            "Removing dlclist.xml line" to "Removendo a linha do dlclist.xml",
+            "Empty folder deleted:" to "Pasta vazia excluída:",
+            "Copying to the mods folder" to "Copiando para a pasta mods",
+            "Creating backup" to "Criando backup",
+            "Preparing…" to "Preparando…",
+            "Uninstall Plan" to "Plano de desinstalação",
+            "Install Plan" to "Plano de instalação",
+            "Installed Mods" to "Mods instalados",
+            "Uninstall from .oiv File" to "Desinstalar do arquivo .oiv",
+            "Choose .oiv File" to "Escolher arquivo .oiv",
+            "Choose Game Folder" to "Escolher pasta do jogo",
+            "Backup Menu" to "Menu de backup",
+            "Skipped for safety" to "Pulado por segurança",
+            "Removed/restored" to "Removido/restaurado",
+            "Delete added file" to "Excluir arquivo adicionado",
+            "Restore original file" to "Restaurar arquivo original",
+            "Remove dlclist.xml line" to "Remover linha do dlclist.xml",
+            "Write dlclist.xml automatically" to "Escrever dlclist.xml automaticamente",
+            "Install Complete" to "Instalação concluída",
+            "Uninstall Complete" to "Desinstalação concluída",
+            "Without automatic backup" to "Sem backup automático",
+            "Automatic backup before installing a mod" to "Backup automático antes de instalar um mod",
+            "this file is needed by the game" to "este arquivo é necessário para o jogo",
+            "not done:" to "não feito:",
+            "Reason:" to "Motivo:",
+            "Remaining storage:" to "Armazenamento restante:",
+            "No backups yet." to "Ainda não há backups.",
+            "Reading .oiv file…" to "Lendo arquivo .oiv…",
+            "Checking the game folder…" to "Verificando a pasta do jogo…",
+                        "Running" to "Em andamento",
+            "Waiting" to "Aguardando",
+            "Done" to "Concluir",
             "Always back up your RPF file" to "Faça sempre backup do seu arquivo RPF"
         ),
         "ru" to listOf(
@@ -2668,6 +3120,41 @@ Notes:
             "DELETE" to "УДАЛИТЬ", "ADD" to "ДОБАВИТЬ",
             "APPLY" to "ПРИМЕНИТЬ", "SAVE" to "СОХРАНИТЬ",
             "What's new" to "Что нового",
+                        "Uninstalling .oiv Mod" to "Удаление мода .oiv",
+            "Installing .oiv Mod" to "Установка мода .oiv",
+            "do not close the app" to "не закрывайте приложение",
+            "Removing dlclist.xml line" to "Удаление строки dlclist.xml",
+            "Empty folder deleted:" to "Пустая папка удалена:",
+            "Copying to the mods folder" to "Копирование в папку mods",
+            "Creating backup" to "Создание резервной копии",
+            "Preparing…" to "Подготовка…",
+            "Uninstall Plan" to "План удаления",
+            "Install Plan" to "План установки",
+            "Installed Mods" to "Установленные моды",
+            "Uninstall from .oiv File" to "Удалить из файла .oiv",
+            "Choose .oiv File" to "Выбрать файл .oiv",
+            "Choose Game Folder" to "Выбрать папку игры",
+            "Backup Menu" to "Меню резервных копий",
+            "Skipped for safety" to "Пропущено для безопасности",
+            "Removed/restored" to "Удалено/восстановлено",
+            "Delete added file" to "Удалить добавленный файл",
+            "Restore original file" to "Восстановить исходный файл",
+            "Remove dlclist.xml line" to "Убрать строку dlclist.xml",
+            "Write dlclist.xml automatically" to "Записать dlclist.xml автоматически",
+            "Install Complete" to "Установка завершена",
+            "Uninstall Complete" to "Удаление завершено",
+            "Without automatic backup" to "Без автоматической резервной копии",
+            "Automatic backup before installing a mod" to "Автоматическая резервная копия перед установкой мода",
+            "this file is needed by the game" to "этот файл нужен игре",
+            "not done:" to "не выполнено:",
+            "Reason:" to "Причина:",
+            "Remaining storage:" to "Осталось места:",
+            "No backups yet." to "Резервных копий пока нет.",
+            "Reading .oiv file…" to "Чтение файла .oiv…",
+            "Checking the game folder…" to "Проверка папки игры…",
+                        "Running" to "Выполняется",
+            "Waiting" to "Ожидание",
+            "Done" to "Готово",
             "Always back up your RPF file" to "Всегда делайте резервную копию файла RPF"
         ),
         "ar" to listOf(
@@ -2773,6 +3260,41 @@ Notes:
             "DELETE" to "حذف", "ADD" to "إضافة",
             "APPLY" to "تطبيق", "SAVE" to "حفظ",
             "What's new" to "ما الجديد",
+                        "Uninstalling .oiv Mod" to "إلغاء تثبيت تعديل .oiv",
+            "Installing .oiv Mod" to "تثبيت تعديل .oiv",
+            "do not close the app" to "لا تغلق التطبيق",
+            "Removing dlclist.xml line" to "إزالة سطر dlclist.xml",
+            "Empty folder deleted:" to "تم حذف المجلد الفارغ:",
+            "Copying to the mods folder" to "النسخ إلى مجلد mods",
+            "Creating backup" to "إنشاء نسخة احتياطية",
+            "Preparing…" to "جارٍ التحضير…",
+            "Uninstall Plan" to "خطة إلغاء التثبيت",
+            "Install Plan" to "خطة التثبيت",
+            "Installed Mods" to "التعديلات المثبتة",
+            "Uninstall from .oiv File" to "إلغاء التثبيت من ملف .oiv",
+            "Choose .oiv File" to "اختر ملف .oiv",
+            "Choose Game Folder" to "اختر مجلد اللعبة",
+            "Backup Menu" to "قائمة النسخ الاحتياطي",
+            "Skipped for safety" to "تم التخطي للسلامة",
+            "Removed/restored" to "تمت الإزالة/الاستعادة",
+            "Delete added file" to "حذف الملف المضاف",
+            "Restore original file" to "استعادة الملف الأصلي",
+            "Remove dlclist.xml line" to "إزالة سطر dlclist.xml",
+            "Write dlclist.xml automatically" to "كتابة dlclist.xml تلقائيًا",
+            "Install Complete" to "اكتمل التثبيت",
+            "Uninstall Complete" to "اكتمل إلغاء التثبيت",
+            "Without automatic backup" to "بدون نسخة احتياطية تلقائية",
+            "Automatic backup before installing a mod" to "نسخة احتياطية تلقائية قبل تثبيت تعديل",
+            "this file is needed by the game" to "اللعبة تحتاج هذا الملف",
+            "not done:" to "لم يتم:",
+            "Reason:" to "السبب:",
+            "Remaining storage:" to "التخزين المتبقي:",
+            "No backups yet." to "لا توجد نسخ احتياطية بعد.",
+            "Reading .oiv file…" to "قراءة ملف .oiv…",
+            "Checking the game folder…" to "فحص مجلد اللعبة…",
+                        "Running" to "جارٍ",
+            "Waiting" to "في الانتظار",
+            "Done" to "تم",
             "Always back up your RPF file" to "انسخ ملف RPF احتياطيًا دائمًا"
         )
     )
@@ -2897,6 +3419,26 @@ Notes:
             "works" to "funciona", "ignore" to "ignora", "own" to "propia",
             "installation" to "instalación", "import" to "importar", "export" to "exportar",
             "share" to "compartir", "support" to "apoyar", "development" to "desarrollo",
+                        "uninstalling" to "desinstalando",
+            "removing" to "quitando",
+            "restoring" to "restaurando",
+            "restored" to "restaurado",
+            "copying" to "copiando",
+            "creating" to "creando",
+            "preparing" to "preparando",
+            "line" to "línea",
+            "safety" to "seguridad",
+            "nested" to "anidado",
+            "remaining" to "restante",
+            "reason" to "motivo",
+            "package" to "paquete",
+            "contains" to "contiene",
+            "allow" to "permitir",
+            "example" to "ejemplo",
+            "chosen" to "elegido",
+            "needed" to "necesario",
+            "merged" to "fusionado",
+            "renamed" to "renombrado",
             "what's" to "qué hay de",
         ),
         "pt" to listOf(
@@ -3019,6 +3561,26 @@ Notes:
             "works" to "funciona", "ignore" to "ignore", "own" to "própria",
             "installation" to "instalação", "import" to "importar", "export" to "exportar",
             "share" to "compartilhar", "support" to "apoiar", "development" to "desenvolvimento",
+                        "uninstalling" to "desinstalando",
+            "removing" to "removendo",
+            "restoring" to "restaurando",
+            "restored" to "restaurado",
+            "copying" to "copiando",
+            "creating" to "criando",
+            "preparing" to "preparando",
+            "line" to "linha",
+            "safety" to "segurança",
+            "nested" to "aninhado",
+            "remaining" to "restante",
+            "reason" to "motivo",
+            "package" to "pacote",
+            "contains" to "contém",
+            "allow" to "permitir",
+            "example" to "exemplo",
+            "chosen" to "escolhido",
+            "needed" to "necessário",
+            "merged" to "mesclado",
+            "renamed" to "renomeado",
             "what's" to "o que há de",
         ),
         "ru" to listOf(
@@ -3141,6 +3703,26 @@ Notes:
             "works" to "работает", "ignore" to "пропустите", "own" to "собственный",
             "installation" to "установка", "import" to "импортировать", "export" to "экспортировать",
             "share" to "поделиться", "support" to "поддержать", "development" to "разработка",
+                        "uninstalling" to "удаление",
+            "removing" to "удаление",
+            "restoring" to "восстановление",
+            "restored" to "восстановлено",
+            "copying" to "копирование",
+            "creating" to "создание",
+            "preparing" to "подготовка",
+            "line" to "строка",
+            "safety" to "безопасность",
+            "nested" to "вложенный",
+            "remaining" to "осталось",
+            "reason" to "причина",
+            "package" to "пакет",
+            "contains" to "содержит",
+            "allow" to "разрешить",
+            "example" to "пример",
+            "chosen" to "выбранный",
+            "needed" to "нужен",
+            "merged" to "объединено",
+            "renamed" to "переименовано",
             "what's" to "что",
         ),
         "ar" to listOf(
@@ -3263,6 +3845,26 @@ Notes:
             "works" to "يعمل", "ignore" to "تجاهل", "own" to "الخاص",
             "installation" to "تثبيت", "import" to "استيراد", "export" to "تصدير",
             "share" to "مشاركة", "support" to "دعم", "development" to "تطوير",
+                        "uninstalling" to "إلغاء التثبيت",
+            "removing" to "إزالة",
+            "restoring" to "استعادة",
+            "restored" to "تمت استعادته",
+            "copying" to "نسخ",
+            "creating" to "إنشاء",
+            "preparing" to "تحضير",
+            "line" to "سطر",
+            "safety" to "سلامة",
+            "nested" to "متداخل",
+            "remaining" to "المتبقي",
+            "reason" to "سبب",
+            "package" to "حزمة",
+            "contains" to "يحتوي",
+            "allow" to "السماح",
+            "example" to "مثال",
+            "chosen" to "المختار",
+            "needed" to "مطلوب",
+            "merged" to "تم الدمج",
+            "renamed" to "تمت إعادة التسمية",
             "what's" to "ما",
         ),
     )
@@ -3974,6 +4576,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var progressText: TextView
     private lateinit var progressDetail: TextView
     private lateinit var progressBar: ProgressBar
+    // v1.0.68: tombol Batal pencarian di overlay progres,
+    // hanya tampil saat pencarian semua RPF berjalan.
+    private lateinit var progressCancelButton: TextView
+    private var progressCancelAction: (() -> Unit)? = null
     private lateinit var editorContainer: LinearLayout
     private lateinit var editorTitle: TextView
     private lateinit var editorPath: TextView
@@ -4075,6 +4681,25 @@ class MainActivity : ComponentActivity() {
     // v1.0.58: arsip bersarang yang tidak ditemukan di
     // salinan mods, kunci "arsip|rantai bersarang" huruf kecil.
     private var oivNestedMissing: Set<String> = emptySet()
+    // v1.0.66 Uninstall .oiv: isi arsip tujuan saat rencana
+    // dibuat (untuk tahu Tambah/Ganti di manifest), dan
+    // rencana uninstall yang sedang ditampilkan.
+    private var oivPlanExisting: Set<String> = emptySet()
+    private var oivUninstallActions:
+        List<OivInstall.UninstallAction> = emptyList()
+    private var oivUninstallModName: String = ""
+    private var oivUninstallManifestId: String? = null
+    private var oivUninstallPayloadUri: Uri? = null
+    // v1.0.68: mod lama dlcpacks hasil pindai folder game
+    // (null = belum dipindai untuk folder terpilih).
+    private var oivLegacyMods: List<OivInstall.LegacyMod>? = null
+    private var oivLegacyScanning: Boolean = false
+    private var oivScreen: String = "home"
+    private var oivLastHomeMessage: String? = null
+    // v1.0.68: backup sebelum rebuild RPF biasa, sekali
+    // per sesi aplikasi per file teratas.
+    private val editBackupDoneUris = mutableSetOf<String>()
+    private var editBackupInProgress: Boolean = false
     private lateinit var buatPedStatus: TrTextView
     private lateinit var buatPedFileList: LinearLayout
     private lateinit var buatPedFileTitle: TrTextView
@@ -4857,6 +5482,18 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(
             ActivityResultContracts.OpenDocument()
         ) { uri -> if (uri != null) onOivFilePicked(uri) }
+    // v1.0.66: pilih .oiv lagi / uninstall.oiv modder.
+    private val chooseOivUninstallFile =
+        registerForActivityResult(
+            ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null) onOivUninstallFilePicked(uri)
+        }
+    // v1.0.68: Cek Mod sebelum pasang (tanpa mengubah apa pun).
+    private val chooseOivCheckFile =
+        registerForActivityResult(
+            ActivityResultContracts.OpenDocument()
+        ) { uri -> if (uri != null) onOivCheckFilePicked(uri) }
 
     private fun aesKeyFile(): File = File(filesDir, "rpf-aes-key.bin")
 
@@ -6455,6 +7092,25 @@ class MainActivity : ComponentActivity() {
                 setTextColor(Theme.c(139, 148, 167))
                 gravity = Gravity.CENTER
             })
+            // v1.0.68: Batal pencarian, hanya tampil saat
+            // pencarian semua RPF berjalan.
+            progressCancelButton = makeButton(
+                "✕ Batal pencarian", accent = false
+            ) {
+                val action = progressCancelAction
+                progressCancelButton.text = "Membatalkan pencarian…"
+                progressCancelButton.isEnabled = false
+                action?.invoke()
+            }.apply {
+                textSize = 13f
+                minimumHeight = dp(44)
+                visibility = View.GONE
+                contentDescription = "Batal pencarian"
+            }
+            addView(progressCancelButton, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) })
         }
         progressOverlay = FrameLayout(this).apply {
             setBackgroundColor(Theme.overlay())
@@ -7517,8 +8173,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun installedVersionName(): String = try {
         packageManager.getPackageInfo(packageName, 0).versionName
-            ?.trim()?.removePrefix("v")?.ifBlank { null } ?: "1.0.65"
-    } catch (_: Throwable) { "1.0.65" }
+            ?.trim()?.removePrefix("v")?.ifBlank { null } ?: "1.0.68"
+    } catch (_: Throwable) { "1.0.68" }
 
     private fun maybeShowWhatsNew(): Boolean {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
@@ -7547,7 +8203,19 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(bodyText(
-                "• Layar proses Pasang Mod .oiv kini beranimasi: langkah selesai bertanda centang hijau, langkah berjalan berputar, langkah menunggu berdenyut pelan, teks Selesai/Berjalan/Menunggu tetap tampil. Label kode bahasa di tombol Bahasa kini tampil utuh tidak terpotong."
+                "• Peringatan minimap/peta PC di Rencana Pasang Mod .oiv: mod yang memasang atau menghapus file scaleform_minimap.rpf, scaleform_generic.rpf, atau file minimap/peta lain ditandai jelas, karena file peta PC bisa membuat minimap port kosong atau bug. Kamu tetap bisa menekan Pasang Sekarang atau Batal."
+            ))
+            addView(bodyText(
+                "• Menu baru Cek Mod di layar Pasang Mod .oiv: periksa file .oiv sebelum dipasang tanpa mengubah apa pun, meliputi folder game, arsip tujuan, ruang penyimpanan, perintah berbahaya yang dilewati, file minimap/peta, dan kebutuhan dlclist.xml, dengan hasil aman, peringatan, atau gagal per butir."
+            ))
+            addView(bodyText(
+                "• Backup otomatis sebelum rebuild RPF biasa, pilihan ON/OFF baru di Menu pilihan dan bawaannya ON: sebelum rebuild manual atau auto menimpa file RPF asli teratas, file aslinya disalin dulu ke Download/RPFEditorPro/backup folder tanggal-edit-rpf dengan nama aslinya, sekali per sesi edit per file. Ini terpisah dari backup sebelum pasang mod .oiv."
+            ))
+            addView(bodyText(
+                "• Mod lama di daftar Mod Terpasang: DLC tambahan lama di mods/update/android/dlcpacks yang belum ada catatan install-nya dan tidak ada padanannya di folder game asli kini tampil sebagai Mod lama dan bisa di-uninstall, termasuk mencabut baris dlclist.xml-nya. DLC bawaan seperti mpheist tidak ditampilkan."
+            ))
+            addView(bodyText(
+                "• Cari di semua RPF kini ada tombol Batal pencarian dan progresnya tetap bergerak saat arsip di dalam dipindai; hasil tampil bertahap dan ketuk hasil membuka arsip serta folder file itu, termasuk bila foldernya berisi banyak file atau filter jenis sedang aktif."
             ))
             addView(bodyText("⚠️ Selalu backup file RPF", bold = true))
             addView(bodyText(
@@ -8883,6 +9551,10 @@ class MainActivity : ComponentActivity() {
 
     private fun showProgress(message: String) {
         if (!::progressOverlay.isInitialized) return
+        progressCancelAction = null
+        if (::progressCancelButton.isInitialized) {
+            progressCancelButton.visibility = View.GONE
+        }
         progressText.text = message
         if (::progressDetail.isInitialized) progressDetail.visibility = View.GONE
         if (::progressBar.isInitialized) progressBar.visibility = View.GONE
@@ -8890,6 +9562,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hideProgress() {
+        progressCancelAction = null
+        if (::progressCancelButton.isInitialized) {
+            progressCancelButton.visibility = View.GONE
+            progressCancelButton.isEnabled = true
+            progressCancelButton.text = "✕ Batal pencarian"
+        }
         if (::progressOverlay.isInitialized) progressOverlay.visibility = View.GONE
     }
 
@@ -8903,10 +9581,17 @@ class MainActivity : ComponentActivity() {
         stage: String,
         current: Int,
         total: Int,
-        fileName: String? = null
+        fileName: String? = null,
+        cancelAction: (() -> Unit)? = null
     ) {
         runOnUiThread {
             if (!::progressOverlay.isInitialized) return@runOnUiThread
+            progressCancelAction = cancelAction
+            if (::progressCancelButton.isInitialized) {
+                progressCancelButton.visibility =
+                    if (cancelAction != null) View.VISIBLE
+                    else View.GONE
+            }
             progressText.text = stage
             if (::progressDetail.isInitialized) {
                 val count = if (total > 0) "$current dari $total" else ""
@@ -9666,9 +10351,14 @@ class MainActivity : ComponentActivity() {
                 "Buka RPF dulu.")
             return
         }
+        // v1.0.68: Batal pencarian kooperatif; pemeriksaan
+        // berhenti di arsip berikutnya dan hasil sementara
+        // yang sudah ketemu tetap ditampilkan.
+        val cancelled = AtomicBoolean(false)
+        val cancelAction: () -> Unit = { cancelled.set(true) }
         showPrepareProgress(
             "Mencari \"$query\" di semua RPF…",
-            0, sources.size)
+            0, sources.size, cancelAction = cancelAction)
         worker.execute {
             val hits = java.util.Collections
                 .synchronizedList(mutableListOf<GlobalHit>())
@@ -9688,7 +10378,7 @@ class MainActivity : ComponentActivity() {
                 chain: List<String>, depth: Int
             ) {
                 for (e in arch.entries) {
-                    if (hits.size >= 300) return
+                    if (cancelled.get() || hits.size >= 300) return
                     if (e.index == 0) continue
                     if (e.name.contains(q, ignoreCase = true) ||
                         e.displayPath.contains(
@@ -9702,14 +10392,24 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                if (depth >= 6) return
+                if (depth >= 6 || cancelled.get()) return
                 for (e in arch.entries) {
-                    if (hits.size >= 300 ||
+                    if (cancelled.get() || hits.size >= 300 ||
                         nestedScanned.get() >= 300) return
                     if (e.kind == RpfEntryKind.DIRECTORY ||
                         !e.name.lowercase(Locale.US)
                             .endsWith(".rpf")) continue
-                    nestedScanned.incrementAndGet()
+                    val nestedCount =
+                        nestedScanned.incrementAndGet()
+                    // v1.0.68: progres tetap bergerak selama
+                    // satu RPF besar dipindai, bukan hanya
+                    // saat satu RPF selesai.
+                    showPrepareProgress(
+                        "Mencari \"$query\" di semua RPF…",
+                        doneSources.get(), sources.size,
+                        "$archiveName • $nestedCount " +
+                            "arsip di dalam dipindai",
+                        cancelAction = cancelAction)
                     val childLength = if (e.storedSize == 0L)
                         e.uncompressedSize else e.storedSize
                     // Jalan cepat: tersimpan polos tanpa
@@ -9799,7 +10499,7 @@ class MainActivity : ComponentActivity() {
             for ((uriString, name) in sources) {
                 pool.execute {
                     try {
-                        if (hits.size < 300) {
+                        if (!cancelled.get() && hits.size < 300) {
                             val uri = Uri.parse(uriString)
                             val pfd = contentResolver
                                 .openFileDescriptor(uri, "r")
@@ -9826,7 +10526,8 @@ class MainActivity : ComponentActivity() {
                             .incrementAndGet()
                         showPrepareProgress(
                             "Mencari \"$query\" di semua RPF…",
-                            done, sources.size, name)
+                            done, sources.size, name,
+                            cancelAction = cancelAction)
                         latch.countDown()
                     }
                 }
@@ -9843,7 +10544,8 @@ class MainActivity : ComponentActivity() {
                 hideProgress()
                 showGlobalResults(
                     query, sorted, archivesScanned.get(),
-                    nestedScanned.get(), skipped.get())
+                    nestedScanned.get(), skipped.get(),
+                    cancelled.get())
             }
         }
     }
@@ -9851,7 +10553,7 @@ class MainActivity : ComponentActivity() {
     private fun showGlobalResults(
         query: String, hits: List<GlobalHit>,
         archivesScanned: Int, nestedScanned: Int,
-        skipped: Int
+        skipped: Int, cancelled: Boolean = false
     ) {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -9870,10 +10572,22 @@ class MainActivity : ComponentActivity() {
             setTextColor(Theme.c(203, 213, 225))
             setPadding(0, 0, 0, dp(8))
         })
+        if (cancelled && hits.isNotEmpty()) {
+            container.addView(TrTextView(this).apply {
+                text = "Pencarian dibatalkan, ini hasil " +
+                    "sementara yang sudah ketemu."
+                textSize = 13f
+                setTextColor(Theme.c(253, 186, 116))
+                setPadding(0, 0, 0, dp(8))
+            })
+        }
         lateinit var dialog: AlertDialog
         if (hits.isEmpty()) {
             container.addView(TrTextView(this).apply {
-                text = "Tidak ketemu. Coba kata yang lebih " +
+                text = if (cancelled)
+                    "Pencarian dibatalkan sebelum selesai, " +
+                        "belum ada hasil yang ketemu."
+                else "Tidak ketemu. Coba kata yang lebih " +
                     "pendek, atau buka RPF lain dulu supaya " +
                     "masuk riwayat dan ikut dicari."
                 textSize = 14f
@@ -9883,7 +10597,9 @@ class MainActivity : ComponentActivity() {
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        hits.forEach { hit ->
+        // v1.0.68: hasil tampil bertahap, 100 pertama dulu
+        // supaya dialog tidak membeku membangun 300 baris.
+        fun addHitRow(hit: GlobalHit) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = roundedBg(
@@ -9921,6 +10637,24 @@ class MainActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(6) })
         }
+        hits.take(100).forEach { addHitRow(it) }
+        if (hits.size > 100) {
+            lateinit var showAllButton: TextView
+            showAllButton = makeButton(
+                "Tampilkan semua hasil (${hits.size - 100} lagi)",
+                accent = false
+            ) {
+                list.removeView(showAllButton)
+                hits.drop(100).forEach { addHitRow(it) }
+            }.apply {
+                textSize = 13f
+                minimumHeight = dp(48)
+            }
+            list.addView(showAllButton, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) })
+        }
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = true
             addView(list)
@@ -9941,7 +10675,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openGlobalHit(hit: GlobalHit) {
         if (blockedByAutoRebuild()) return
-        if (hasStagedChanges()) {
+        if (anyStagedChangesInChain()) {
             toast("Simpan dulu perubahan di arsip ini " +
                 "sebelum membuka hasil pencarian.")
             return
@@ -9991,7 +10725,15 @@ class MainActivity : ComponentActivity() {
         ) target.displayPath.trim('/')
         else target.displayPath
             .substringBeforeLast('/', "")
-        visibleEntryLimit = 200
+        // v1.0.68: ketuk hasil membuka arsip + folder file
+        // itu. Filter jenis dimatikan dan batas tampil
+        // dinaikkan sampai file itu benar-benar terlihat
+        // di foldernya, bukan hanya preview-nya.
+        clothingFilter = ClothingFilter.ALL
+        val targetIndex = currentFolderRows(parsed)
+            .indexOfFirst { it.entry == target }
+        visibleEntryLimit = if (targetIndex >= 200)
+            targetIndex + 1 else 200
         selectedEntry = target
         clearSearch()
         info.text = "Ketemu: " + target.displayPath
@@ -11927,6 +12669,36 @@ class MainActivity : ComponentActivity() {
         container.addView(optionSwitchRow(
             "Backup otomatis sebelum pasang mod",
             oivBackupStatus, oivBackupSwitch
+        ), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+        // v1.0.68: backup otomatis sebelum rebuild RPF biasa
+        // (manual/auto), terpisah dari backup mod .oiv di
+        // atas, bawaan ON, tersimpan.
+        val editBackupStatus = TrTextView(this).apply {
+            text = if (editRpfAutoBackup())
+                "File RPF asli disalin dulu ke Download/RPFEditorPro/backup sebelum rebuild manual/auto menimpanya, sekali per sesi edit. Terpisah dari backup mod .oiv."
+            else
+                "Rebuild RPF biasa menimpa file asli tanpa backup otomatis. Backup mod .oiv tidak berubah."
+            textSize = 12f
+            setTextColor(Theme.c(139, 148, 167))
+        }
+        val editBackupSwitch = Switch(this).apply {
+            isChecked = editRpfAutoBackup()
+            contentDescription = "Backup otomatis sebelum rebuild RPF"
+            minHeight = dp(48)
+            setOnCheckedChangeListener { _, checked ->
+                getSharedPreferences("rpf_editor", MODE_PRIVATE).edit()
+                    .putBoolean("edit_rpf_auto_backup", checked).apply()
+                editBackupStatus.text = if (checked)
+                    "File RPF asli disalin dulu ke Download/RPFEditorPro/backup sebelum rebuild manual/auto menimpanya, sekali per sesi edit. Terpisah dari backup mod .oiv."
+                else
+                    "Rebuild RPF biasa menimpa file asli tanpa backup otomatis. Backup mod .oiv tidak berubah."
+            }
+        }
+        container.addView(optionSwitchRow(
+            "Backup otomatis sebelum rebuild RPF",
+            editBackupStatus, editBackupSwitch
         ), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(8) })
@@ -18054,6 +18826,8 @@ class MainActivity : ComponentActivity() {
 
     private fun renderOivHome(message: String? = null) {
         if (!::oivContent.isInitialized || oivInstalling) return
+        oivScreen = "home"
+        oivLastHomeMessage = message
         oivContent.removeAllViews()
         val tree = oivGameTreeUri()
         // v1.0.60 pilihan Yudha nomor 1: panduan di layar
@@ -18154,8 +18928,135 @@ class MainActivity : ComponentActivity() {
                 chooseOivFile.launch(arrayOf("*/*"))
             }
         }
+        // v1.0.68: Cek Mod sebelum pasang, tanpa mengubah
+        // apa pun. Boleh dipakai walau folder game belum
+        // dipilih; hasil cek menandainya gagal.
+        oivAddButton(oivContent, "🔎 Cek Mod", accent = false) {
+            chooseOivCheckFile.launch(arrayOf("*/*"))
+        }
         oivAddButton(oivContent, "🗂 Menu Backup", accent = false) {
             renderOivBackups()
+        }
+        // v1.0.66 Uninstall .oiv: dari file .oiv yang dipilih
+        // lagi atau uninstall.oiv dari modder-nya.
+        oivAddButton(
+            oivContent, "↩ Uninstall dari File .oiv",
+            accent = false
+        ) {
+            if (oivGameTreeUri() == null) {
+                toast("Pilih folder game dulu, contohnya " +
+                    "com.thegwchr.fuzzy, lalu Izinkan.")
+            } else {
+                chooseOivUninstallFile.launch(arrayOf("*/*"))
+            }
+        }
+        // v1.0.66: daftar Mod Terpasang dari catatan install
+        // (manifest), terpisah dari riwayat. v1.0.68: mod
+        // lama dlcpacks tanpa catatan ikut tampil di sini.
+        val manifests = oivLoadManifests()
+        val legacyMods = oivLegacyMods
+        if (tree != null && legacyMods == null) {
+            startOivLegacyScan(tree)
+        }
+        val installedHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(16), 0, dp(6))
+        }
+        installedHeader.addView(
+            oivText("Mod Terpasang", 15f, bold = true),
+            LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (tree != null) {
+            installedHeader.addView(oivButton(
+                "↻ Periksa ulang", accent = false
+            ) {
+                oivLegacyMods = null
+                renderOivHome(oivLastHomeMessage)
+            }.apply {
+                textSize = 11.5f; maxLines = 1; ellipsize = null
+                minimumHeight = dp(38)
+                setPadding(dp(10), dp(2), dp(10), dp(2))
+                background = glassBg(false, 999)
+                contentDescription = "Periksa ulang mod lama"
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)))
+        }
+        oivContent.addView(installedHeader)
+        if (manifests.isEmpty() &&
+            legacyMods.isNullOrEmpty()) {
+            oivContent.addView(oivText(
+                if (tree != null && legacyMods == null)
+                    "Memeriksa mod lama di folder mods…"
+                else "Belum ada catatan mod terpasang. " +
+                    "Mod yang dipasang mulai versi ini " +
+                    "tercatat di sini dan bisa di-uninstall " +
+                    "dari daftar ini.",
+                13f, muted = true))
+        }
+        if (manifests.isNotEmpty()) {
+            manifests.forEach { manifest ->
+                val card = oivCard()
+                card.addView(oivText(
+                    manifest.modName, 14f, bold = true))
+                card.addView(oivText(
+                    "Terpasang ${manifest.date} • " +
+                    "${manifest.entries.size} file" +
+                    if (manifest.dlcNames.isEmpty()) ""
+                    else " • dlclist: " +
+                        manifest.dlcNames.joinToString(", "),
+                    13f, muted = true
+                ).apply { setPadding(0, dp(3), 0, 0) })
+                oivAddButton(card, "↩ Uninstall") {
+                    prepareOivUninstall(
+                        manifest.modName,
+                        OivInstall.uninstallFromManifest(manifest),
+                        manifest.id, null)
+                }
+                oivContent.addView(card,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(8) })
+            }
+        }
+        // v1.0.68: mod lama dlcpacks tanpa catatan install
+        // dan tanpa padanan asli (bukan DLC bawaan).
+        if (tree != null && legacyMods == null &&
+            manifests.isNotEmpty()) {
+            oivContent.addView(oivText(
+                "Memeriksa mod lama di folder mods…",
+                13f, muted = true
+            ).apply { setPadding(0, dp(10), 0, 0) })
+        }
+        legacyMods?.forEach { legacy ->
+            val card = oivCard()
+            card.addView(oivText(
+                legacy.name, 14f, bold = true))
+            card.addView(oivText(
+                "Mod lama • mods/" + legacy.loosePath,
+                13f, muted = true
+            ).apply { setPadding(0, dp(3), 0, 0) })
+            card.addView(oivText(
+                "Tidak ada catatan install dan tidak ada " +
+                "padanannya di folder game asli, jadi ini " +
+                "mod tambahan, bukan DLC bawaan.",
+                13f, muted = true
+            ).apply { setPadding(0, dp(3), 0, 0) })
+            oivAddButton(card, "↩ Uninstall") {
+                // Root game diturunkan dari pindai folder,
+                // bukan target install lama yang basi.
+                oivTargets = emptyMap()
+                prepareOivUninstall(
+                    legacy.name,
+                    OivInstall.legacyUninstallActions(legacy),
+                    null, null)
+            }
+            oivContent.addView(card,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) })
         }
         val history = oivHistory()
         // v1.0.62 permintaan Yudha: Hapus riwayat di samping
@@ -18226,6 +19127,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun renderOivGuide() {
+        oivScreen = "other"
         if (!::oivContent.isInitialized || oivInstalling) return
         oivContent.removeAllViews()
         oivAddButton(oivContent, "← Kembali", accent = false, top = 0) {
@@ -18257,6 +19159,344 @@ Catatan:
         ).apply { topMargin = dp(10) })
     }
 
+    // v1.0.68: pindai mod lama dlcpacks di folder game
+    // terpilih, di worker supaya UI tidak membeku. Hasil
+    // disaring logika murni OivInstall.legacyDlcMods:
+    // DLC bawaan yang ada padanan aslinya tidak tampil.
+    private fun startOivLegacyScan(tree: Uri) {
+        if (oivLegacyScanning) return
+        oivLegacyScanning = true
+        worker.execute {
+            val found = try {
+                val rpfs = oivScanRpfs(tree)
+                val manifests = oivLoadManifests()
+                OivInstall.legacyDlcMods(
+                    rpfs.map { it.second },
+                    manifests.flatMap { it.dlcNames }.toSet(),
+                    manifests.flatMap { manifest ->
+                        manifest.entries.mapNotNull {
+                            it.loosePath }
+                    }.toSet())
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            runOnUiThread {
+                oivLegacyScanning = false
+                oivLegacyMods = found
+                if (oivScreen == "home" && !oivInstalling) {
+                    renderOivHome(oivLastHomeMessage)
+                }
+            }
+        }
+    }
+
+    /**
+     * Baca assembly.xml dari paket .oiv. Bila file yang
+     * dipilih zip berisi file .oiv di dalamnya, assembly
+     * di dalam .oiv itu yang dibaca. Mengembalikan teks
+     * assembly dan true bila langsung dari file terpilih
+     * (bukan zip pembungkus).
+     */
+    private fun oivReadAssembly(uri: Uri): Pair<String, Boolean> {
+        var direct: String? = null
+        var nested: String? = null
+        val input = contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException(
+                "File .oiv tidak dapat dibuka.")
+        input.use { stream ->
+            java.util.zip.ZipInputStream(stream).use { zip ->
+                var e = zip.nextEntry
+                while (e != null && direct == null &&
+                    nested == null) {
+                    val entryName = e.name.lowercase()
+                    when {
+                        entryName.endsWith("assembly.xml") ->
+                            direct = zip.readBytes()
+                                .toString(Charsets.UTF_8)
+                        entryName.endsWith(".oiv") &&
+                            !e.isDirectory -> {
+                            // Zip di dalam zip: baca assembly
+                            // dari entri .oiv ini tanpa
+                            // mengekstrak seluruh isinya.
+                            val inner =
+                                java.util.zip.ZipInputStream(zip)
+                            var ie = inner.nextEntry
+                            while (ie != null && nested == null) {
+                                if (ie.name.lowercase()
+                                        .endsWith("assembly.xml")
+                                ) {
+                                    nested = inner.readBytes()
+                                        .toString(Charsets.UTF_8)
+                                } else {
+                                    ie = inner.nextEntry
+                                }
+                            }
+                        }
+                    }
+                    if (direct == null && nested == null) {
+                        e = zip.nextEntry
+                    }
+                }
+            }
+        }
+        val xml = direct ?: nested
+            ?: throw IllegalStateException(
+                "File ini bukan paket .oiv: assembly.xml " +
+                "tidak ditemukan di dalamnya.")
+        return xml to (direct != null)
+    }
+
+    // v1.0.68 Cek Mod: periksa paket .oiv sebelum pasang
+    // TANPA mengubah apa pun (tidak menyalin ke mods,
+    // tidak backup, tidak menulis dlclist).
+    private fun onOivCheckFilePicked(uri: Uri) {
+        oivScreen = "other"
+        renderOivHome("Memeriksa file .oiv…")
+        oivScreen = "other"
+        worker.execute {
+            try {
+                val (xml, direct) = oivReadAssembly(uri)
+                val plan = OivInstall.parseAssembly(xml)
+                require(plan.actions.isNotEmpty()) {
+                    "Paket .oiv ini tidak berisi perintah pasang."
+                }
+                val tree = oivGameTreeUri()
+                val rpfs = if (tree != null) {
+                    try { oivScanRpfs(tree) }
+                    catch (_: Throwable) { emptyList() }
+                } else emptyList()
+                val targetArchs = plan.runnable
+                    .filter { it.loosePath == null }
+                    .map { it.archivePath }.distinct()
+                    .toMutableList()
+                if (plan.dlcNames.isNotEmpty() &&
+                    targetArchs.none {
+                        it.equals("update/update.rpf", true) }
+                ) targetArchs.add("update/update.rpf")
+                val targets = targetArchs.mapNotNull { arch ->
+                    oivResolveTarget(arch, rpfs)?.let {
+                        arch to it }
+                }.toMap()
+                val archives = targetArchs.map { arch ->
+                    val target = targets[arch]
+                    OivInstall.ArchiveCheck(
+                        OivInstall.mapArchivePath(arch),
+                        existsInMods = target != null &&
+                            !target.needsModsCopy,
+                        existsOriginal = target != null &&
+                            target.needsModsCopy)
+                }
+                // Ruang: hitungan yang sama dengan install.
+                val updForDlclist =
+                    if (plan.dlcNames.isEmpty()) null
+                    else targets.entries.firstOrNull {
+                        it.key.equals(
+                            "update/update.rpf", true)
+                    }?.value
+                val space = OivInstall.spaceNeed(
+                    targetArchs.mapNotNull { arch ->
+                        targets[arch]?.let { t ->
+                            OivInstall.SpaceTarget(
+                                t.displayPath
+                                    .substringAfterLast('/'),
+                                t.size, t.needsModsCopy)
+                        }
+                    },
+                    backupOn = oivAutoBackup(),
+                    extraTemp = updForDlclist?.size ?: 0L,
+                    extraTempName = "update.rpf (dlclist.xml)")
+                val free = oivFreeBytes()
+                // dlclist: baca saja dari salinan mods/asli.
+                val dlclistPresent =
+                    mutableMapOf<String, Boolean?>()
+                if (plan.dlcNames.isNotEmpty()) {
+                    val text = updForDlclist?.let { target ->
+                        try {
+                            val parsed = contentResolver
+                                .openFileDescriptor(
+                                    target.uri, "r")
+                                ?.use { pfd ->
+                                    Rpf7Archive.parse(
+                                        pfd, target.size)
+                                }
+                            val entry = parsed?.entries
+                                ?.firstOrNull {
+                                    it.displayPath.equals(
+                                        "common/data/dlclist.xml",
+                                        true)
+                                }
+                            if (entry == null) null else {
+                                val bytes =
+                                    java.io.ByteArrayOutputStream()
+                                        .also { out ->
+                                            contentResolver
+                                                .openFileDescriptor(
+                                                    target.uri, "r")
+                                                ?.use { pfd ->
+                                                    Rpf7Archive
+                                                        .extractEntry(
+                                                            pfd, entry,
+                                                            out)
+                                                }
+                                        }.toByteArray()
+                                bytes.toString(Charsets.UTF_8)
+                                    .takeIf {
+                                        it.contains("<") &&
+                                        it.contains(
+                                            "dlcpacks", true)
+                                    }
+                            }
+                        } catch (_: Throwable) { null }
+                    }
+                    for (name in plan.dlcNames) {
+                        dlclistPresent[name] = text?.let {
+                            OivInstall.dlclistHas(it, name) }
+                    }
+                }
+                val items = OivInstall.checkMod(
+                    OivInstall.CheckInput(
+                        gameFolderChosen = tree != null,
+                        archives = archives,
+                        spaceNeedBytes = space.bytes,
+                        freeBytes = free,
+                        dangerousSkipped = plan.skipped.size,
+                        minimapFiles = OivInstall
+                            .runnableMinimapOrMapActions(plan)
+                            .map { it.fileName }.distinct(),
+                        dlcNames = plan.dlcNames,
+                        dlclistPresent = dlclistPresent,
+                        runnableCount = plan.runnable.size))
+                runOnUiThread {
+                    renderOivCheckResult(
+                        plan.modName, items, space.bytes,
+                        free, uri, direct)
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    renderOivHome(describeError(
+                        "Cek Mod gagal", e))
+                }
+            }
+        }
+    }
+
+    private fun oivCheckItemText(
+        item: OivInstall.CheckItem
+    ): String = when (item.code) {
+        "game_folder" ->
+            if (item.level == OivInstall.CheckLevel.OK)
+                "Folder game sudah dipilih."
+            else "Folder game belum dipilih. Pilih folder " +
+                "game dulu sebelum memasang mod."
+        "no_runnable" ->
+            "Tidak ada perintah pasang yang bisa " +
+                "dijalankan dari paket ini."
+        "archive_none" ->
+            "Tidak ada arsip tujuan yang dibutuhkan, " +
+                "mod ini file lepas saja."
+        "archive_mods" ->
+            "Arsip tujuan ada di folder mods."
+        "archive_original" ->
+            "Arsip tujuan ada di folder game asli dan " +
+                "akan disalin dulu ke mods."
+        "archive_missing" ->
+            "Arsip tujuan tidak ditemukan di folder mods " +
+                "maupun folder game asli."
+        "space" ->
+            if (item.level == OivInstall.CheckLevel.OK)
+                "Ruang penyimpanan cukup untuk proses pasang."
+            else "Ruang penyimpanan tidak cukup untuk " +
+                "proses pasang."
+        "dangerous_none" -> "Tidak ada perintah berbahaya."
+        "dangerous_skipped" ->
+            "Ada perintah berbahaya yang akan dilewati " +
+                "demi keamanan."
+        "minimap_none" -> "Tidak ada file minimap/peta PC."
+        "minimap" ->
+            "Ada file minimap/peta PC yang bisa membuat " +
+                "minimap port kosong atau bug."
+        "dlclist_none" -> "Tidak perlu baris dlclist.xml."
+        "dlclist_present" -> "Baris dlclist.xml sudah ada."
+        "dlclist_needed" ->
+            "Baris dlclist.xml dibutuhkan dan akan ditulis " +
+                "otomatis saat pasang."
+        "dlclist_unknown" ->
+            "Baris dlclist.xml dibutuhkan, tetapi " +
+                "dlclist.xml tidak terbaca sebagai teks, " +
+                "jadi barisnya mungkin perlu ditambah manual."
+        else -> item.code
+    }
+
+    private fun renderOivCheckResult(
+        modName: String,
+        items: List<OivInstall.CheckItem>,
+        spaceNeedBytes: Long, freeBytes: Long,
+        uri: Uri, directOiv: Boolean
+    ) {
+        oivScreen = "other"
+        oivContent.removeAllViews()
+        oivContent.addView(oivText(
+            "Hasil Cek Mod", 17f, bold = true))
+        oivContent.addView(oivText(
+            modName, 13f, muted = true
+        ).apply { setPadding(0, dp(2), 0, dp(4)) })
+        oivContent.addView(oivText(
+            "Pemeriksaan ini tidak mengubah file apa pun.",
+            13f, muted = true
+        ).apply { setPadding(0, 0, 0, dp(6)) })
+        for (item in items) {
+            val icon = when (item.level) {
+                OivInstall.CheckLevel.OK -> "✅"
+                OivInstall.CheckLevel.WARN -> "⚠️"
+                OivInstall.CheckLevel.FAIL -> "❌"
+            }
+            val card = oivCard()
+            card.addView(oivText(
+                "$icon " + oivCheckItemText(item),
+                14f, bold = true))
+            val detail = when (item.code) {
+                "space" ->
+                    "Butuh sekitar " +
+                        formatSize(spaceNeedBytes) +
+                        " bebas untuk proses pasang" +
+                        (if (oivAutoBackup())
+                            " termasuk backup" else "") +
+                        ", sisa sekarang " +
+                        formatSize(freeBytes) + "."
+                "dangerous_skipped" ->
+                    "Perintah yang dilewati: " + item.detail
+                "dlclist_present", "dlclist_needed",
+                "dlclist_unknown" ->
+                    "dlcpacks:/" + item.detail + "/"
+                else -> item.detail
+            }
+            if (detail.isNotEmpty()) {
+                card.addView(oivText(
+                    detail, 13f, muted = true
+                ).apply { setPadding(0, dp(3), 0, 0) })
+            }
+            oivContent.addView(card,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) })
+        }
+        if (directOiv) {
+            oivAddButton(oivContent, "Pasang Mod Ini") {
+                if (oivGameTreeUri() == null) {
+                    toast("Pilih folder game dulu, contohnya " +
+                        "com.thegwchr.fuzzy, lalu Izinkan.")
+                } else {
+                    onOivFilePicked(uri)
+                }
+            }
+        }
+        oivAddButton(oivContent, "← Kembali",
+            accent = false) {
+            renderOivHome()
+        }
+    }
+
     private fun oivHistory(): List<String> =
         getSharedPreferences("rpf_editor", MODE_PRIVATE)
             .getString("oiv_history", null)
@@ -18268,6 +19508,31 @@ Catatan:
         getSharedPreferences("rpf_editor", MODE_PRIVATE).edit()
             .putString("oiv_history", all.joinToString("\n---\n"))
             .apply()
+    }
+
+    // v1.0.66: catatan install (manifest) di penyimpanan
+    // aplikasi, terpisah dari riwayat. Menghapus riwayat
+    // tidak menghapus manifest, jadi uninstall dari daftar
+    // Mod Terpasang tetap bisa.
+    private fun oivManifestsFile(): File =
+        File(filesDir, "oiv_manifests.txt")
+
+    private fun oivLoadManifests(): List<OivInstall.Manifest> =
+        try {
+            if (!oivManifestsFile().isFile) emptyList()
+            else oivManifestsFile().readText()
+                .split("\n===\n")
+                .mapNotNull { OivInstall.decodeManifest(it) }
+        } catch (_: Throwable) { emptyList() }
+
+    private fun oivSaveManifests(
+        list: List<OivInstall.Manifest>
+    ) {
+        try {
+            oivManifestsFile().writeText(
+                list.joinToString("\n===\n") {
+                    OivInstall.encodeManifest(it) })
+        } catch (_: Throwable) { }
     }
 
     private fun onOivGameTreePicked(uri: Uri) {
@@ -18294,6 +19559,7 @@ Catatan:
                     getSharedPreferences("rpf_editor", MODE_PRIVATE)
                         .edit().putString("oiv_game_tree", uri.toString())
                         .apply()
+                    oivLegacyMods = null
                     renderOivHome(
                         "Folder game ditemukan. Sekarang tekan " +
                         "Pilih File .oiv untuk memasang mod."
@@ -18809,6 +20075,7 @@ Catatan:
                     oivTargets = targets
                     oivPayloadX64 = payloadX64
                     oivNestedMissing = nestedMissing
+                    oivPlanExisting = existing
                     renderOivPlan(existing)
                 }
             } catch (e: Throwable) {
@@ -18821,12 +20088,48 @@ Catatan:
     }
 
     private fun renderOivPlan(existing: Set<String>) {
+        oivScreen = "other"
         val plan = oivPlan ?: return renderOivHome()
         oivContent.removeAllViews()
         oivContent.addView(oivText(
             "Rencana Pasang", 17f, bold = true))
         oivContent.addView(oivText(plan.modName, 13f, muted = true)
             .apply { setPadding(0, dp(2), 0, dp(10)) })
+        // v1.0.68: peringatan minimap/peta PC. File peta PC
+        // bisa membuat minimap port kosong/bug; peringatan
+        // saja, Pasang Sekarang dan Batal tetap bisa.
+        val minimapActions =
+            OivInstall.runnableMinimapOrMapActions(plan)
+        if (minimapActions.isNotEmpty()) {
+            val warnCard = oivCard()
+            warnCard.addView(oivText(
+                "⚠️ Peringatan minimap/peta PC",
+                15f, bold = true))
+            warnCard.addView(oivText(
+                "Mod ini memasang atau menghapus file " +
+                "minimap/peta PC. File peta PC bisa membuat " +
+                "minimap port ini kosong atau bug. Periksa " +
+                "nama file di bawah ini; kamu tetap bisa " +
+                "menekan Pasang Sekarang untuk lanjut atau " +
+                "Batal untuk membatalkan.",
+                13f
+            ).apply { setPadding(0, dp(4), 0, 0) })
+            warnCard.addView(oivText(
+                "File minimap/peta:",
+                13f, bold = true
+            ).apply { setPadding(0, dp(8), 0, 0) })
+            minimapActions
+                .map { it.fileName }.distinct()
+                .forEach { name ->
+                    warnCard.addView(oivText(
+                        "• $name", 13f, muted = true))
+                }
+            oivContent.addView(warnCard,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(10) })
+        }
         val missing = plan.runnable
             .filter { it.loosePath == null }
             .map { it.archivePath }.distinct()
@@ -19142,6 +20445,81 @@ Catatan:
             DocumentsContract.buildDocumentUriUsingTree(
                 tree, parentId),
             "application/octet-stream", fileName)
+    }
+
+
+    /**
+     * v1.0.67: sesudah uninstall menghapus file lepas
+     * terakhir, folder kosongnya ikut dibersihkan naik ke
+     * folder induk selama kosong (mis. dlcpacks/<nama>).
+     * Folder dlcpacks/mods/update/game dan root tidak
+     * pernah dihapus; folder berisi file lain dibiarkan.
+     * Kembalikan path tampilan folder yang terhapus.
+     */
+    private fun oivDeleteEmptyLooseFolders(
+        loosePath: String
+    ): List<String> {
+        val tree = oivGameTreeUri() ?: return emptyList()
+        val rootRel = oivGameRootRel()
+        val rel = rootRel + "mods/" + loosePath
+        var dirRel = rel.substringBeforeLast('/', "")
+        val removed = mutableListOf<String>()
+        val protectedNames = setOf(
+            "dlcpacks", "mods", "update", "game")
+        while (dirRel.isNotEmpty()) {
+            val name = dirRel.substringAfterLast('/')
+            // Berhenti di folder struktur game / root game:
+            // hanya folder di bawah mods/ yang boleh dibersihkan.
+            val belowMods = dirRel.removePrefix(rootRel)
+            if (!belowMods.lowercase().startsWith("mods/") ||
+                name.lowercase() in protectedNames
+            ) break
+            // Id folder: dari peta pindai, atau jalan dari root.
+            var dirId = oivDirIds[dirRel.lowercase()]
+            if (dirId == null) {
+                var parentId = oivDirIds[""] ?:
+                    DocumentsContract.getTreeDocumentId(tree)
+                var walked = ""
+                var ok = true
+                for (part in dirRel.split('/')) {
+                    walked = if (walked.isEmpty()) part
+                        else "$walked/$part"
+                    val child = oivFindChild(tree, parentId, part)
+                    if (child == null || child.second !=
+                        DocumentsContract.Document.MIME_TYPE_DIR
+                    ) { ok = false; break }
+                    parentId = child.first
+                    oivDirIds = oivDirIds +
+                        (walked.lowercase() to parentId)
+                }
+                if (!ok) break
+                dirId = parentId
+            }
+            // Periksa kosong dulu (setara DocumentFile.listFiles):
+            // masih ada isi apa pun = jangan hapus, berhenti naik.
+            var childCount = 0
+            try {
+                contentResolver.query(
+                    DocumentsContract
+                        .buildChildDocumentsUriUsingTree(tree, dirId),
+                    arrayOf(DocumentsContract.Document
+                        .COLUMN_DOCUMENT_ID),
+                    null, null, null
+                )?.use { c -> childCount = c.count }
+            } catch (_: Throwable) { break }
+            if (childCount > 0) break
+            val deleted = try {
+                DocumentsContract.deleteDocument(
+                    contentResolver,
+                    DocumentsContract.buildDocumentUriUsingTree(
+                        tree, dirId))
+            } catch (_: Throwable) { false }
+            if (!deleted) break
+            removed.add(belowMods)
+            oivDirIds = oivDirIds - dirRel.lowercase()
+            dirRel = dirRel.substringBeforeLast('/', "")
+        }
+        return removed
     }
 
     private fun oivSafeName(name: String): String =
@@ -19833,6 +21211,13 @@ Catatan:
                 val installedLines = mutableListOf<String>()
                 val looseActions = plan.runnable
                     .filter { it.loosePath != null }
+                // v1.0.66: file lepas yang sudah ada sebelum
+                // install = di-replace, bukan tambahan.
+                val looseExisted = looseActions
+                    .filter {
+                        oivLooseDestUri(it.loosePath!!,
+                            create = false) != null
+                    }.map { it.loosePath!! }.toSet()
                 if (oivAutoBackup() && looseActions.isNotEmpty()) {
                     setStep(step, "Berjalan")
                     for (action in looseActions) {
@@ -20371,7 +21756,55 @@ Catatan:
                             else "Tanpa backup otomatis (OFF)"
                         })
                 }
+                // v1.0.66: simpan catatan install untuk
+                // uninstall, terpisah dari riwayat.
+                try {
+                    val backupByName = backups.associateBy {
+                        it.displayPath.substringAfterLast('/')
+                            .lowercase() }
+                    val manifestEntries = plan.runnable.map { a ->
+                        val existed = if (a.loosePath != null) {
+                            a.loosePath in looseExisted
+                        } else {
+                            val key = a.archivePath.lowercase() +
+                                "|" + (if (a.nestedChain.isEmpty())
+                                    "" else a.nestedChain
+                                    .joinToString("|") {
+                                        it.lowercase() } + "|") +
+                                a.innerPath.lowercase()
+                            key in oivPlanExisting
+                        }
+                        val backup = backupByName[
+                            (a.loosePath ?: a.mappedArchivePath)
+                                .substringAfterLast('/')
+                                .lowercase()]
+                        OivInstall.ManifestEntry(
+                            when {
+                                a.kind ==
+                                    OivInstall.Kind.DELETE ->
+                                    OivInstall.ManifestKind.DELETED
+                                existed ->
+                                    OivInstall.ManifestKind.REPLACED
+                                else ->
+                                    OivInstall.ManifestKind.ADDED
+                            },
+                            a.mappedArchivePath, a.nestedChain,
+                            a.innerPath, a.loosePath,
+                            backup?.backupUri ?: "",
+                            backup?.displayPath ?: "")
+                    }
+                    val manifest = OivInstall.Manifest(
+                        System.currentTimeMillis().toString(),
+                        plan.modName,
+                        java.text.SimpleDateFormat(
+                            "yyyy-MM-dd", java.util.Locale.US
+                        ).format(java.util.Date()),
+                        manifestEntries, plan.dlcNames)
+                    oivSaveManifests(
+                        listOf(manifest) + oivLoadManifests())
+                } catch (_: Throwable) { }
                 oivSaveHistory(summary)
+                oivLegacyMods = null
                 runOnUiThread {
                     stopOivStepAnimations()
                     oivInstalling = false
@@ -20417,6 +21850,7 @@ Catatan:
         dlclistLines: List<String> = emptyList(),
         dlclistManual: List<String> = emptyList()
     ) {
+        oivScreen = "other"
         oivContent.removeAllViews()
         oivContent.addView(oivText(
             "Install Selesai", 17f, bold = true))
@@ -20486,7 +21920,1181 @@ Catatan:
         oivAddButton(oivContent, "Selesai") { renderOivHome() }
     }
 
+    // ---------- v1.0.66 Uninstall .oiv ----------
+    // Tiga jalan: daftar Mod Terpasang (manifest), pilih
+    // file .oiv mod yang sama lagi, atau uninstall.oiv dari
+    // modder. Semua lewat Rencana Uninstall. File tambahan
+    // dihapus, file replace diisi ulang dari backup bila ada
+    // atau dari file asli game yang belum disentuh, baris
+    // dlclist dicabut, hanya folder mods diubah.
+
+    private fun prepareOivUninstall(
+        modName: String,
+        actions: List<OivInstall.UninstallAction>,
+        manifestId: String?, payloadUri: Uri?
+    ) {
+        oivUninstallModName = modName
+        oivUninstallActions = actions
+        oivUninstallManifestId = manifestId
+        oivUninstallPayloadUri = payloadUri
+        renderOivUninstallPlan()
+    }
+
+    private fun onOivUninstallFilePicked(uri: Uri) {
+        val tree = oivGameTreeUri()
+        if (tree == null) {
+            toast("Pilih folder game dulu.")
+            return
+        }
+        renderOivHome("Membaca file .oiv…")
+        worker.execute {
+            try {
+                var assembly: String? = null
+                contentResolver.openInputStream(uri)?.use { input ->
+                    java.util.zip.ZipInputStream(input).use { zip ->
+                        var e = zip.nextEntry
+                        while (e != null) {
+                            if (e.name.lowercase()
+                                    .endsWith("assembly.xml")
+                            ) {
+                                assembly = zip.readBytes()
+                                    .toString(Charsets.UTF_8)
+                                break
+                            }
+                            e = zip.nextEntry
+                        }
+                    }
+                } ?: throw IllegalStateException(
+                    "File .oiv tidak dapat dibuka.")
+                val xml = assembly ?: throw IllegalStateException(
+                    "File ini bukan paket .oiv: assembly.xml " +
+                    "tidak ditemukan di dalamnya.")
+                val plan = OivInstall.parseAssembly(xml)
+                require(plan.actions.isNotEmpty()) {
+                    "Paket .oiv ini tidak berisi perintah."
+                }
+                val isUninstaller =
+                    OivInstall.looksLikeUninstaller(plan)
+                // Kunci file yang ada di arsip/file ASLI game
+                // (bukan mods): yang ada = dulu di-replace,
+                // yang tidak ada = tambahan dari mod.
+                val originalKeys = mutableSetOf<String>()
+                if (!isUninstaller) {
+                    val rpfs = oivScanRpfs(tree)
+                    val archs = plan.runnable
+                        .filter { it.loosePath == null }
+                        .map { it.mappedArchivePath }.distinct()
+                    for (arch in archs) {
+                        val orig = oivResolveOriginal(arch, rpfs)
+                            ?: continue
+                        try {
+                            contentResolver.openFileDescriptor(
+                                orig.uri, "r"
+                            )?.use { pfd ->
+                                Rpf7Archive.parse(pfd, orig.size)
+                                    .entries.forEach { entry ->
+                                        originalKeys.add(
+                                            arch.lowercase() +
+                                            "||" + entry.displayPath
+                                                .lowercase())
+                                    }
+                            }
+                        } catch (_: Throwable) { }
+                        // Arsip bersarang di asli.
+                        val chains = plan.runnable
+                            .filter {
+                                it.mappedArchivePath == arch &&
+                                it.nestedChain.isNotEmpty()
+                            }.map { it.nestedChain }.distinct()
+                        if (chains.isNotEmpty()) {
+                            val probeDir = File(cacheDir,
+                                "oiv_un_probe_" +
+                                System.nanoTime())
+                                .apply { mkdirs() }
+                            try {
+                                for (chain in chains) {
+                                    val nested = oivExtractNested(
+                                        orig, chain, probeDir)
+                                        ?: continue
+                                    try {
+                                        ParcelFileDescriptor.open(
+                                            nested,
+                                            ParcelFileDescriptor
+                                                .MODE_READ_ONLY
+                                        ).use { pfd ->
+                                            Rpf7Archive.parse(
+                                                pfd,
+                                                nested.length())
+                                                .entries.forEach {
+                                                    entry ->
+                                                    originalKeys.add(
+                                                        arch.lowercase() +
+                                                        "|" + chain
+                                                            .joinToString("|") {
+                                                                it.lowercase() } +
+                                                        "|" + entry
+                                                            .displayPath
+                                                            .lowercase())
+                                                }
+                                        }
+                                    } catch (_: Throwable) { }
+                                }
+                            } finally {
+                                probeDir.deleteRecursively()
+                            }
+                        }
+                    }
+                    for (a in plan.runnable) {
+                        val loose = a.loosePath ?: continue
+                        if (rpfs.any { (_, rel) ->
+                                val r = rel.lowercase()
+                                !r.contains("/mods/") &&
+                                (r.endsWith("/" +
+                                    loose.lowercase()) ||
+                                    r == loose.lowercase())
+                            }
+                        ) originalKeys.add(
+                            "loose|" + loose.lowercase())
+                    }
+                }
+                val actions = OivInstall.uninstallFromPlan(
+                    plan, originalKeys, isUninstaller)
+                runOnUiThread {
+                    prepareOivUninstall(
+                        plan.modName, actions, null,
+                        if (isUninstaller) uri else null)
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    renderOivHome(describeError(
+                        "Membaca file .oiv gagal", e))
+                }
+            }
+        }
+    }
+
+    /** Arsip ASLI game (bukan salinan mods) untuk restore. */
+    private fun oivResolveOriginal(
+        mappedArchivePath: String,
+        rpfs: List<Pair<Uri, String>>
+    ): OivTarget? {
+        val want = mappedArchivePath.lowercase()
+        val base = want.substringAfterLast('/')
+        fun score(rel: String): Int {
+            val r = rel.lowercase()
+            val inMods = r.contains("/mods/") ||
+                r.startsWith("mods/")
+            return when {
+                !inMods && (r.endsWith("/$want") ||
+                    r == want) -> 0
+                !inMods && r.substringAfterLast('/') == base -> 1
+                else -> 9
+            }
+        }
+        val best = rpfs.minByOrNull { score(it.second) }
+            ?: return null
+        if (score(best.second) >= 9) return null
+        var size = 0L
+        try {
+            contentResolver.openFileDescriptor(best.first, "r")
+                ?.use {
+                    size = Os.fstat(it.fileDescriptor).st_size
+                }
+        } catch (_: Throwable) { }
+        return OivTarget(
+            best.first, mappedArchivePath, size,
+            needsModsCopy = false, sourceRel = best.second,
+            archivePath = mappedArchivePath)
+    }
+
+    private fun renderOivUninstallPlan() {
+        oivScreen = "other"
+        val actions = oivUninstallActions
+        oivContent.removeAllViews()
+        oivContent.addView(oivText(
+            "Rencana Uninstall", 17f, bold = true))
+        oivContent.addView(oivText(
+            oivUninstallModName, 13f, muted = true
+        ).apply { setPadding(0, dp(2), 0, dp(10)) })
+        // Peringatan install lebih baru menyentuh file sama.
+        val manifests = oivLoadManifests()
+        val myIndex = manifests.indexOfFirst {
+            it.id == oivUninstallManifestId }
+        val myKeys = actions.map { it.key }.toSet()
+        val newer = if (myIndex > 0) {
+            manifests.take(myIndex).filter { m ->
+                m.entries.any { it.key in myKeys } }
+        } else if (myIndex < 0) {
+            manifests.filter { m ->
+                m.entries.any { it.key in myKeys } &&
+                !m.modName.equals(oivUninstallModName, true) }
+        } else emptyList()
+        if (newer.isNotEmpty()) {
+            oivContent.addView(oivText(
+                "⚠️ Mod yang dipasang sesudahnya menyentuh " +
+                "file yang sama: " +
+                newer.joinToString(", ") { it.modName } +
+                ". Uninstall ini mengembalikan keadaan " +
+                "sebelum mod ini, jadi mod sesudahnya bisa " +
+                "ikut hilang pada file itu.",
+                13f
+            ).apply { setPadding(0, 0, 0, dp(10)) })
+        }
+        for (action in actions) {
+            val card = oivCard()
+            val label = when (action.kind) {
+                OivInstall.UninstallKind.DELETE_LOOSE,
+                OivInstall.UninstallKind.DELETE_INNER ->
+                    "Hapus file tambahan"
+                OivInstall.UninstallKind.RESTORE_LOOSE,
+                OivInstall.UninstallKind.RESTORE_INNER ->
+                    "Kembalikan file asli"
+                OivInstall.UninstallKind.PAYLOAD_LOOSE,
+                OivInstall.UninstallKind.PAYLOAD_INNER ->
+                    "Kembalikan dari uninstall.oiv"
+                OivInstall.UninstallKind.REMOVE_DLCLIST ->
+                    "Cabut baris dlclist.xml"
+                OivInstall.UninstallKind.SKIP ->
+                    "Dilewati demi keamanan"
+            }
+            card.addView(oivText(
+                "$label ${action.fileName}", 14f, bold = true))
+            val where = when {
+                action.kind ==
+                    OivInstall.UninstallKind.REMOVE_DLCLIST ->
+                    "Baris dlcpacks:/${action.dlcName}/ dicabut " +
+                    "dari dlclist.xml di mods/update/update.rpf."
+                action.loosePath != null ->
+                    "di mods/${action.loosePath} (file lepas)"
+                action.nestedChain.isNotEmpty() ->
+                    "di mods/${action.archivePath} di dalam " +
+                    action.nestedChain.joinToString(" → ") +
+                    (if (action.innerPath
+                            .substringBeforeLast('/', "")
+                            .isEmpty()) ""
+                     else " → " + action.innerPath
+                         .substringBeforeLast('/') + "/")
+                else ->
+                    "di mods/${action.archivePath}" +
+                    (if (action.innerPath
+                            .substringBeforeLast('/', "")
+                            .isEmpty()) " di folder utama"
+                     else " di dalam " + action.innerPath
+                         .substringBeforeLast('/') + "/")
+            }
+            val sourceNote = when (action.kind) {
+                OivInstall.UninstallKind.RESTORE_INNER,
+                OivInstall.UninstallKind.RESTORE_LOOSE ->
+                    if (action.backupUri.isNotEmpty())
+                        " Diisi ulang dari backup " +
+                        action.backupDisplay + "."
+                    else " Diisi ulang dari file asli game " +
+                        "yang belum pernah disentuh."
+                else -> ""
+            }
+            card.addView(oivText(
+                where + sourceNote, 13f, muted = true
+            ).apply { setPadding(0, dp(3), 0, 0) })
+            if (action.skipReason != null) {
+                card.addView(oivText(
+                    "Tidak dilakukan: ${action.skipReason}.",
+                    13f
+                ).apply { setPadding(0, dp(3), 0, 0) })
+            }
+            oivContent.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) })
+        }
+        oivContent.addView(oivText(
+            "Hanya folder mods yang diubah, file asli di " +
+            "folder game tidak diubah.",
+            13f, muted = true
+        ).apply { setPadding(0, dp(12), 0, 0) })
+        oivAddButton(oivContent, "Uninstall Sekarang") {
+            startOivUninstall()
+        }
+        oivAddButton(oivContent, "Batal", accent = false) {
+            oivUninstallActions = emptyList()
+            renderOivHome()
+        }
+    }
+
+    /** Ekstrak satu entri (boleh bersarang) dari arsip Uri. */
+    private fun oivExtractEntryFrom(
+        archiveUri: Uri, archiveSize: Long,
+        chain: List<String>, innerPath: String,
+        stageDir: File, tag: String
+    ): File? {
+        var currentUri: Uri? = archiveUri
+        var currentFile: File? = null
+        var currentSize = archiveSize
+        val levels = chain + innerPath
+        for ((depth, level) in levels.withIndex()) {
+            val parsed = try {
+                if (currentFile != null) {
+                    ParcelFileDescriptor.open(
+                        currentFile,
+                        ParcelFileDescriptor.MODE_READ_ONLY
+                    ).use { pfd ->
+                        Rpf7Archive.parse(pfd, currentFile.length())
+                    }
+                } else {
+                    contentResolver.openFileDescriptor(
+                        currentUri!!, "r"
+                    )?.use { pfd ->
+                        Rpf7Archive.parse(pfd, currentSize)
+                    }
+                }
+            } catch (_: Throwable) { null } ?: return null
+            val entry = oivFindNestedEntry(parsed, level)
+                ?: parsed.entries.firstOrNull {
+                    it.displayPath.equals(level, true) }
+                ?: return null
+            val out = File(stageDir,
+                "restore_${tag}_$depth")
+            try {
+                out.outputStream().buffered(1024 * 1024)
+                    .use { dst ->
+                        if (currentFile != null) {
+                            ParcelFileDescriptor.open(
+                                currentFile,
+                                ParcelFileDescriptor.MODE_READ_ONLY
+                            ).use { pfd ->
+                                Rpf7Archive.extractEntry(
+                                    pfd, entry, dst)
+                            }
+                        } else {
+                            contentResolver.openFileDescriptor(
+                                currentUri!!, "r"
+                            )?.use { pfd ->
+                                Rpf7Archive.extractEntry(
+                                    pfd, entry, dst)
+                            } ?: return null
+                        }
+                    }
+            } catch (_: Throwable) { return null }
+            if (depth == levels.lastIndex) return out
+            if (out.length() <= 0) return null
+            currentFile = out
+            currentUri = null
+            currentSize = out.length()
+        }
+        return null
+    }
+
+    private fun startOivUninstall() {
+        if (oivInstalling) return
+        val actions = oivUninstallActions
+        val modName = oivUninstallModName
+        val manifestId = oivUninstallManifestId
+        val payloadUri = oivUninstallPayloadUri
+        val tree = oivGameTreeUri() ?: return
+        oivInstalling = true
+        oivContent.removeAllViews()
+        oivContent.addView(oivText(
+            "Meng-uninstall Mod .oiv", 17f, bold = true))
+        oivContent.addView(oivText(
+            "$modName — jangan tutup aplikasi",
+            13f, muted = true
+        ).apply { setPadding(0, dp(2), 0, dp(10)) })
+        val stageTitle = oivText("Menyiapkan…", 14f, bold = true)
+        val stageSize = oivText("", 13f, muted = true)
+        val bar = android.widget.ProgressBar(
+            this, null, android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = 1000; progress = 0
+            contentDescription = "Progres uninstall mod .oiv"
+        }
+        val stageCard = oivCard()
+        stageCard.addView(stageTitle)
+        stageCard.addView(bar, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(14)
+        ).apply { topMargin = dp(10); bottomMargin = dp(8) })
+        stageCard.addView(stageSize)
+        oivContent.addView(stageCard)
+        val runnable = actions.filter {
+            it.kind != OivInstall.UninstallKind.SKIP }
+        val stepLabels = runnable.map { a ->
+            when (a.kind) {
+                OivInstall.UninstallKind.DELETE_LOOSE,
+                OivInstall.UninstallKind.DELETE_INNER ->
+                    "Menghapus " + a.fileName
+                OivInstall.UninstallKind.REMOVE_DLCLIST ->
+                    "Mencabut baris dlclist.xml " + a.dlcName
+                else -> "Mengembalikan " + a.fileName
+            }
+        } + "Menyimpan dan memeriksa hasil"
+        // Animasi status sama seperti proses install v1.0.65.
+        data class OivStepUi(
+            val state: TextView, val check: TextView,
+            val spinner: ProgressBar, val dot: TextView,
+            var pulse: android.animation.ObjectAnimator? = null
+        )
+        val stepsCard = oivCard()
+        val stepViews = stepLabels.mapIndexed { i, label ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(6), 0, dp(6))
+            }
+            row.addView(oivText("${i + 1}. $label", 13f),
+                LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val iconBox = android.widget.FrameLayout(this)
+            val check = TextView(this).apply {
+                text = "✓"; textSize = 16f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(Theme.c(74, 222, 128))
+                visibility = View.GONE
+            }
+            val spinner = ProgressBar(this).apply {
+                isIndeterminate = true
+                indeterminateTintList =
+                    android.content.res.ColorStateList.valueOf(
+                        Theme.accentVariant(1))
+                visibility = View.GONE
+            }
+            val dot = TextView(this).apply {
+                text = "●"; textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(Theme.c(154, 163, 178))
+            }
+            iconBox.addView(check, android.widget.FrameLayout
+                .LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            iconBox.addView(spinner, android.widget.FrameLayout
+                .LayoutParams(dp(20), dp(20), Gravity.CENTER))
+            iconBox.addView(dot, android.widget.FrameLayout
+                .LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            row.addView(iconBox, LinearLayout.LayoutParams(
+                dp(28), dp(28)).apply { marginEnd = dp(4) })
+            val state = oivText("Menunggu", 13f, muted = true)
+            row.addView(state)
+            stepsCard.addView(row)
+            val ui = OivStepUi(state, check, spinner, dot)
+            ui.pulse = android.animation.ObjectAnimator
+                .ofFloat(dot, "alpha", 0.25f, 0.9f).apply {
+                    duration = 900
+                    repeatMode =
+                        android.animation.ValueAnimator.REVERSE
+                    repeatCount =
+                        android.animation.ValueAnimator.INFINITE
+                    start()
+                }
+            ui
+        }
+        fun stopAnimations() {
+            stepViews.forEach { ui ->
+                ui.pulse?.cancel()
+                ui.dot.alpha = 1f
+                ui.spinner.visibility = View.GONE
+            }
+        }
+        oivContent.addView(stepsCard, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
+        fun setStep(index: Int, state: String) {
+            runOnUiThread {
+                val ui = stepViews.getOrNull(index)
+                    ?: return@runOnUiThread
+                ui.state.text = state
+                when (state) {
+                    "Selesai" -> {
+                        ui.pulse?.cancel()
+                        ui.dot.visibility = View.GONE
+                        ui.spinner.visibility = View.GONE
+                        ui.check.visibility = View.VISIBLE
+                        ui.check.scaleX = 0.4f
+                        ui.check.scaleY = 0.4f
+                        ui.check.animate().scaleX(1f).scaleY(1f)
+                            .setDuration(220).start()
+                    }
+                    "Berjalan" -> {
+                        ui.pulse?.cancel()
+                        ui.dot.visibility = View.GONE
+                        ui.check.visibility = View.GONE
+                        ui.spinner.visibility = View.VISIBLE
+                    }
+                    else -> {
+                        ui.check.visibility = View.GONE
+                        ui.spinner.visibility = View.GONE
+                        ui.dot.visibility = View.VISIBLE
+                        if (ui.pulse?.isRunning != true) {
+                            ui.pulse?.start()
+                        }
+                    }
+                }
+            }
+        }
+        fun setStage(title: String, done: Long, total: Long) {
+            runOnUiThread {
+                stageTitle.text = title
+                if (total > 0) {
+                    val pct = (done * 100 / total).coerceIn(0, 100)
+                    bar.progress = (done * 1000 / total)
+                        .coerceIn(0, 1000).toInt()
+                    stageSize.text =
+                        "${formatSize(done)} dari " +
+                        "${formatSize(total)} • $pct%"
+                } else {
+                    stageSize.text = formatSize(done)
+                }
+            }
+        }
+        worker.execute {
+            val stageDir = File(cacheDir,
+                "oiv_un_${System.nanoTime()}")
+                .apply { mkdirs() }
+            try {
+                val doneLines = mutableListOf<String>()
+                val skippedLines = actions
+                    .filter {
+                        it.kind == OivInstall.UninstallKind.SKIP }
+                    .map {
+                        "${it.fileName} — tidak dilakukan: " +
+                        "${it.skipReason}" }
+                    .toMutableList()
+                val rpfs = oivScanRpfs(tree)
+                // Payload uninstall.oiv modder.
+                val stagedPayload = mutableMapOf<String, File>()
+                if (payloadUri != null) {
+                    val wanted = runnable
+                        .filter { it.source.isNotEmpty() }
+                        .map { it.source }.distinct()
+                    contentResolver.openInputStream(payloadUri)
+                        ?.use { input ->
+                            java.util.zip.ZipInputStream(input)
+                                .use { zip ->
+                                    var e = zip.nextEntry
+                                    while (e != null) {
+                                        val entryName = OivInstall
+                                            .normalize(e.name)
+                                        val match = wanted
+                                            .firstOrNull { src ->
+                                                entryName.equals(
+                                                    src, true) ||
+                                                entryName.endsWith(
+                                                    "/" + src, true) ||
+                                                src.endsWith(
+                                                    "/" + entryName,
+                                                    true)
+                                            }
+                                        if (match != null &&
+                                            !e.isDirectory) {
+                                            val dest = File(
+                                                stageDir,
+                                                oivSafeName(match) +
+                                                "_" +
+                                                stagedPayload.size)
+                                            dest.outputStream()
+                                                .buffered(1024 * 1024)
+                                                .use { out ->
+                                                    zip.copyTo(
+                                                        out,
+                                                        1024 * 1024)
+                                                }
+                                            stagedPayload[match] = dest
+                                        }
+                                        e = zip.nextEntry
+                                    }
+                                }
+                        }
+                }
+                var step = 0
+                // File lepas dulu.
+                for (a in runnable.filter {
+                    it.loosePath != null }) {
+                    setStep(step, "Berjalan")
+                    setStage(stepLabels[step], 0, 1)
+                    val loose = a.loosePath!!
+                    when (a.kind) {
+                        OivInstall.UninstallKind.DELETE_LOOSE -> {
+                            val dest = oivLooseDestUri(
+                                loose, create = false)
+                            if (dest != null) {
+                                DocumentsContract.deleteDocument(
+                                    contentResolver, dest)
+                                doneLines.add(
+                                    "Dihapus ${a.fileName}\n" +
+                                    "mods/$loose (file lepas)")
+                            } else {
+                                doneLines.add(
+                                    "${a.fileName} sudah tidak " +
+                                    "ada\nmods/$loose")
+                            }
+                            // v1.0.67: folder kosong sisa
+                            // uninstall ikut dibersihkan.
+                            oivDeleteEmptyLooseFolders(loose)
+                                .forEach { folder ->
+                                    doneLines.add(
+                                        "Folder kosong dihapus: " +
+                                        folder)
+                                }
+                        }
+                        OivInstall.UninstallKind.RESTORE_LOOSE,
+                        OivInstall.UninstallKind.PAYLOAD_LOOSE -> {
+                            val srcFile = when {
+                                a.kind == OivInstall
+                                    .UninstallKind.PAYLOAD_LOOSE ->
+                                    stagedPayload[a.source]
+                                a.backupUri.isNotEmpty() -> {
+                                    val f = File(stageDir,
+                                        "loose_backup_" + step)
+                                    contentResolver
+                                        .openInputStream(
+                                            Uri.parse(a.backupUri))
+                                        ?.use { input ->
+                                            f.outputStream()
+                                                .buffered(1024 * 1024)
+                                                .use { out ->
+                                                    input.copyTo(
+                                                        out,
+                                                        1024 * 1024)
+                                                }
+                                        }
+                                    f.takeIf { it.length() > 0 }
+                                }
+                                else -> {
+                                    val orig = rpfs.firstOrNull {
+                                        (_, rel) ->
+                                        val r = rel.lowercase()
+                                        !r.contains("/mods/") &&
+                                        (r.endsWith("/" +
+                                            loose.lowercase()) ||
+                                            r == loose.lowercase())
+                                    }
+                                    orig?.let { (uri, _) ->
+                                        val f = File(stageDir,
+                                            "loose_orig_" + step)
+                                        contentResolver
+                                            .openInputStream(uri)
+                                            ?.use { input ->
+                                                f.outputStream()
+                                                    .buffered(
+                                                        1024 * 1024)
+                                                    .use { out ->
+                                                        input.copyTo(
+                                                            out,
+                                                            1024 * 1024)
+                                                    }
+                                            }
+                                        f.takeIf {
+                                            it.length() > 0 }
+                                    }
+                                }
+                            }
+                            if (srcFile == null) {
+                                skippedLines.add(
+                                    "${a.fileName} — sumber " +
+                                    "pengembali tidak ditemukan " +
+                                    "(backup/file asli), file " +
+                                    "mods tidak diubah")
+                            } else {
+                                val dest = oivLooseDestUri(
+                                    loose, create = true)
+                                    ?: throw IllegalStateException(
+                                        "Folder mods tidak dapat " +
+                                        "dibuat untuk $loose")
+                                val output = contentResolver
+                                    .openOutputStream(dest, "wt")
+                                    ?: throw IllegalStateException(
+                                        "File lepas tidak dapat " +
+                                        "ditulis: mods/$loose")
+                                srcFile.inputStream().use { src ->
+                                    output.use { dst ->
+                                        src.copyTo(dst,
+                                            1024 * 1024)
+                                        dst.flush()
+                                    }
+                                }
+                                doneLines.add(
+                                    "Dikembalikan ${a.fileName}\n" +
+                                    "mods/$loose (file lepas)")
+                            }
+                        }
+                        else -> { }
+                    }
+                    setStage(stepLabels[step], 1, 1)
+                    setStep(step, "Selesai"); step++
+                }
+                // Arsip tujuan satu per satu.
+                val byArchive = runnable
+                    .filter { it.loosePath == null &&
+                        it.kind !=
+                            OivInstall.UninstallKind
+                                .REMOVE_DLCLIST }
+                    .groupBy { it.archivePath }
+                for ((arch, archActions) in byArchive) {
+                    val modsTarget = oivResolveTarget(arch, rpfs)
+                    if (modsTarget == null ||
+                        modsTarget.needsModsCopy) {
+                        // Tidak ada salinan mods: game memakai
+                        // file asli, tidak ada yang dicabut.
+                        for (a in archActions) {
+                            setStep(step, "Berjalan")
+                            doneLines.add(
+                                "${a.fileName} tidak ada di " +
+                                "folder mods, game memakai " +
+                                "file asli\nmods/$arch")
+                            setStep(step, "Selesai"); step++
+                        }
+                        continue
+                    }
+                    val original = oivResolveOriginal(arch, rpfs)
+                    val parsed = contentResolver
+                        .openFileDescriptor(modsTarget.uri, "r")
+                        ?.use { pfd ->
+                            Rpf7Archive.parse(
+                                pfd, modsTarget.size)
+                        } ?: throw IllegalStateException(
+                            "Arsip mods tidak dapat dibuka: " +
+                            modsTarget.displayPath)
+                    val existingPaths = parsed.entries
+                        .map { it.displayPath.lowercase() }.toSet()
+                    val replacements =
+                        linkedMapOf<String, File>()
+                    val additions = linkedMapOf<String, File>()
+                    val deletions = linkedSetOf<String>()
+                    // Bersarang: pakai jalur install yang sama
+                    // dengan aksi sintetis.
+                    val nestedGroups = archActions
+                        .filter { it.nestedChain.isNotEmpty() }
+                        .groupBy { it.nestedChain }
+                    for ((chain, group) in nestedGroups) {
+                        val synthetic =
+                            mutableListOf<OivInstall.Action>()
+                        val payloadByInner =
+                            mutableMapOf<String, File>()
+                        for (a in group) {
+                            setStep(step, "Berjalan")
+                            when (a.kind) {
+                                OivInstall.UninstallKind
+                                    .DELETE_INNER -> {
+                                    synthetic.add(
+                                        OivInstall.Action(
+                                            OivInstall.Kind.DELETE,
+                                            "", arch, a.innerPath,
+                                            a.innerPath,
+                                            nestedChain = chain))
+                                    doneLines.add(
+                                        "Dihapus ${a.fileName}\n" +
+                                        "${modsTarget.displayPath} " +
+                                        "di dalam " +
+                                        chain.joinToString(" → "))
+                                }
+                                OivInstall.UninstallKind
+                                    .RESTORE_INNER,
+                                OivInstall.UninstallKind
+                                    .PAYLOAD_INNER -> {
+                                    val restored = restoreFileFor(
+                                        a, original, stageDir,
+                                        stagedPayload, step)
+                                    if (restored == null) {
+                                        skippedLines.add(
+                                            "${a.fileName} — " +
+                                            "sumber pengembali " +
+                                            "tidak ditemukan " +
+                                            "(backup/file asli), " +
+                                            "file mods tidak diubah")
+                                    } else {
+                                        payloadByInner[
+                                            a.innerPath] = restored
+                                        synthetic.add(
+                                            OivInstall.Action(
+                                                OivInstall.Kind.ADD,
+                                                a.innerPath, arch,
+                                                a.innerPath,
+                                                a.innerPath,
+                                                nestedChain = chain))
+                                        doneLines.add(
+                                            "Dikembalikan " +
+                                            "${a.fileName}\n" +
+                                            modsTarget.displayPath +
+                                            " di dalam " +
+                                            chain.joinToString(
+                                                " → "))
+                                    }
+                                }
+                                else -> { }
+                            }
+                            setStep(step, "Selesai"); step++
+                        }
+                        if (synthetic.isNotEmpty()) {
+                            val (entryPath, rebuiltNested) =
+                                oivApplyNestedChain(
+                                    modsTarget, chain, synthetic,
+                                    stageDir,
+                                    { act ->
+                                        (payloadByInner[
+                                            act.innerPath]
+                                            ?: throw
+                                            IllegalStateException(
+                                                "Payload hilang: " +
+                                                act.innerPath)) to
+                                            null
+                                    }
+                                ) { _, _ -> }
+                            replacements[entryPath] =
+                                rebuiltNested
+                        }
+                    }
+                    for (a in archActions.filter {
+                        it.nestedChain.isEmpty() }) {
+                        setStep(step, "Berjalan")
+                        setStage(stepLabels[step], 0, 1)
+                        when (a.kind) {
+                            OivInstall.UninstallKind
+                                .DELETE_INNER -> {
+                                if (a.innerPath.lowercase()
+                                        in existingPaths) {
+                                    deletions.add(a.innerPath)
+                                    doneLines.add(
+                                        "Dihapus ${a.fileName}\n" +
+                                        "${modsTarget.displayPath}" +
+                                        " → " + a.innerPath
+                                            .substringBeforeLast(
+                                                '/', "")
+                                            .ifEmpty {
+                                                "folder utama" })
+                                } else {
+                                    doneLines.add(
+                                        "${a.fileName} sudah " +
+                                        "tidak ada\n" +
+                                        modsTarget.displayPath)
+                                }
+                            }
+                            OivInstall.UninstallKind
+                                .RESTORE_INNER,
+                            OivInstall.UninstallKind
+                                .PAYLOAD_INNER -> {
+                                val restored = restoreFileFor(
+                                    a, original, stageDir,
+                                    stagedPayload, step)
+                                if (restored == null) {
+                                    skippedLines.add(
+                                        "${a.fileName} — sumber " +
+                                        "pengembali tidak " +
+                                        "ditemukan (backup/file " +
+                                        "asli), file mods tidak " +
+                                        "diubah")
+                                } else {
+                                    if (a.innerPath.lowercase()
+                                            in existingPaths) {
+                                        replacements[a.innerPath] =
+                                            restored
+                                    } else {
+                                        additions[a.innerPath] =
+                                            restored
+                                    }
+                                    doneLines.add(
+                                        "Dikembalikan " +
+                                        "${a.fileName}\n" +
+                                        "${modsTarget.displayPath}" +
+                                        " → " + a.innerPath
+                                            .substringBeforeLast(
+                                                '/', "")
+                                            .ifEmpty {
+                                                "folder utama" })
+                                }
+                            }
+                            else -> { }
+                        }
+                        setStage(stepLabels[step], 1, 1)
+                        setStep(step, "Selesai"); step++
+                    }
+                    if (replacements.isNotEmpty() ||
+                        additions.isNotEmpty() ||
+                        deletions.isNotEmpty()) {
+                        setStage(
+                            "Menyimpan " +
+                            modsTarget.displayPath,
+                            0, modsTarget.size)
+                        val temp = File(stageDir,
+                            "un_rebuilt_" +
+                            oivSafeName(arch) + ".rpf")
+                        val input = contentResolver
+                            .openFileDescriptor(
+                                modsTarget.uri, "r")
+                            ?: throw IllegalStateException(
+                                "Arsip mods tidak dapat dibaca.")
+                        val output = ParcelFileDescriptor.open(
+                            temp,
+                            ParcelFileDescriptor.MODE_CREATE or
+                                ParcelFileDescriptor
+                                    .MODE_READ_WRITE or
+                                ParcelFileDescriptor
+                                    .MODE_TRUNCATE)
+                        val result = input.use { src ->
+                            output.use { dst ->
+                                Rpf7Writer.rebuild(
+                                    src, parsed, dst,
+                                    replacements, additions,
+                                    deletions)
+                            }
+                        }
+                        ParcelFileDescriptor.open(
+                            temp,
+                            ParcelFileDescriptor.MODE_READ_ONLY
+                        ).use { pfd ->
+                            Rpf7Archive.parse(pfd, temp.length())
+                        }
+                        writeRebuildToOriginalVerified(
+                            modsTarget.uri, temp,
+                            result.outputBytes)
+                        temp.delete()
+                    }
+                }
+                // Cabut baris dlclist.
+                for (a in runnable.filter {
+                    it.kind == OivInstall.UninstallKind
+                        .REMOVE_DLCLIST }) {
+                    setStep(step, "Berjalan")
+                    setStage(stepLabels[step], 0, 1)
+                    val updTarget = oivResolveTarget(
+                        "update/update.rpf", rpfs)
+                    if (updTarget == null ||
+                        updTarget.needsModsCopy) {
+                        doneLines.add(
+                            "Baris dlclist.xml dlcpacks:/" +
+                            "${a.dlcName}/ tidak ada di " +
+                            "salinan mods update.rpf")
+                    } else {
+                        try {
+                            val parsed = contentResolver
+                                .openFileDescriptor(
+                                    updTarget.uri, "r")
+                                ?.use { pfd ->
+                                    Rpf7Archive.parse(
+                                        pfd, updTarget.size)
+                                } ?: throw IllegalStateException(
+                                    "update.rpf tidak dapat dibuka")
+                            val entry = parsed.entries
+                                .firstOrNull {
+                                    it.displayPath.equals(
+                                        "common/data/dlclist.xml",
+                                        true)
+                                } ?: throw IllegalStateException(
+                                    "dlclist.xml tidak ditemukan")
+                            val bytes =
+                                java.io.ByteArrayOutputStream()
+                                    .also { out ->
+                                        contentResolver
+                                            .openFileDescriptor(
+                                                updTarget.uri, "r")
+                                            ?.use { pfd ->
+                                                Rpf7Archive
+                                                    .extractEntry(
+                                                        pfd, entry,
+                                                        out)
+                                            } ?: throw
+                                            IllegalStateException(
+                                                "dlclist.xml tidak " +
+                                                "dapat dibaca")
+                                    }.toByteArray()
+                            val text = bytes.toString(
+                                Charsets.UTF_8)
+                            require(text.contains("<")) {
+                                "dlclist.xml tidak terbaca " +
+                                "sebagai teks (mungkin " +
+                                "terenkripsi)"
+                            }
+                            val (newText, removed) = OivInstall
+                                .removeDlclistLine(text, a.dlcName)
+                            if (!removed) {
+                                doneLines.add(
+                                    "Baris dlclist.xml " +
+                                    "dlcpacks:/${a.dlcName}/ " +
+                                    "sudah tidak ada")
+                            } else {
+                                val dlcFile = File(stageDir,
+                                    "dlclist_un.xml").apply {
+                                    writeText(newText,
+                                        Charsets.UTF_8)
+                                }
+                                val temp = File(stageDir,
+                                    "un_dlclist.rpf")
+                                val input = contentResolver
+                                    .openFileDescriptor(
+                                        updTarget.uri, "r")
+                                    ?: throw IllegalStateException(
+                                        "update.rpf tidak dapat " +
+                                        "dibaca")
+                                val output =
+                                    ParcelFileDescriptor.open(
+                                        temp,
+                                        ParcelFileDescriptor
+                                            .MODE_CREATE or
+                                        ParcelFileDescriptor
+                                            .MODE_READ_WRITE or
+                                        ParcelFileDescriptor
+                                            .MODE_TRUNCATE)
+                                val result = input.use { src ->
+                                    output.use { dst ->
+                                        Rpf7Writer.rebuild(
+                                            src, parsed, dst,
+                                            linkedMapOf(
+                                                entry.displayPath to
+                                                    dlcFile),
+                                            linkedMapOf(),
+                                            linkedSetOf())
+                                    }
+                                }
+                                ParcelFileDescriptor.open(
+                                    temp,
+                                    ParcelFileDescriptor
+                                        .MODE_READ_ONLY
+                                ).use { pfd ->
+                                    Rpf7Archive.parse(
+                                        pfd, temp.length())
+                                }
+                                writeRebuildToOriginalVerified(
+                                    updTarget.uri, temp,
+                                    result.outputBytes)
+                                temp.delete()
+                                doneLines.add(
+                                    "Baris dlclist.xml dicabut: " +
+                                    "dlcpacks:/${a.dlcName}/")
+                            }
+                        } catch (e: Throwable) {
+                            skippedLines.add(
+                                "Baris dlclist.xml " +
+                                "dlcpacks:/${a.dlcName}/ belum " +
+                                "dicabut otomatis (" +
+                                (e.message ?: "tidak terbaca") +
+                                "), hapus manual baris " +
+                                OivInstall.dlclistLine(a.dlcName))
+                        }
+                    }
+                    setStage(stepLabels[step], 1, 1)
+                    setStep(step, "Selesai"); step++
+                }
+                setStep(step, "Selesai")
+                // Manifest mod ini dicabut dari daftar.
+                if (manifestId != null) {
+                    oivSaveManifests(oivLoadManifests()
+                        .filter { it.id != manifestId })
+                }
+                val summary = buildString {
+                    append("Uninstall Selesai — $modName\n")
+                    append("\nDicabut/dikembalikan:\n")
+                    append(doneLines.joinToString("\n")
+                        .ifEmpty { "-" })
+                    if (skippedLines.isNotEmpty()) {
+                        append("\n\nDilewati:\n")
+                        append(skippedLines.joinToString("\n"))
+                    }
+                    append("\n\nHanya folder mods yang diubah, " +
+                        "file asli di folder game tidak diubah.")
+                }
+                oivSaveHistory(summary)
+                oivLegacyMods = null
+                runOnUiThread {
+                    stopAnimations()
+                    oivInstalling = false
+                    oivUninstallActions = emptyList()
+                    renderOivUninstallDone(
+                        modName, doneLines, skippedLines)
+                }
+            } catch (e: Throwable) {
+                try {
+                    oivSaveHistory(
+                        "Uninstall Gagal — $modName\n" +
+                        "\nAlasan:\n" +
+                        (e.message ?: e.javaClass.simpleName))
+                } catch (_: Throwable) { }
+                runOnUiThread {
+                    stopAnimations()
+                    oivInstalling = false
+                    renderOivHome(describeError(
+                        "Uninstall mod .oiv gagal", e))
+                }
+            } finally {
+                stageDir.deleteRecursively()
+            }
+        }
+    }
+
+    /** File pengembali: payload modder, backup, lalu asli. */
+    private fun restoreFileFor(
+        a: OivInstall.UninstallAction,
+        original: OivTarget?, stageDir: File,
+        stagedPayload: Map<String, File>, tag: Int
+    ): File? {
+        if (a.kind == OivInstall.UninstallKind.PAYLOAD_INNER) {
+            return stagedPayload[a.source]
+        }
+        if (a.backupUri.isNotEmpty()) {
+            var backupSize = 0L
+            try {
+                contentResolver.openFileDescriptor(
+                    Uri.parse(a.backupUri), "r"
+                )?.use {
+                    backupSize = Os.fstat(it.fileDescriptor)
+                        .st_size
+                }
+            } catch (_: Throwable) { }
+            oivExtractEntryFrom(
+                Uri.parse(a.backupUri), backupSize,
+                a.nestedChain, a.innerPath, stageDir,
+                "b$tag")?.let { return it }
+        }
+        if (original != null) {
+            return oivExtractEntryFrom(
+                original.uri, original.size,
+                a.nestedChain, a.innerPath, stageDir, "o$tag")
+        }
+        return null
+    }
+
+    private fun renderOivUninstallDone(
+        modName: String, done: List<String>,
+        skipped: List<String>
+    ) {
+        oivScreen = "other"
+        oivContent.removeAllViews()
+        oivContent.addView(oivText(
+            "Uninstall Selesai", 17f, bold = true))
+        oivContent.addView(oivText(modName, 13f, muted = true)
+            .apply { setPadding(0, dp(2), 0, dp(10)) })
+        oivContent.addView(oivText(
+            "Hanya folder mods yang diubah, file asli di " +
+            "folder game tidak diubah.",
+            13f, muted = true
+        ).apply { setPadding(0, 0, 0, dp(10)) })
+        val doneCard = oivCard()
+        doneCard.addView(oivText(
+            "Dicabut/dikembalikan", 14f, bold = true))
+        done.forEach { line ->
+            doneCard.addView(oivText(line, 13f)
+                .apply { setPadding(0, dp(8), 0, 0) })
+        }
+        if (done.isEmpty()) {
+            doneCard.addView(oivText("-", 13f, muted = true)
+                .apply { setPadding(0, dp(8), 0, 0) })
+        }
+        oivContent.addView(doneCard)
+        if (skipped.isNotEmpty()) {
+            val skippedCard = oivCard()
+            skippedCard.addView(oivText(
+                "Dilewati", 14f, bold = true))
+            skipped.forEach { line ->
+                skippedCard.addView(oivText(line, 13f,
+                    muted = true
+                ).apply { setPadding(0, dp(6), 0, 0) })
+            }
+            oivContent.addView(skippedCard,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) })
+        }
+        oivAddButton(oivContent, "Selesai") { renderOivHome() }
+    }
+
     private fun renderOivBackups() {
+        oivScreen = "other"
         if (oivInstalling) return
         oivContent.removeAllViews()
         oivContent.addView(oivText(
@@ -34089,7 +36697,95 @@ Catatan:
         )
     }
 
+    // ---------- v1.0.68 Backup sebelum rebuild RPF biasa ----------
+    // ON/OFF di Menu pilihan (bawaan ON), terpisah dari
+    // backup sebelum pasang mod .oiv. Sebelum rebuild
+    // manual/auto menimpa file RPF asli teratas, file
+    // aslinya disalin dulu ke
+    // Download/RPFEditorPro/backup/<tanggal>-edit-rpf/
+    // <nama-asli> lewat helper MediaStore yang sama dengan
+    // backup .oiv, sekali per sesi aplikasi per file.
+    // OFF = perilaku lama tanpa backup.
+
+    private fun editRpfAutoBackup(): Boolean =
+        getSharedPreferences("rpf_editor", MODE_PRIVATE)
+            .getBoolean("edit_rpf_auto_backup", true)
+
+    private fun ensureEditRpfBackup(
+        uri: Uri, proceed: () -> Unit
+    ) {
+        if (!editRpfAutoBackup() ||
+            uri.toString() in editBackupDoneUris) {
+            proceed()
+            return
+        }
+        if (editBackupInProgress) return
+        editBackupInProgress = true
+        val fileName = queryName(uri)
+        val size = querySize(uri).coerceAtLeast(0L)
+        showProgress("Membuat backup RPF asli…")
+        worker.execute {
+            try {
+                // Helper yang sama dengan backup .oiv:
+                // folder <tanggal>-edit-rpf, nama file asli.
+                oivMakeBackup(
+                    OivTarget(uri, "mods/$fileName", size),
+                    "edit-rpf"
+                ) { _, _ -> }
+                runOnUiThread {
+                    editBackupInProgress = false
+                    editBackupDoneUris.add(uri.toString())
+                    hideProgress()
+                    toast("Backup RPF asli dibuat di " +
+                        "Download/RPFEditorPro/backup.")
+                    proceed()
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    editBackupInProgress = false
+                    hideProgress()
+                    darkAlertBuilder()
+                        .setTitle("Backup RPF asli gagal")
+                        .setMessage(
+                            "Backup file RPF asli sebelum " +
+                            "rebuild gagal dibuat, jadi file " +
+                            "asli belum ditimpa. Lanjut " +
+                            "rebuild tanpa backup, atau batal " +
+                            "dan periksa penyimpanan dulu?" +
+                            "\n\n" + fileName)
+                        .setCancelable(false)
+                        .setPositiveButton(
+                            "LANJUT TANPA BACKUP") { _, _ ->
+                            editBackupDoneUris.add(
+                                uri.toString())
+                            proceed()
+                        }
+                        .setNegativeButton("BATAL") { _, _ ->
+                            toast("Rebuild dibatalkan, file " +
+                                "asli tidak ditimpa.")
+                        }
+                        .create().showDark()
+                }
+            }
+        }
+    }
+
     private fun saveChangesInPlace() {
+        if (blockedByAutoRebuild()) return
+        if (currentArchiveFile != null) {
+            return saveChangesToParent()
+        }
+        val sourceUri = selectedUri
+            ?: return toast("Sumber arsip tidak tersedia.")
+        if (archive == null) {
+            return toast("Buka arsip terlebih dahulu.")
+        }
+        ensureEditRpfBackup(sourceUri) {
+            saveChangesInPlaceNow()
+        }
+    }
+
+    private fun saveChangesInPlaceNow() {
         if (blockedByAutoRebuild()) return
         if (currentArchiveFile != null) return saveChangesToParent()
         val sourceUri = selectedUri ?: return toast("Sumber arsip tidak tersedia.")
@@ -34384,6 +37080,19 @@ Catatan:
      * metadata segar dan staged changes bersih.
      */
     private fun startAutoRebuild() {
+        if (autoRebuildRunning) return
+        val topUri = selectedUri
+            ?: return toast("Sumber arsip tidak tersedia.")
+        if (archive == null) {
+            return toast("Buka arsip terlebih dahulu.")
+        }
+        if (!anyStagedChangesInChain()) return
+        // v1.0.68: backup file asli teratas dulu (sekali
+        // per sesi), baru rantai rebuild berjalan.
+        ensureEditRpfBackup(topUri) { startAutoRebuildNow() }
+    }
+
+    private fun startAutoRebuildNow() {
         if (autoRebuildRunning) return
         val topUri = selectedUri ?: return toast("Sumber arsip tidak tersedia.")
         val current = archive ?: return toast("Buka arsip terlebih dahulu.")
