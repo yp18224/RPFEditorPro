@@ -6,8 +6,8 @@ RPF Editor Pro - aplikasi Android untuk membuka dan mengedit file RPF GTA V lang
 
 Format RPF yang didukung: RPF7 Legacy NONE/OPEN.
 
-**Unduh APK v1.0.70:**
-https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.70/RPFEditorPro-v1.0.70.apk
+**Unduh APK v1.0.74:**
+https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.74/RPFEditorPro-v1.0.74.apk
 
 ▶️ **YouTube: [RPF Editor Pro](https://www.youtube.com/@RPFEditorPro)**
 
@@ -19,6 +19,7 @@ https://github.com/yp18224/RPFEditorPro/releases/download/v1.0.70/RPFEditorPro-v
 
 ## Fitur
 
+- **Baru di v1.0.74:** uninstall .oiv lebih aman (file yang diganti dikembalikan dari backup/file asli termasuk shader, file yang masih dibutuhkan game ditahan dan dilaporkan, folder yang dipakai mod lain tidak dikosongkan, arsip dikembalikan utuh dari backup bila aman, hasil rebuild diperiksa, backup pertama tidak ditimpa install ulang), file hasil ekstrak yang ukurannya jauh lebih kecil dari aslinya ditolak, file x64/movies tidak lagi dilewati.
 - **Baru di v1.0.70:** perbaikan Pasang Mod .oiv: arsip bersarang disalin dulu dari file asli game bila salinan mods belum punya, dan target .oiv yang tidak ada di port Android dilewati serta dilaporkan sementara target lain tetap dipasang, misalnya mod visual dan awan.
 - **Baru di v1.0.68:** Uninstall .oiv (daftar Mod Terpasang, dari file .oiv/uninstall.oiv, Rencana Uninstall, file yang diganti dikembalikan dari backup/file asli, dlclist dicabut, folder kosong dibersihkan), peringatan minimap/peta PC, Cek Mod sebelum pasang, backup sebelum rebuild RPF biasa, mod lama dlcpacks bisa di-uninstall, cari file ketuk langsung buka, bahasa .oiv penuh.
 - **Baru di v1.0.65:** perbaikan Pasang Mod .oiv (file dlcpacks masuk ke dalam dlc.rpf, hitungan ruang benar dan proses per arsip, riwayat install gagal tercatat), animasi status proses .oiv, label Bahasa utuh.

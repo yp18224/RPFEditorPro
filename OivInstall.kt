@@ -729,6 +729,260 @@ object OivInstall {
         return out
     }
 
+    // ---------- Uninstall: jangan hapus file asli ----------
+    // Salinan mods bisa kecil (patch) dan belum berisi file
+    // yang ada di arsip asli game, mis. shader .fxc di
+    // update2.rpf pada VisualV. File seperti itu tercatat
+    // "ditambahkan" padahal aslinya ada.
+    // v1.0.72: file pengembali dari arsip asli yang
+    // terenkripsi/tidak terbaca (mis. weather.xml,
+    // visualsettings.dat, timecycle VisualV) JANGAN
+    // ditulis ulang ke salinan mods: isi hasil ekstrak
+    // yang tidak terbaca bisa membuat game crash.
+    // v1.0.74 membalik v1.0.72: menghapus entri mods
+    // terbukti membuat game crash (rockstar_logos.bik
+    // 276 B dihapus = crash, terpasang = jalan). Jadi
+    // bila sumber pengembali tidak terbaca, tahan
+    // payload mod di salinan mods dan laporkan, jangan
+    // hapus. Hapus biasa hanya bila benar tidak ada di
+    // backup maupun asli (file tambahan mod).
+
+    enum class RestoreDecision {
+        RESTORE, KEEP_UNREADABLE, DELETE
+    }
+
+    /**
+     * [extracted] = isi pengembali terbaca utuh dan aman
+     * ditulis ke mods (bukan entri terenkripsi).
+     * [existsInSource] = entri ada di backup/arsip asli.
+     * [existsInOriginal] = entri ada di arsip asli game,
+     * jadi entri mods aman dihapus dan game membaca
+     * file aslinya.
+     */
+    fun uninstallDeleteDecision(
+        extracted: Boolean, existsInSource: Boolean,
+        existsInOriginal: Boolean = false
+    ): RestoreDecision = when {
+        extracted -> RestoreDecision.RESTORE
+        // v1.0.74: asli terenkripsi/tidak terbaca JANGAN
+        // hapus entri mods. Bukti perangkat 2026-12-29:
+        // menghapus rockstar_logos.bik 276 B (payload
+        // VisualV) dari mods membuat game crash, walau
+        // file asli 17,3 MB ada di arsip game; game
+        // membutuhkan entri itu ada di salinan mods.
+        // Tahan payload mod di mods dan laporkan.
+        existsInOriginal || existsInSource ->
+            RestoreDecision.KEEP_UNREADABLE
+        else -> RestoreDecision.DELETE
+    }
+
+    /** v1.0.74: file yang harus tetap ada di salinan mods
+     *  saat uninstall, jangan dihapus: payload kecil
+     *  seperti rockstar_logos.bik 276 B yang game
+     *  butuhkan ada, dan file di folder cloudhats bila
+     *  mod lain (mis. CloudsV) juga memakai folder itu,
+     *  supaya folder cloudhats tidak dikosongkan. */
+    fun keepNeededInMods(
+        innerPath: String,
+        modsEntrySize: Long = -1L,
+        otherModUsesCloudhats: Boolean = false
+    ): Boolean {
+        val p = normalize(innerPath).lowercase()
+        if (otherModUsesCloudhats &&
+            (p.contains("/cloudhats/") ||
+                p.startsWith("cloudhats/"))) return true
+        val name = p.substringAfterLast('/')
+        return name.endsWith(".bik") &&
+            modsEntrySize in 0L..4096L
+    }
+
+    /** Mod lain memakai folder cloudhats? [otherPaths]
+     *  innerPath/nestedChain manifest mod lain. */
+    fun otherModUsesCloudhats(
+        otherPaths: List<String>
+    ): Boolean = otherPaths.any {
+        val p = normalize(it).lowercase()
+        p.contains("cloudhats")
+    }
+
+    /** Isi pengembali aman ditulis ulang ke mods hanya
+     *  bila ekstraknya berhasil dan entrinya tidak
+     *  terenkripsi. Entri terenkripsi yang "berhasil"
+     *  diekstrak bisa berisi potongan tidak utuh. */
+    fun restoreContentUsable(
+        extracted: Boolean, sourceEncrypted: Boolean
+    ): Boolean = extracted && !sourceEncrypted
+
+    // ---------- v1.0.73 Uninstall arsip utuh + guard ----------
+    // Temuan perangkat Yudha 2026-12-29: uninstall VisualV
+    // per entri tetap crash walau shader dikembalikan dan
+    // entri terenkripsi dihapus dari mods. Cara paling aman
+    // bila syaratnya terpenuhi: kembalikan arsip mods utuh
+    // dari backup sebelum install, bukan entri satu per
+    // satu. Syarat aman: backup arsip utuh ada dan terbaca,
+    // backup itu milik target mods yang sama, dan tidak ada
+    // manifest mod lain yang menyentuh arsip yang sama
+    // (mengembalikan arsip utuh tidak boleh menghapus mod
+    // lain yang dipasang sesudahnya).
+
+    /** true bila arsip boleh dikembalikan utuh dari backup. */
+    fun wholeArchiveRestoreSafe(
+        hasBackup: Boolean,
+        backupMatchesTarget: Boolean,
+        backupReadable: Boolean,
+        otherManifestTouchesArchive: Boolean,
+        hasPayloadActions: Boolean
+    ): Boolean = hasBackup && backupMatchesTarget &&
+        backupReadable && !otherManifestTouchesArchive &&
+        !hasPayloadActions
+
+    /** Manifest lain menyentuh arsip ini? [otherEntries]
+     *  pasangan (archivePath, punya dlcNames) manifest lain.
+     *  dlclist tinggal di update/update.rpf, jadi manifest
+     *  lain ber-dlcNames ikut menyentuh arsip itu. */
+    fun otherManifestTouchesArchive(
+        archivePath: String,
+        otherEntries: List<Pair<String, Boolean>>
+    ): Boolean {
+        val arch = mapArchivePath(archivePath).lowercase()
+        return otherEntries.any { (otherArch, hasDlc) ->
+            mapArchivePath(otherArch).lowercase() == arch ||
+                (hasDlc && arch == "update/update.rpf")
+        }
+    }
+
+    /** Backup pertama untuk mod+target yang sama tidak
+     *  ditimpa install ulang: siklus pasang-uninstall-
+     *  pasang lagi membuat backup berikutnya berisi
+     *  keadaan yang sudah termodifikasi/rusak. Kembalikan
+     *  indeks backup pertama yang cocok, -1 bila belum ada.
+     *  [backups] pasangan (modName, targetUri). */
+    fun firstBackupIndex(
+        backups: List<Pair<String, String>>,
+        modName: String, targetUri: String
+    ): Int = backups.indexOfFirst { (name, uri) ->
+        name.equals(modName, true) && uri == targetUri
+    }
+
+    /** File pengganti yang jauh lebih kecil dari entri
+     *  terenkripsi yang digantinya hampir pasti hasil
+     *  ekstrak entri terenkripsi yang tidak utuh, mis.
+     *  rockstar_logos.bik 17,3 MB menjadi 276 B; memasangnya
+     *  menimpa file sehat dan game crash. Tolak hanya
+     *  pola ekstrem ini: entri lama terenkripsi, besar,
+     *  dan file baru di bawah 1% ukuran lama. */
+    fun suspiciousEncryptedExtract(
+        existingEncrypted: Boolean,
+        existingSize: Long,
+        newSize: Long
+    ): Boolean = existingEncrypted &&
+        existingSize >= 512L * 1024L &&
+        newSize >= 0L &&
+        newSize * 100L < existingSize
+
+    /** Periksa hasil rebuild: setiap path yang harus ada
+     *  benar ada, setiap path yang harus hilang benar
+     *  hilang. Kembalikan daftar masalah, kosong = sehat.
+     *  Dipakai sebelum hasil rebuild ditulis menimpa
+     *  arsip mods, supaya file yang diam-diam tidak
+     *  terpasang/terhapus ketahuan, bukan dilaporkan
+     *  berhasil. */
+    fun verifyRebuildResult(
+        resultPaths: List<String>,
+        mustExist: List<String>,
+        mustBeGone: List<String>
+    ): List<String> {
+        val have = resultPaths.map {
+            normalize(it).lowercase()
+        }.toSet()
+        val problems = mutableListOf<String>()
+        for (p in mustExist) {
+            if (normalize(p).lowercase() !in have) {
+                problems.add("tidak terpasang: $p")
+            }
+        }
+        for (p in mustBeGone) {
+            if (normalize(p).lowercase() in have) {
+                problems.add("masih ada sesudah dihapus: $p")
+            }
+        }
+        return problems
+    }
+
+    /** Perintah ADD yang folder tujuannya bentuk android
+     *  dari x64, mis. x64/movies/rockstar_logos.bik ->
+     *  android/movies/... Folder android/movies ada di
+     *  port, jadi perintah seperti ini tidak boleh
+     *  dilewati hanya karena folder x64-nya tidak ada;
+     *  folder tujuan dibuat bila belum ada di salinan
+     *  mods. true = target folder port-nya dikenal ada/
+     *  boleh dibuat, jangan tandai target tidak ada. */
+    fun mappedFolderTargetKnown(innerPath: String): Boolean {
+        val p = normalize(innerPath).lowercase()
+        val folder = p.substringBeforeLast('/', "")
+        return folder == "android" ||
+            folder.startsWith("android/") ||
+            folder == "common" ||
+            folder.startsWith("common/")
+    }
+
+    /** Jalur kandidat sumber pengembali: jalur persis, lalu
+     *  bentuk folder android<->x64 (port memakai android,
+     *  arsip asli bisa menyimpan bentuk x64, dan sebaliknya). */
+    fun restorePathCandidates(innerPath: String): List<String> {
+        val p = normalize(innerPath).trim('/')
+        if (p.isEmpty()) return emptyList()
+        val segments = p.split('/')
+        fun swapped(from: String, to: String) =
+            segments.joinToString("/") {
+                if (it.equals(from, true)) to else it
+            }
+        return listOf(
+            p,
+            swapped("android", "x64"),
+            swapped("x64", "android")
+        ).distinctBy { it.lowercase() }
+    }
+
+    /**
+     * Pilih jalur entri sumber pengembali dari daftar entri
+     * arsip asli/backup. Urutan: jalur persis (termasuk
+     * bentuk android/x64), lalu nama file yang sama persis
+     * bila hanya satu, atau bila folder induknya sama.
+     * Mengembalikan jalur entri apa adanya di arsip sumber,
+     * null bila tidak ditemukan / ambigu. Ini yang membuat
+     * mis. watertune_heistisland.xml tetap ketemu walau
+     * foldernya di arsip asli berbeda bentuk.
+     */
+    fun pickRestoreEntryPath(
+        entryPaths: List<String>, innerPath: String
+    ): String? {
+        val candidates = restorePathCandidates(innerPath)
+        for (cand in candidates) {
+            entryPaths.firstOrNull {
+                normalize(it).equals(cand, true)
+            }?.let { return it }
+        }
+        val fileName = normalize(innerPath)
+            .substringAfterLast('/').lowercase()
+        if (fileName.isEmpty()) return null
+        val sameName = entryPaths.filter {
+            normalize(it).substringAfterLast('/')
+                .equals(fileName, true)
+        }
+        if (sameName.size == 1) return sameName[0]
+        if (sameName.isEmpty()) return null
+        val parent = normalize(innerPath)
+            .substringBeforeLast('/', "")
+            .substringAfterLast('/').lowercase()
+        val sameParent = sameName.filter {
+            normalize(it).substringBeforeLast('/', "")
+                .substringAfterLast('/')
+                .equals(parent, true)
+        }
+        return if (sameParent.size == 1) sameParent[0] else null
+    }
+
     /** true bila paket tampak uninstall.oiv dari modder. */
     fun looksLikeUninstaller(plan: Plan): Boolean {
         if (plan.modName.contains("uninstall", true) ||
