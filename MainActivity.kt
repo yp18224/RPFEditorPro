@@ -715,6 +715,17 @@ internal object Lang {
         "✨ Apa yang baru di v1.0.68" to "✨ What's new in v1.0.68",
         "✨ Apa yang baru di v1.0.69" to "✨ What's new in v1.0.69",
         "✨ Apa yang baru di v1.0.70" to "✨ What's new in v1.0.70",
+        "✨ Apa yang baru di v1.0.71" to "✨ What's new in v1.0.71",
+        "✨ Apa yang baru di v1.0.72" to "✨ What's new in v1.0.72",
+        "✨ Apa yang baru di v1.0.74" to "✨ What's new in v1.0.74",
+        "• Perbaikan Uninstall Mod .oiv: file yang file aslinya terenkripsi atau tidak terbaca, dan payload kecil seperti rockstar_logos.bik 276 B yang game butuhkan ada di folder mods, kini ditahan di mods dan dilaporkan, tidak dihapus saat uninstall, supaya game tidak crash sesudah uninstall mod visual. Folder cloudhats juga tidak dikosongkan bila mod lain memakainya." to
+            "• Uninstall .oiv Mod fix: files whose original is encrypted or unreadable, and small payloads such as the 276 B rockstar_logos.bik that the game needs present in the mods folder, are now kept in mods and reported, not deleted on uninstall, so the game does not crash after uninstalling a visual mod. The cloudhats folder is also not emptied when another mod uses it.",
+        "• Perbaikan Uninstall Mod .oiv: bila aman, uninstall kini mengembalikan arsip mods utuh dari backup sebelum install, bukan entri satu per satu, dan hasil rebuild diperiksa sebelum ditulis. Backup pertama tidak ditimpa install ulang mod yang sama. File hasil ekstrak yang jauh lebih kecil dari file terenkripsi aslinya, misalnya rockstar_logos.bik 17,3 MB menjadi 276 B, kini ditolak supaya tidak menimpa file sehat. File tujuan folder android, misalnya x64/movies menjadi android/movies, tidak dilewati." to
+            "• Uninstall .oiv Mod fix: when it is safe, uninstall now restores the whole mods archive from the backup made before installing, instead of entry by entry, and the rebuild result is checked before it is written. The first backup is not overwritten when the same mod is installed again. An extracted file that is far smaller than the encrypted original, for example rockstar_logos.bik from 17.3 MB down to 276 B, is now rejected so it cannot overwrite a healthy file. Files aimed at an android folder, for example x64/movies becoming android/movies, are not skipped.",
+        "• Perbaikan Uninstall Mod .oiv: file yang ditambahkan mod ke arsip yang sudah ada, misalnya shader .fxc VisualV di update2.rpf, kini saat uninstall dikembalikan dari backup atau arsip asli game bila file itu memang ada di sana, tidak dihapus begitu saja. File hanya dihapus bila benar tidak ada di backup maupun file asli, supaya game tidak crash sesudah uninstall mod visual." to
+            "• Uninstall .oiv Mod fix: files a mod added into an existing archive, for example VisualV .fxc shaders in update2.rpf, are now restored from the backup or the original game archive on uninstall when the file really exists there, instead of simply being deleted. A file is only deleted when it truly does not exist in the backup or the original file, so the game does not crash after uninstalling a visual mod.",
+        "• Perbaikan Uninstall Mod .oiv: bila file pengembali dari arsip asli game tidak terbaca, misalnya weather.xml dan visualsettings pada mod visual, aplikasi kini menghapus entri mod itu dari salinan mods supaya game membaca file aslinya langsung, bukan menulis ulang isi yang tidak terbaca ke mods. Bila file aslinya tidak ada, file mods ditahan dan dilaporkan, tidak dihapus." to
+            "• Uninstall .oiv Mod fix: when the file to restore from the original game archive cannot be read, for example weather.xml and visualsettings in a visual mod, the app now deletes that mod entry from the mods copy so the game reads the original file directly, instead of writing unreadable content back into mods. When the original file does not exist, the mods file is kept and reported, not deleted.",
         "• Perbaikan Pasang Mod .oiv: bila satu target arsip atau arsip bersarang tidak ada di port ini, target itu dilewati dengan laporan jelas di Rencana Pasang dan hasil install, sedangkan target lain yang ada tetap dipasang. Install hanya diblokir bila semua target tidak ada." to
             "• Install .oiv Mod fix: when one archive or nested archive target does not exist on this port, that target is skipped with a clear report in the Install Plan and install result, while other existing targets are still installed. Installing is only blocked when no target exists.",
         "Dilewati, target tidak ada" to "Skipped, target does not exist",
@@ -2356,6 +2367,10 @@ Notes:
         "file ini dibutuhkan game" to "this file is needed by the game",
         "di port ini namanya" to "in this port is named",
         "sumber pengembali tidak ditemukan (backup/file asli), file mods tidak diubah" to "restore source not found (backup/original file), the mods file was not changed",
+        "ada di backup/file asli tapi tidak terbaca, file mods tidak dihapus" to "exists in the backup/original file but could not be read, the mods file was not deleted",
+        "ada di backup/file asli tapi tidak terbaca, file mods tidak diubah" to "exists in the backup/original file but could not be read, the mods file was not changed",
+        "(ada di file asli/backup, tidak dihapus)" to "(exists in the original file/backup, not deleted)",
+        "(file lepas, ada di file asli/backup, tidak dihapus)" to "(loose file, exists in the original file/backup, not deleted)",
         "Diisi ulang dari backup" to "Refilled from the backup",
         "Diisi ulang dari file asli game yang belum pernah disentuh." to "Refilled from the untouched original game file.",
         "Hanya folder mods yang diubah, file asli di folder game tidak diubah." to "Only the mods folder is changed; original files in the game folder are not changed.",
@@ -8188,8 +8203,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun installedVersionName(): String = try {
         packageManager.getPackageInfo(packageName, 0).versionName
-            ?.trim()?.removePrefix("v")?.ifBlank { null } ?: "1.0.70"
-    } catch (_: Throwable) { "1.0.70" }
+            ?.trim()?.removePrefix("v")?.ifBlank { null } ?: "1.0.74"
+    } catch (_: Throwable) { "1.0.74" }
 
     private fun maybeShowWhatsNew(): Boolean {
         val prefs = getSharedPreferences("rpf_editor", MODE_PRIVATE)
@@ -8218,7 +8233,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
             addView(bodyText(
-                "• Perbaikan Pasang Mod .oiv: bila satu target arsip atau arsip bersarang tidak ada di port ini, target itu dilewati dengan laporan jelas di Rencana Pasang dan hasil install, sedangkan target lain yang ada tetap dipasang. Install hanya diblokir bila semua target tidak ada."
+                "• Perbaikan Uninstall Mod .oiv: file yang file aslinya terenkripsi atau tidak terbaca, dan payload kecil seperti rockstar_logos.bik 276 B yang game butuhkan ada di folder mods, kini ditahan di mods dan dilaporkan, tidak dihapus saat uninstall, supaya game tidak crash sesudah uninstall mod visual. Folder cloudhats juga tidak dikosongkan bila mod lain memakainya."
             ))
             addView(bodyText("⚠️ Selalu backup file RPF", bold = true))
             addView(bodyText(
@@ -13930,6 +13945,22 @@ class MainActivity : ComponentActivity() {
                 candidate.file.delete()
                 continue
             }
+            // v1.0.73: file hasil ekstrak entri terenkripsi
+            // yang jauh lebih kecil dari aslinya ditolak,
+            // mis. rockstar_logos.bik 17,3 MB -> 276 B.
+            if (existing != null &&
+                OivInstall.suspiciousEncryptedExtract(
+                    existing.encrypted,
+                    maxOf(existing.uncompressedSize,
+                        existing.storedSize),
+                    candidate.file.length())
+            ) {
+                rejected.add(suspiciousExtractMessage(
+                    candidate.originalName, existing,
+                    candidate.file.length()))
+                candidate.file.delete()
+                continue
+            }
             val canonicalPath = existing?.displayPath ?: candidate.targetPath
             val key = canonicalPath.lowercase(Locale.US)
             // File terakhir dalam batch yang sama menang.
@@ -14730,6 +14761,21 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     } else null
+                    // v1.0.73: tolak hasil ekstrak terenkripsi
+                    // yang jauh lebih kecil dari aslinya.
+                    if (targetEntry != null &&
+                        OivInstall.suspiciousEncryptedExtract(
+                            targetEntry.encrypted,
+                            maxOf(targetEntry.uncompressedSize,
+                                targetEntry.storedSize),
+                            staged.length())
+                    ) {
+                        skipped.add(suspiciousExtractMessage(
+                            originalName, targetEntry,
+                            staged.length()))
+                        staged.delete()
+                        return@forEachIndexed
+                    }
                     val preview = previewFor(
                         staged, originalName, decision.targetPath, targetEntry
                     )
@@ -15287,6 +15333,27 @@ class MainActivity : ComponentActivity() {
                                         )
                                     if (error != null) {
                                         skipped.add(error)
+                                        staged.delete()
+                                        continue
+                                    }
+                                    // v1.0.73: tolak hasil
+                                    // ekstrak terenkripsi jauh
+                                    // lebih kecil dari asli.
+                                    if (existing != null &&
+                                        OivInstall
+                                            .suspiciousEncryptedExtract(
+                                                existing.encrypted,
+                                                maxOf(
+                                                    existing
+                                                        .uncompressedSize,
+                                                    existing
+                                                        .storedSize),
+                                                staged.length())
+                                    ) {
+                                        skipped.add(
+                                            suspiciousExtractMessage(
+                                                name, existing,
+                                                staged.length()))
                                         staged.delete()
                                         continue
                                     }
@@ -19993,6 +20060,33 @@ Catatan:
                             }
                         }
                     } catch (_: Throwable) { }
+                    // v1.0.71: salinan mods kecil bisa belum
+                    // berisi file yang ada di arsip asli, mis.
+                    // shader .fxc update2.rpf. File itu
+                    // di-replace, bukan ditambahkan, supaya
+                    // uninstall mengembalikannya bukan
+                    // menghapusnya.
+                    val origUri = target.originalUri
+                    if (origUri != null &&
+                        origUri != target.uri) {
+                        try {
+                            contentResolver.openFileDescriptor(
+                                origUri, "r"
+                            )?.use { pfd ->
+                                val parsed = Rpf7Archive.parse(
+                                    pfd, target.originalSize)
+                                parsed.entries.forEach { entry ->
+                                    for (cand in OivInstall
+                                        .restorePathCandidates(
+                                            entry.displayPath)) {
+                                        existing.add(
+                                            arch.lowercase() +
+                                            "|" + cand.lowercase())
+                                    }
+                                }
+                            }
+                        } catch (_: Throwable) { }
+                    }
                 }
                 // v1.0.58: perintah di dalam arsip bersarang
                 // diperiksa ke isi arsip bersarang itu sendiri
@@ -20063,6 +20157,41 @@ Catatan:
                                 }
                             } catch (_: Throwable) {
                                 nestedMissing.add(missKey)
+                            }
+                            // v1.0.71: isi arsip bersarang
+                            // asli juga dihitung ada.
+                            if (target != null &&
+                                !target.needsModsCopy) {
+                                try {
+                                    val origNested =
+                                        oivExtractNestedFromOriginal(
+                                            target, chain,
+                                            probeDir)
+                                    if (origNested != null) {
+                                        val parsed =
+                                            ParcelFileDescriptor
+                                                .open(origNested,
+                                                    ParcelFileDescriptor
+                                                        .MODE_READ_ONLY)
+                                                .use { pfd ->
+                                                    Rpf7Archive.parse(
+                                                        pfd,
+                                                        origNested
+                                                            .length())
+                                                }
+                                        parsed.entries.forEach {
+                                                entry ->
+                                            for (cand in OivInstall
+                                                .restorePathCandidates(
+                                                    entry
+                                                        .displayPath)) {
+                                                existing.add(
+                                                    missKey + "|" +
+                                                    cand.lowercase())
+                                            }
+                                        }
+                                    }
+                                } catch (_: Throwable) { }
                             }
                         }
                     } finally {
@@ -20749,6 +20878,65 @@ Catatan:
             "$relPath/$fileName", modName, date, target.size
         )
     }
+
+    /** v1.0.73: backup pertama mod+target yang sama tidak
+     *  ditimpa install ulang. Siklus pasang-uninstall-
+     *  pasang lagi membuat backup berikutnya berisi
+     *  keadaan yang sudah termodifikasi/rusak, lalu
+     *  uninstall mengembalikan dari backup rusak itu.
+     *  Kembalikan backup pertama yang masih ada, null
+     *  bila belum pernah ada. */
+    private fun oivFirstBackup(
+        modName: String, targetUri: Uri
+    ): OivBackup? {
+        val list = oivLoadBackups()
+        val idx = OivInstall.firstBackupIndex(
+            list.map { it.modName to it.targetUri },
+            modName, targetUri.toString())
+        // Daftar backup tersimpan terbaru di depan, jadi
+        // yang pertama secara waktu adalah cocok terakhir.
+        val matches = list.filter {
+            it.modName.equals(modName, true) &&
+                it.targetUri == targetUri.toString()
+        }
+        return if (idx < 0) null else matches.lastOrNull()
+    }
+
+    /** v1.0.73: periksa hasil rebuild sebelum ditulis
+     *  menimpa arsip mods. File yang harus terpasang
+     *  benar ada dan file yang harus dihapus benar
+     *  hilang; bila tidak, gagal dengan alasan jelas
+     *  daripada melaporkan berhasil padahal folder
+     *  tujuan kosong (kasus android/movies). */
+    private fun oivVerifyRebuilt(
+        temp: File,
+        mustExist: List<String>,
+        mustBeGone: List<String>
+    ) {
+        val parsed = ParcelFileDescriptor.open(
+            temp, ParcelFileDescriptor.MODE_READ_ONLY
+        ).use { pfd -> Rpf7Archive.parse(pfd, temp.length()) }
+        val problems = OivInstall.verifyRebuildResult(
+            parsed.entries.map { it.displayPath },
+            mustExist, mustBeGone)
+        require(problems.isEmpty()) {
+            "Hasil rebuild tidak sehat, arsip mods tidak " +
+                "ditulis: " + problems.joinToString(", ")
+        }
+    }
+
+    /** v1.0.73: pesan penolakan file hasil ekstrak entri
+     *  terenkripsi yang jauh lebih kecil dari aslinya. */
+    private fun suspiciousExtractMessage(
+        name: String, existing: Rpf7Entry, newSize: Long
+    ): String =
+        "$name ditolak: ukurannya ${formatSize(newSize)}, " +
+            "jauh lebih kecil dari ${existing.displayPath} " +
+            "yang ${formatSize(maxOf(existing.uncompressedSize, existing.storedSize))} " +
+            "dan terenkripsi. File ini kemungkinan hasil " +
+            "ekstrak file terenkripsi yang tidak utuh; " +
+            "memasangnya bisa membuat game crash. File " +
+            "asli di arsip tidak diubah."
 
     /**
      * v1.0.56 klarifikasi Yudha: file .rpf yang dipasang lewat
@@ -21445,16 +21633,29 @@ Catatan:
                                 }
                         } catch (_: Throwable) { }
                         if (oldSize > 0) {
-                            backups.add(oivMakeBackup(
-                                OivTarget(dest,
-                                    "mods/" + action.loosePath,
-                                    oldSize),
-                                plan.modName
-                            ) { done, total ->
-                                setStage(
-                                    "Menyalin backup " +
-                                    action.fileName, done, total)
-                            })
+                            // v1.0.73: backup pertama tidak
+                            // ditimpa install ulang.
+                            val first = oivFirstBackup(
+                                plan.modName, dest)
+                            if (first != null) {
+                                if (backups.none {
+                                        it.backupUri ==
+                                            first.backupUri
+                                    }) backups.add(first)
+                            } else {
+                                backups.add(oivMakeBackup(
+                                    OivTarget(dest,
+                                        "mods/" +
+                                            action.loosePath,
+                                        oldSize),
+                                    plan.modName
+                                ) { done, total ->
+                                    setStage(
+                                        "Menyalin backup " +
+                                        action.fileName,
+                                        done, total)
+                                })
+                            }
                         }
                     }
                     if (backups.isNotEmpty()) {
@@ -21554,7 +21755,11 @@ Catatan:
                         setStep(step, "Selesai"); step++
                     } else if (oivAutoBackup()) {
                         setStep(step, "Berjalan")
-                        val backup = oivMakeBackup(
+                        // v1.0.73: backup pertama tidak
+                        // ditimpa install ulang mod sama.
+                        val first = oivFirstBackup(
+                            plan.modName, target.uri)
+                        val backup = first ?: oivMakeBackup(
                             target, plan.modName
                         ) { done, total ->
                             setStage(
@@ -21564,7 +21769,10 @@ Catatan:
                                 done, total
                             )
                         }
-                        backups.add(backup)
+                        if (backups.none {
+                                it.backupUri ==
+                                    backup.backupUri
+                            }) backups.add(backup)
                         oivSaveBackups(backups + oivLoadBackups()
                             .filter { old ->
                                 backups.none {
@@ -21786,11 +21994,23 @@ Catatan:
                             )
                         }
                     }
-                    ParcelFileDescriptor.open(
-                        temp, ParcelFileDescriptor.MODE_READ_ONLY
-                    ).use { pfd ->
-                        Rpf7Archive.parse(pfd, temp.length())
-                    }
+                    // v1.0.73: periksa hasil rebuild
+                    // sebelum ditulis. File tujuan folder
+                    // android, mis. android/movies/
+                    // rockstar_logos.bik dari x64/movies,
+                    // harus benar terpasang, tidak boleh
+                    // diam-diam hilang/dilewati.
+                    oivVerifyRebuilt(
+                        temp,
+                        (additions.keys +
+                            replacements.keys).toList(),
+                        deletions.filter { gone ->
+                            gone.lowercase() !in
+                                (additions.keys +
+                                    replacements.keys)
+                                    .map { it.lowercase() }
+                                    .toSet()
+                        })
                     writeRebuildToOriginalVerified(
                         target.uri, temp, result.outputBytes)
                     setStage(
@@ -22215,10 +22435,16 @@ Catatan:
                             )?.use { pfd ->
                                 Rpf7Archive.parse(pfd, orig.size)
                                     .entries.forEach { entry ->
-                                        originalKeys.add(
-                                            arch.lowercase() +
-                                            "||" + entry.displayPath
-                                                .lowercase())
+                                        // v1.0.71: bentuk folder
+                                        // android/x64 ikut kunci.
+                                        for (cand in OivInstall
+                                            .restorePathCandidates(
+                                                entry.displayPath)) {
+                                            originalKeys.add(
+                                                arch.lowercase() +
+                                                "||" +
+                                                cand.lowercase())
+                                        }
                                     }
                             }
                         } catch (_: Throwable) { }
@@ -22249,14 +22475,20 @@ Catatan:
                                                 nested.length())
                                                 .entries.forEach {
                                                     entry ->
-                                                    originalKeys.add(
-                                                        arch.lowercase() +
-                                                        "|" + chain
-                                                            .joinToString("|") {
-                                                                it.lowercase() } +
-                                                        "|" + entry
-                                                            .displayPath
-                                                            .lowercase())
+                                                    for (cand in
+                                                        OivInstall
+                                                        .restorePathCandidates(
+                                                            entry
+                                                                .displayPath)) {
+                                                        originalKeys
+                                                            .add(
+                                                            arch.lowercase() +
+                                                            "|" + chain
+                                                                .joinToString("|") {
+                                                                    it.lowercase() } +
+                                                            "|" +
+                                                            cand.lowercase())
+                                                    }
                                                 }
                                         }
                                     } catch (_: Throwable) { }
@@ -22442,12 +22674,14 @@ Catatan:
         }
     }
 
-    /** Ekstrak satu entri (boleh bersarang) dari arsip Uri. */
+    /** Ekstrak satu entri (boleh bersarang) dari arsip Uri.
+     *  Mengembalikan file hasil ekstrak dan true bila
+     *  entri terakhirnya terenkripsi di arsip sumber. */
     private fun oivExtractEntryFrom(
         archiveUri: Uri, archiveSize: Long,
         chain: List<String>, innerPath: String,
         stageDir: File, tag: String
-    ): File? {
+    ): Pair<File?, Boolean> {
         var currentUri: Uri? = archiveUri
         var currentFile: File? = null
         var currentSize = archiveSize
@@ -22468,11 +22702,11 @@ Catatan:
                         Rpf7Archive.parse(pfd, currentSize)
                     }
                 }
-            } catch (_: Throwable) { null } ?: return null
+            } catch (_: Throwable) { null } ?: return null to false
             val entry = oivFindNestedEntry(parsed, level)
                 ?: parsed.entries.firstOrNull {
                     it.displayPath.equals(level, true) }
-                ?: return null
+                ?: return null to false
             val out = File(stageDir,
                 "restore_${tag}_$depth")
             try {
@@ -22492,17 +22726,17 @@ Catatan:
                             )?.use { pfd ->
                                 Rpf7Archive.extractEntry(
                                     pfd, entry, dst)
-                            } ?: return null
+                            } ?: return null to entry.encrypted
                         }
                     }
-            } catch (_: Throwable) { return null }
-            if (depth == levels.lastIndex) return out
-            if (out.length() <= 0) return null
+            } catch (_: Throwable) { return null to entry.encrypted }
+            if (depth == levels.lastIndex) return out to entry.encrypted
+            if (out.length() <= 0) return null to entry.encrypted
             currentFile = out
             currentUri = null
             currentSize = out.length()
         }
-        return null
+        return null to false
     }
 
     private fun startOivUninstall() {
@@ -22679,6 +22913,18 @@ Catatan:
                         "${it.skipReason}" }
                     .toMutableList()
                 val rpfs = oivScanRpfs(tree)
+                // v1.0.74: folder cloudhats jangan
+                // dikosongkan bila mod lain memakainya.
+                val otherCloudhats = OivInstall
+                    .otherModUsesCloudhats(
+                        oivLoadManifests()
+                            .filter { it.id != manifestId }
+                            .flatMap { m ->
+                                m.entries.flatMap { e ->
+                                    listOf(e.innerPath) +
+                                        e.nestedChain
+                                }
+                            })
                 // Payload uninstall.oiv modder.
                 val stagedPayload = mutableMapOf<String, File>()
                 if (payloadUri != null) {
@@ -22733,13 +22979,125 @@ Catatan:
                     val loose = a.loosePath!!
                     when (a.kind) {
                         OivInstall.UninstallKind.DELETE_LOOSE -> {
+                            // v1.0.71: file lepas yang ternyata
+                            // ada di file asli/backup jangan
+                            // dihapus, kembalikan isinya.
+                            val origLoose = rpfs.firstOrNull {
+                                (_, rel) ->
+                                val r = rel.lowercase()
+                                !r.contains("/mods/") &&
+                                !r.startsWith("mods/") &&
+                                (r.endsWith("/" +
+                                    loose.lowercase()) ||
+                                    r == loose.lowercase())
+                            }
+                            var looseSrc: File? = null
+                            if (a.backupUri.isNotEmpty()) {
+                                    val f = File(stageDir,
+                                        "loose_del_backup_" + step)
+                                    try {
+                                        contentResolver
+                                            .openInputStream(
+                                                Uri.parse(
+                                                    a.backupUri))
+                                            ?.use { input ->
+                                                f.outputStream()
+                                                    .buffered(
+                                                        1024 * 1024)
+                                                    .use { out ->
+                                                        input.copyTo(
+                                                            out,
+                                                            1024 * 1024)
+                                                    }
+                                            }
+                                    } catch (_: Throwable) { }
+                                    looseSrc = f.takeIf {
+                                        it.length() > 0 }
+                            }
+                            if (looseSrc == null &&
+                                origLoose != null) {
+                                    val f = File(stageDir,
+                                        "loose_del_orig_" + step)
+                                    try {
+                                        contentResolver
+                                            .openInputStream(
+                                                origLoose.first)
+                                            ?.use { input ->
+                                                f.outputStream()
+                                                    .buffered(
+                                                        1024 * 1024)
+                                                    .use { out ->
+                                                        input.copyTo(
+                                                            out,
+                                                            1024 * 1024)
+                                                    }
+                                            }
+                                    } catch (_: Throwable) { }
+                                    looseSrc = f.takeIf {
+                                        it.length() > 0 }
+                            }
+                            // Asli ada tapi tidak terbaca:
+                            // hapus file mods, game membaca
+                            // file aslinya. Hanya backup
+                            // tidak terbaca: tahan.
+                            val looseDecision = OivInstall
+                                .uninstallDeleteDecision(
+                                    looseSrc != null,
+                                    origLoose != null ||
+                                        a.backupUri.isNotEmpty(),
+                                    origLoose != null)
+                            if (looseDecision == OivInstall
+                                    .RestoreDecision.RESTORE &&
+                                looseSrc != null) {
+                                val dest = oivLooseDestUri(
+                                    loose, create = true)
+                                    ?: throw IllegalStateException(
+                                        "Folder mods tidak dapat " +
+                                        "dibuat untuk $loose")
+                                val output = contentResolver
+                                    .openOutputStream(dest, "wt")
+                                    ?: throw IllegalStateException(
+                                        "File lepas tidak dapat " +
+                                        "ditulis: mods/$loose")
+                                looseSrc.inputStream().use { src ->
+                                    output.use { dst ->
+                                        src.copyTo(dst,
+                                            1024 * 1024)
+                                        dst.flush()
+                                    }
+                                }
+                                doneLines.add(
+                                    "Dikembalikan ${a.fileName}\n" +
+                                    "mods/$loose (file lepas, ada " +
+                                    "di file asli/backup, tidak " +
+                                    "dihapus)")
+                            } else if (looseDecision == OivInstall
+                                    .RestoreDecision
+                                    .KEEP_UNREADABLE) {
+                                skippedLines.add(
+                                    "${a.fileName} — ada di " +
+                                    "backup/file asli tapi tidak " +
+                                    "terbaca, file mods tidak " +
+                                    "dihapus")
+                            } else if (OivInstall
+                                    .keepNeededInMods(
+                                        loose,
+                                        otherModUsesCloudhats =
+                                            otherCloudhats)) {
+                                skippedLines.add(
+                                    "${a.fileName} — " +
+                                    "ditahan di mods, " +
+                                    "tidak dihapus " +
+                                    "(dipakai mod lain)")
+                            } else {
                             val dest = oivLooseDestUri(
                                 loose, create = false)
                             if (dest != null) {
                                 DocumentsContract.deleteDocument(
                                     contentResolver, dest)
                                 doneLines.add(
-                                    "Dihapus ${a.fileName}\n" +
+                                    "Dihapus dari mods " +
+                                    "${a.fileName}\n" +
                                     "mods/$loose (file lepas)")
                             } else {
                                 doneLines.add(
@@ -22754,44 +23112,31 @@ Catatan:
                                         "Folder kosong dihapus: " +
                                         folder)
                                 }
+                            }
                         }
                         OivInstall.UninstallKind.RESTORE_LOOSE,
                         OivInstall.UninstallKind.PAYLOAD_LOOSE -> {
-                            val srcFile = when {
+                            val origLoose = rpfs.firstOrNull {
+                                (_, rel) ->
+                                val r = rel.lowercase()
+                                !r.contains("/mods/") &&
+                                !r.startsWith("mods/") &&
+                                (r.endsWith("/" +
+                                    loose.lowercase()) ||
+                                    r == loose.lowercase())
+                            }
+                            var srcFile: File? = when {
                                 a.kind == OivInstall
                                     .UninstallKind.PAYLOAD_LOOSE ->
                                     stagedPayload[a.source]
                                 a.backupUri.isNotEmpty() -> {
                                     val f = File(stageDir,
                                         "loose_backup_" + step)
-                                    contentResolver
-                                        .openInputStream(
-                                            Uri.parse(a.backupUri))
-                                        ?.use { input ->
-                                            f.outputStream()
-                                                .buffered(1024 * 1024)
-                                                .use { out ->
-                                                    input.copyTo(
-                                                        out,
-                                                        1024 * 1024)
-                                                }
-                                        }
-                                    f.takeIf { it.length() > 0 }
-                                }
-                                else -> {
-                                    val orig = rpfs.firstOrNull {
-                                        (_, rel) ->
-                                        val r = rel.lowercase()
-                                        !r.contains("/mods/") &&
-                                        (r.endsWith("/" +
-                                            loose.lowercase()) ||
-                                            r == loose.lowercase())
-                                    }
-                                    orig?.let { (uri, _) ->
-                                        val f = File(stageDir,
-                                            "loose_orig_" + step)
+                                    try {
                                         contentResolver
-                                            .openInputStream(uri)
+                                            .openInputStream(
+                                                Uri.parse(
+                                                    a.backupUri))
                                             ?.use { input ->
                                                 f.outputStream()
                                                     .buffered(
@@ -22802,12 +23147,52 @@ Catatan:
                                                             1024 * 1024)
                                                     }
                                             }
+                                    } catch (_: Throwable) { }
+                                    f.takeIf { it.length() > 0 }
+                                }
+                                else -> null
+                            }
+                            if (srcFile == null &&
+                                a.kind != OivInstall
+                                    .UninstallKind
+                                    .PAYLOAD_LOOSE) {
+                                srcFile = origLoose
+                                    ?.let { (uri, _) ->
+                                        val f = File(stageDir,
+                                            "loose_orig_" + step)
+                                        try {
+                                            contentResolver
+                                                .openInputStream(uri)
+                                                ?.use { input ->
+                                                    f.outputStream()
+                                                        .buffered(
+                                                            1024 * 1024)
+                                                        .use { out ->
+                                                            input.copyTo(
+                                                                out,
+                                                                1024 * 1024)
+                                                        }
+                                                }
+                                        } catch (_: Throwable) { }
                                         f.takeIf {
                                             it.length() > 0 }
                                     }
-                                }
                             }
-                            if (srcFile == null) {
+                            if (srcFile == null &&
+                                origLoose != null &&
+                                a.kind != OivInstall
+                                    .UninstallKind
+                                    .PAYLOAD_LOOSE) {
+                                // v1.0.74: asli tidak
+                                // terbaca, tahan file mods,
+                                // jangan hapus (crash).
+                                skippedLines.add(
+                                    "${a.fileName} — file " +
+                                    "asli tidak terbaca, " +
+                                    "file mods ditahan " +
+                                    "tidak dihapus\n" +
+                                    "mods/$loose")
+                            } else if (srcFile == null) {
                                 skippedLines.add(
                                     "${a.fileName} — sumber " +
                                     "pengembali tidak ditemukan " +
@@ -22864,6 +23249,125 @@ Catatan:
                         }
                         continue
                     }
+                    // v1.0.73: kembalikan arsip mods utuh
+                    // dari backup sebelum install bila aman,
+                    // bukan entri satu per satu. Aman hanya
+                    // bila backup arsip utuh ada, milik target
+                    // mods ini, terbaca sebagai RPF, dan
+                    // tidak ada manifest mod lain yang
+                    // menyentuh arsip yang sama. Bila tidak
+                    // aman, jalur per entri di bawah tetap
+                    // dipakai seperti sebelumnya.
+                    val wholeBackupUri = archActions
+                        .map { it.backupUri }
+                        .filter { it.isNotEmpty() }
+                        .distinct().singleOrNull()
+                    val wholeRecord = wholeBackupUri?.let { uri ->
+                        oivLoadBackups().firstOrNull {
+                            it.backupUri == uri
+                        }
+                    }
+                    val otherTouches = manifestId != null &&
+                        OivInstall.otherManifestTouchesArchive(
+                            arch,
+                            oivLoadManifests()
+                                .filter { it.id != manifestId }
+                                .flatMap { m ->
+                                    m.entries.map { e ->
+                                        e.archivePath to
+                                            m.dlcNames
+                                                .isNotEmpty()
+                                    }
+                                })
+                    var wholeTemp: File? = null
+                    var wholeReadable = false
+                    if (wholeBackupUri != null &&
+                        wholeRecord != null &&
+                        wholeRecord.targetUri ==
+                            modsTarget.uri.toString()
+                    ) {
+                        try {
+                            val f = File(stageDir,
+                                "whole_" +
+                                    oivSafeName(arch) +
+                                    ".rpf")
+                            contentResolver.openInputStream(
+                                Uri.parse(wholeBackupUri)
+                            )?.use { input ->
+                                f.outputStream()
+                                    .buffered(1024 * 1024)
+                                    .use { out ->
+                                        input.copyTo(
+                                            out, 1024 * 1024)
+                                    }
+                            } ?: throw IllegalStateException(
+                                "Backup tidak dapat dibaca")
+                            val bp = ParcelFileDescriptor.open(
+                                f,
+                                ParcelFileDescriptor
+                                    .MODE_READ_ONLY
+                            ).use { pfd ->
+                                Rpf7Archive.parse(
+                                    pfd, f.length())
+                            }
+                            wholeReadable =
+                                f.length() > 0 &&
+                                    bp.entries.isNotEmpty()
+                            if (wholeReadable) wholeTemp = f
+                            else f.delete()
+                        } catch (_: Throwable) {
+                            wholeReadable = false
+                            wholeTemp = null
+                        }
+                    }
+                    if (manifestId != null &&
+                        OivInstall.wholeArchiveRestoreSafe(
+                            hasBackup =
+                                wholeBackupUri != null &&
+                                    wholeRecord != null,
+                            backupMatchesTarget =
+                                wholeRecord?.targetUri ==
+                                    modsTarget.uri
+                                        .toString(),
+                            backupReadable = wholeReadable,
+                            otherManifestTouchesArchive =
+                                otherTouches,
+                            hasPayloadActions =
+                                archActions.any {
+                                    it.kind ==
+                                        OivInstall
+                                            .UninstallKind
+                                            .PAYLOAD_INNER
+                                }
+                        ) && wholeTemp != null
+                    ) {
+                        for (a in archActions) {
+                            setStep(step, "Berjalan")
+                            setStage(
+                                stepLabels[step], 0, 1)
+                            setStage(
+                                stepLabels[step], 1, 1)
+                            setStep(step, "Selesai"); step++
+                        }
+                        setStage(
+                            "Mengembalikan arsip utuh " +
+                                modsTarget.displayPath,
+                            wholeTemp.length(),
+                            wholeTemp.length())
+                        writeRebuildToOriginalVerified(
+                            modsTarget.uri, wholeTemp,
+                            wholeTemp.length())
+                        doneLines.add(
+                            "Arsip dikembalikan utuh dari " +
+                                "backup sebelum install\n" +
+                                modsTarget.displayPath +
+                                " ← " +
+                                (wholeRecord?.displayPath
+                                    ?: "backup"))
+                        wholeTemp.delete()
+                        continue
+                    }
+                    wholeTemp?.delete()
                     val original = oivResolveOriginal(arch, rpfs)
                     val parsed = contentResolver
                         .openFileDescriptor(modsTarget.uri, "r")
@@ -22894,32 +23398,139 @@ Catatan:
                             when (a.kind) {
                                 OivInstall.UninstallKind
                                     .DELETE_INNER -> {
-                                    synthetic.add(
-                                        OivInstall.Action(
-                                            OivInstall.Kind.DELETE,
-                                            "", arch, a.innerPath,
-                                            a.innerPath,
-                                            nestedChain = chain))
-                                    doneLines.add(
-                                        "Dihapus ${a.fileName}\n" +
-                                        "${modsTarget.displayPath} " +
-                                        "di dalam " +
-                                        chain.joinToString(" → "))
+                                    // Terbaca: kembalikan.
+                                    // Ada di asli tapi tidak
+                                    // terbaca: hapus entri
+                                    // mods, game baca asli.
+                                    val lookup =
+                                        oivRestoreLookup(
+                                            a, original, stageDir,
+                                            stagedPayload, step)
+                                    val restored = lookup.file
+                                    when (OivInstall
+                                        .uninstallDeleteDecision(
+                                            restored != null,
+                                            lookup.existsInSource,
+                                            lookup
+                                                .existsInOriginal)) {
+                                        OivInstall.RestoreDecision
+                                            .RESTORE -> {
+                                            payloadByInner[
+                                                a.innerPath] =
+                                                restored!!
+                                            synthetic.add(
+                                                OivInstall.Action(
+                                                    OivInstall.Kind
+                                                        .ADD,
+                                                    a.innerPath,
+                                                    arch, a.innerPath,
+                                                    a.innerPath,
+                                                    nestedChain =
+                                                        chain))
+                                            doneLines.add(
+                                                "Dikembalikan " +
+                                                "${a.fileName}\n" +
+                                                modsTarget
+                                                    .displayPath +
+                                                " di dalam " +
+                                                chain.joinToString(
+                                                    " → ") +
+                                                " (ada di file " +
+                                                "asli/backup, tidak " +
+                                                "dihapus)")
+                                        }
+                                        OivInstall.RestoreDecision
+                                            .KEEP_UNREADABLE ->
+                                            skippedLines.add(
+                                                "${a.fileName} — " +
+                                                "ada di backup/file " +
+                                                "asli tapi tidak " +
+                                                "terbaca, file mods " +
+                                                "tidak dihapus")
+                                        OivInstall.RestoreDecision
+                                            .DELETE -> {
+                                            // v1.0.74: cloudhats
+                                            // mod lain / bik
+                                            // kecil: tahan.
+                                            if (OivInstall
+                                                .keepNeededInMods(
+                                                    (chain +
+                                                        a.innerPath)
+                                                        .joinToString(
+                                                            "/"),
+                                                    otherModUsesCloudhats =
+                                                        otherCloudhats)) {
+                                                skippedLines.add(
+                                                    "${a.fileName} — " +
+                                                    "ditahan di mods, " +
+                                                    "tidak dihapus " +
+                                                    "(dipakai game/" +
+                                                    "mod lain)")
+                                            } else {
+                                            synthetic.add(
+                                                OivInstall.Action(
+                                                    OivInstall.Kind
+                                                        .DELETE,
+                                                    "", arch,
+                                                    a.innerPath,
+                                                    a.innerPath,
+                                                    nestedChain =
+                                                        chain))
+                                            doneLines.add(
+                                                "Dihapus dari mods " +
+                                                "${a.fileName}\n" +
+                                                "${modsTarget.displayPath} " +
+                                                "di dalam " +
+                                                chain.joinToString(
+                                                    " → "))
+                                            }
+                                        }
+                                    }
                                 }
                                 OivInstall.UninstallKind
                                     .RESTORE_INNER,
                                 OivInstall.UninstallKind
                                     .PAYLOAD_INNER -> {
-                                    val restored = restoreFileFor(
-                                        a, original, stageDir,
-                                        stagedPayload, step)
-                                    if (restored == null) {
+                                    val lookup =
+                                        oivRestoreLookup(
+                                            a, original, stageDir,
+                                            stagedPayload, step)
+                                    val restored = lookup.file
+                                    if (restored == null &&
+                                        lookup.existsInOriginal &&
+                                        a.kind != OivInstall
+                                            .UninstallKind
+                                            .PAYLOAD_INNER) {
+                                        // v1.0.74: asli tidak
+                                        // terbaca, tahan entri
+                                        // mods, jangan hapus.
                                         skippedLines.add(
                                             "${a.fileName} — " +
-                                            "sumber pengembali " +
-                                            "tidak ditemukan " +
-                                            "(backup/file asli), " +
-                                            "file mods tidak diubah")
+                                            "file asli tidak " +
+                                            "terbaca, file mods " +
+                                            "ditahan tidak " +
+                                            "dihapus\n" +
+                                            modsTarget
+                                                .displayPath +
+                                            " di dalam " +
+                                            chain.joinToString(
+                                                " → "))
+                                    } else if (restored == null) {
+                                        skippedLines.add(
+                                            if (lookup
+                                                    .existsInSource)
+                                                "${a.fileName} — " +
+                                                "ada di backup/file " +
+                                                "asli tapi tidak " +
+                                                "terbaca, file mods " +
+                                                "tidak diubah"
+                                            else
+                                                "${a.fileName} — " +
+                                                "sumber pengembali " +
+                                                "tidak ditemukan " +
+                                                "(backup/file asli), " +
+                                                "file mods tidak " +
+                                                "diubah")
                                     } else {
                                         payloadByInner[
                                             a.innerPath] = restored
@@ -22975,38 +23586,148 @@ Catatan:
                         when (a.kind) {
                             OivInstall.UninstallKind
                                 .DELETE_INNER -> {
-                                if (a.innerPath.lowercase()
-                                        in existingPaths) {
-                                    deletions.add(a.innerPath)
-                                    doneLines.add(
-                                        "Dihapus ${a.fileName}\n" +
-                                        "${modsTarget.displayPath}" +
-                                        " → " + a.innerPath
-                                            .substringBeforeLast(
-                                                '/', "")
-                                            .ifEmpty {
-                                                "folder utama" })
-                                } else {
-                                    doneLines.add(
-                                        "${a.fileName} sudah " +
-                                        "tidak ada\n" +
-                                        modsTarget.displayPath)
+                                // v1.0.71: mis. shader .fxc
+                                // VisualV di update2.rpf ada
+                                // di arsip asli walau salinan
+                                // mods kecil belum punya saat
+                                // install, jadi tercatat
+                                // ditambahkan. Kembalikan dari
+                                // asli/backup, jangan hapus;
+                                // hapus hanya bila benar tidak
+                                // ada di keduanya.
+                                val lookup =
+                                    oivRestoreLookup(
+                                        a, original, stageDir,
+                                        stagedPayload, step)
+                                val restored = lookup.file
+                                when (OivInstall
+                                    .uninstallDeleteDecision(
+                                        restored != null,
+                                        lookup.existsInSource,
+                                        lookup
+                                            .existsInOriginal)) {
+                                    OivInstall.RestoreDecision
+                                        .RESTORE -> {
+                                        if (a.innerPath.lowercase()
+                                                in existingPaths) {
+                                            replacements[
+                                                a.innerPath] =
+                                                restored!!
+                                        } else {
+                                            additions[a.innerPath] =
+                                                restored!!
+                                        }
+                                        doneLines.add(
+                                            "Dikembalikan " +
+                                            "${a.fileName}\n" +
+                                            "${modsTarget.displayPath}" +
+                                            " → " + a.innerPath
+                                                .substringBeforeLast(
+                                                    '/', "")
+                                                .ifEmpty {
+                                                    "folder utama" } +
+                                            " (ada di file " +
+                                            "asli/backup, tidak " +
+                                            "dihapus)")
+                                    }
+                                    OivInstall.RestoreDecision
+                                        .KEEP_UNREADABLE ->
+                                        skippedLines.add(
+                                            "${a.fileName} — ada " +
+                                            "di backup/file asli " +
+                                            "tapi tidak terbaca, " +
+                                            "file mods tidak " +
+                                            "dihapus")
+                                    OivInstall.RestoreDecision
+                                        .DELETE -> {
+                                        val modsSize = parsed
+                                            .entries.firstOrNull {
+                                                it.displayPath
+                                                    .equals(
+                                                        a.innerPath,
+                                                        true)
+                                            }?.let {
+                                                maxOf(
+                                                    it.storedSize,
+                                                    it.uncompressedSize)
+                                            } ?: -1L
+                                        if (OivInstall
+                                                .keepNeededInMods(
+                                                    a.innerPath,
+                                                    modsSize,
+                                                    otherCloudhats)) {
+                                            skippedLines.add(
+                                                "${a.fileName} — " +
+                                                "ditahan di mods, " +
+                                                "tidak dihapus " +
+                                                "(payload kecil/" +
+                                                "dipakai mod lain)")
+                                        } else if (
+                                            a.innerPath.lowercase()
+                                                in existingPaths) {
+                                            deletions.add(
+                                                a.innerPath)
+                                            doneLines.add(
+                                                "Dihapus dari mods " +
+                                                "${a.fileName}\n" +
+                                                "${modsTarget.displayPath}" +
+                                                " → " + a.innerPath
+                                                    .substringBeforeLast(
+                                                        '/', "")
+                                                    .ifEmpty {
+                                                        "folder utama" })
+                                        } else {
+                                            doneLines.add(
+                                                "${a.fileName} " +
+                                                "sudah tidak ada\n" +
+                                                modsTarget
+                                                    .displayPath)
+                                        }
+                                    }
                                 }
                             }
                             OivInstall.UninstallKind
                                 .RESTORE_INNER,
                             OivInstall.UninstallKind
                                 .PAYLOAD_INNER -> {
-                                val restored = restoreFileFor(
-                                    a, original, stageDir,
-                                    stagedPayload, step)
-                                if (restored == null) {
+                                val lookup =
+                                    oivRestoreLookup(
+                                        a, original, stageDir,
+                                        stagedPayload, step)
+                                val restored = lookup.file
+                                if (restored == null &&
+                                    lookup.existsInOriginal &&
+                                    a.kind != OivInstall
+                                        .UninstallKind
+                                        .PAYLOAD_INNER) {
+                                    // v1.0.74: asli tidak
+                                    // terbaca, tahan entri
+                                    // mods, jangan hapus.
                                     skippedLines.add(
-                                        "${a.fileName} — sumber " +
-                                        "pengembali tidak " +
-                                        "ditemukan (backup/file " +
-                                        "asli), file mods tidak " +
-                                        "diubah")
+                                        "${a.fileName} — file " +
+                                        "asli tidak terbaca, " +
+                                        "file mods ditahan " +
+                                        "tidak dihapus\n" +
+                                        "${modsTarget.displayPath}" +
+                                        " → " + a.innerPath
+                                            .substringBeforeLast(
+                                                '/', "")
+                                            .ifEmpty {
+                                                "folder utama" })
+                                } else if (restored == null) {
+                                    skippedLines.add(
+                                        if (lookup.existsInSource)
+                                            "${a.fileName} — ada " +
+                                            "di backup/file asli " +
+                                            "tapi tidak terbaca, " +
+                                            "file mods tidak diubah"
+                                        else
+                                            "${a.fileName} — " +
+                                            "sumber pengembali " +
+                                            "tidak ditemukan " +
+                                            "(backup/file asli), " +
+                                            "file mods tidak " +
+                                            "diubah")
                                 } else {
                                     if (a.innerPath.lowercase()
                                             in existingPaths) {
@@ -23062,12 +23783,20 @@ Catatan:
                                     deletions)
                             }
                         }
-                        ParcelFileDescriptor.open(
+                        // v1.0.73: periksa hasil rebuild
+                        // uninstall sebelum ditulis.
+                        oivVerifyRebuilt(
                             temp,
-                            ParcelFileDescriptor.MODE_READ_ONLY
-                        ).use { pfd ->
-                            Rpf7Archive.parse(pfd, temp.length())
-                        }
+                            (additions.keys +
+                                replacements.keys).toList(),
+                            deletions.filter { gone ->
+                                gone.lowercase() !in
+                                    (additions.keys +
+                                        replacements.keys)
+                                        .map {
+                                            it.lowercase()
+                                        }.toSet()
+                            })
                         writeRebuildToOriginalVerified(
                             modsTarget.uri, temp,
                             result.outputBytes)
@@ -23244,15 +23973,45 @@ Catatan:
         }
     }
 
-    /** File pengembali: payload modder, backup, lalu asli. */
-    private fun restoreFileFor(
+    /** Hasil pencarian file pengembali uninstall. */
+    private data class OivRestoreResult(
+        /** Isi pengembali yang terbaca dan aman ditulis
+         *  ke mods; null bila tidak ada/tidak terbaca. */
+        val file: File?,
+        /** Entri ada di backup dan/atau arsip asli. */
+        val existsInSource: Boolean,
+        /** Entri ada di arsip asli game, jadi entri mods
+         *  aman dihapus dan game membaca file aslinya. */
+        val existsInOriginal: Boolean,
+        /** Sumber pengembali terenkripsi/tidak terbaca. */
+        val sourceUnreadable: Boolean = false
+    )
+
+    /**
+     * Cari sumber pengembali satu file uninstall.
+     * Urutan: payload modder, backup install, arsip asli.
+     * v1.0.72: isi dari entri terenkripsi tidak dianggap
+     * terbaca dan tidak ditulis ulang ke mods, walau
+     * ekstraknya menghasilkan file (mis. weather.xml,
+     * visualsettings.dat, timecycle VisualV). Bila entri
+     * itu ada di arsip asli, pemanggil menghapus entri
+     * mods supaya game membaca file aslinya langsung.
+     * Jalur dicari persis, bentuk folder android/x64,
+     * lalu nama file yang sama (mis.
+     * watertune_heistisland.xml yang foldernya di arsip
+     * asli berbeda bentuk).
+     */
+    private fun oivRestoreLookup(
         a: OivInstall.UninstallAction,
         original: OivTarget?, stageDir: File,
         stagedPayload: Map<String, File>, tag: Int
-    ): File? {
+    ): OivRestoreResult {
         if (a.kind == OivInstall.UninstallKind.PAYLOAD_INNER) {
-            return stagedPayload[a.source]
+            val f = stagedPayload[a.source]
+            return OivRestoreResult(f, f != null, false)
         }
+        var exists = false
+        var unreadable = false
         if (a.backupUri.isNotEmpty()) {
             var backupSize = 0L
             try {
@@ -23263,17 +24022,125 @@ Catatan:
                         .st_size
                 }
             } catch (_: Throwable) { }
-            oivExtractEntryFrom(
-                Uri.parse(a.backupUri), backupSize,
-                a.nestedChain, a.innerPath, stageDir,
-                "b$tag")?.let { return it }
+            val (f, found, encrypted) =
+                oivExtractRestoreEntry(
+                    Uri.parse(a.backupUri), backupSize,
+                    a.nestedChain, a.innerPath, stageDir,
+                    "b$tag")
+            if (OivInstall.restoreContentUsable(
+                    f != null && f.length() > 0, encrypted)) {
+                return OivRestoreResult(f, true, false)
+            }
+            exists = exists || found
+            unreadable = unreadable || (found &&
+                (f == null || encrypted))
         }
         if (original != null) {
-            return oivExtractEntryFrom(
-                original.uri, original.size,
-                a.nestedChain, a.innerPath, stageDir, "o$tag")
+            val (f, found, encrypted) =
+                oivExtractRestoreEntry(
+                    original.uri, original.size,
+                    a.nestedChain, a.innerPath, stageDir,
+                    "o$tag")
+            if (OivInstall.restoreContentUsable(
+                    f != null && f.length() > 0, encrypted)) {
+                return OivRestoreResult(f, true, found)
+            }
+            exists = exists || found
+            unreadable = unreadable || (found &&
+                (f == null || encrypted))
+            return OivRestoreResult(
+                null, exists, found, unreadable)
         }
-        return null
+        return OivRestoreResult(
+            null, exists, false, unreadable)
+    }
+
+    /**
+     * Ekstrak entri pengembali dari satu arsip sumber
+     * (backup/arsip asli), termasuk di dalam arsip
+     * bersarang. Mengembalikan file, true bila entri
+     * ditemukan di sumber itu, dan true bila entri itu
+     * terenkripsi di sumbernya.
+     */
+    private fun oivExtractRestoreEntry(
+        archiveUri: Uri, archiveSize: Long,
+        chain: List<String>, innerPath: String,
+        stageDir: File, tag: String
+    ): Triple<File?, Boolean, Boolean> {
+        // Jalur persis dan bentuk android/x64 dulu.
+        for ((i, cand) in OivInstall
+            .restorePathCandidates(innerPath).withIndex()) {
+            val (f, encrypted) = oivExtractEntryFrom(
+                archiveUri, archiveSize, chain, cand,
+                stageDir, "${tag}_$i")
+            if (f != null && f.length() > 0) {
+                return Triple(f, true, encrypted)
+            }
+        }
+        // Daftar entri tingkat terdalam, cari nama file sama.
+        val deepest: Pair<Uri?, File?> = if (chain.isEmpty()) {
+            archiveUri to null
+        } else {
+            val (nested, _) = oivExtractEntryFrom(
+                archiveUri, archiveSize, chain.dropLast(1),
+                chain.last(), stageDir, "${tag}_nested")
+            if (nested == null || nested.length() <= 0) {
+                return Triple(null, false, false)
+            }
+            null to nested
+        }
+        val deepestFile = deepest.second
+        val parsed = try {
+            if (deepestFile != null) {
+                ParcelFileDescriptor.open(
+                    deepestFile,
+                    ParcelFileDescriptor.MODE_READ_ONLY
+                ).use { pfd ->
+                    Rpf7Archive.parse(
+                        pfd, deepestFile.length())
+                }
+            } else {
+                contentResolver.openFileDescriptor(
+                    deepest.first!!, "r"
+                )?.use { pfd ->
+                    Rpf7Archive.parse(pfd, archiveSize)
+                }
+            }
+        } catch (_: Throwable) { null }
+            ?: return Triple(null, false, false)
+        val pickedPath = OivInstall.pickRestoreEntryPath(
+            parsed.entries.map { it.displayPath }, innerPath)
+            ?: return Triple(null, false, false)
+        val entry = parsed.entries.firstOrNull {
+            it.displayPath.equals(pickedPath, true)
+        } ?: return Triple(null, true, false)
+        val out = File(stageDir, "restore_${tag}_picked")
+        return try {
+            out.outputStream().buffered(1024 * 1024).use { dst ->
+                if (deepestFile != null) {
+                    ParcelFileDescriptor.open(
+                        deepestFile,
+                        ParcelFileDescriptor.MODE_READ_ONLY
+                    ).use { pfd ->
+                        Rpf7Archive.extractEntry(pfd, entry, dst)
+                    }
+                } else {
+                    contentResolver.openFileDescriptor(
+                        deepest.first!!, "r"
+                    )?.use { pfd ->
+                        Rpf7Archive.extractEntry(pfd, entry, dst)
+                    } ?: return Triple(
+                        null, true, entry.encrypted)
+                }
+            }
+            if (out.length() > 0) {
+                Triple(out, true, entry.encrypted)
+            } else {
+                Triple(null, true, entry.encrypted)
+            }
+        } catch (_: Throwable) {
+            Triple(null, true, entry.encrypted)
+        }
     }
 
     private fun renderOivUninstallDone(

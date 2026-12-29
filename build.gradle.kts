@@ -9,8 +9,8 @@ android {
         applicationId = "com.example.rpfeditor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 246
-        versionName = "1.0.70"
+        versionCode = 250
+        versionName = "1.0.74"
     }
     buildTypes {
         // v1.0.34: build rilis diacak (obfuscation) dan
